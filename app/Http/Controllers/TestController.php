@@ -188,7 +188,7 @@ class TestController extends Controller
 
         $nextSort = TestParameter::where('test_id', $test->id)->max('sort_order') + 1;
 
-        TestParameter::create([
+        $param = TestParameter::create([
             'test_id' => $test->id,
             'parameter_name' => $request->input('parameter_name'),
             'result_type' => $request->input('result_type'),
@@ -196,6 +196,16 @@ class TestController extends Controller
             'sort_order' => $nextSort,
             'is_active' => true,
         ]);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            $test->load('parameters');
+            $html = view('tests.partials.parameters_rows', compact('test'))->render();
+            return response()->json([
+                'success' => true,
+                'message' => 'Parameter added successfully.',
+                'html' => $html
+            ]);
+        }
 
         return redirect()->route('tests.show', $test->id)->with('success', 'Parameter added to test successfully.');
     }

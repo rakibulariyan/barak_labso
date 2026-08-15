@@ -155,50 +155,7 @@
                                         </tr>
                                     </thead>
                                     <tbody id="parameters-list-body">
-                                        @forelse($test->parameters as $index => $param)
-                                            <tr data-id="{{ $param->id }}">
-                                                <td class="drag-handle text-muted" style="cursor: move;">
-                                                    <i class="fas fa-grip-vertical"></i>
-                                                </td>
-                                                <td class="index-num font-weight-bold">{{ $index + 1 }}</td>
-                                                <td>
-                                                    <div class="font-weight-bold text-dark">{{ $param->parameter_name }}</div>
-                                                </td>
-                                                <td>
-                                                    <span class="badge badge-light-soft font-weight-bold text-uppercase" style="font-size: 0.8rem;">
-                                                        {{ $param->result_type }}
-                                                    </span>
-                                                </td>
-                                                <td class="font-weight-bold">{{ $param->unit ?: '—' }}</td>
-                                                <td>
-                                                    @if($param->is_active)
-                                                        <span class="badge badge-pill badge-success-soft">Active</span>
-                                                    @else
-                                                        <span class="badge badge-pill badge-danger-soft">Inactive</span>
-                                                    @endif
-                                                </td>
-                                                <td class="text-right">
-                                                    @can('settings.edit')
-                                                        <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick="openEditParameterDrawer({{ json_encode($param) }})">
-                                                            <i class="fas fa-edit"></i> Edit
-                                                        </button>
-                                                        <form action="{{ route('tests.toggle-parameter', $param->id) }}" method="POST" class="d-inline-block">
-                                                            @csrf
-                                                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger">
-                                                                <i class="fas fa-power-off"></i>
-                                                            </button>
-                                                        </form>
-                                                    @endcan
-                                                </td>
-                                            </tr>
-                                        @empty
-                                            <tr>
-                                                <td colspan="7" class="text-center py-5 text-muted">
-                                                    <i class="fas fa-list fa-3x mb-3 text-light"></i>
-                                                    <p class="mb-0">No parameters mapped to this test yet. Click "Add Parameter" to configure.</p>
-                                                </td>
-                                            </tr>
-                                        @endforelse
+                                        @include('tests.partials.parameters_rows', ['test' => $test])
                                     </tbody>
                                 </table>
                             </div>
@@ -618,7 +575,7 @@
         document.getElementById('drawerTitle').innerText = 'Add Parameter';
         document.getElementById('parameterForm').action = "{{ route('tests.add-parameter', $test->id) }}";
         document.getElementById('parameterFormMethod').value = 'POST';
-        document.getElementById('drawerSubmitBtn').innerText = 'Add Parameter';
+        document.getElementById('drawerSubmitBtn').innerText = 'Save & Next';
 
         // Clear values
         document.getElementById('param_name').value = '';
@@ -671,10 +628,14 @@
     }
 
     // Implement Drag-and-Drop parameters sorting via SortableJS
-    document.addEventListener('DOMContentLoaded', function() {
+    let sortableInstance = null;
+    function initSortable() {
         const listBody = document.getElementById('parameters-list-body');
         if (listBody && listBody.children.length > 1) {
-            new Sortable(listBody, {
+            if (sortableInstance) {
+                sortableInstance.destroy();
+            }
+            sortableInstance = new Sortable(listBody, {
                 handle: '.drag-handle',
                 animation: 150,
                 onEnd: function() {
@@ -720,6 +681,82 @@
                 }
             });
         }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        initSortable();
+
+        // Active tab state persistence across reloads/actions
+        $('a[data-toggle="pill"]').on('shown.bs.tab', function (e) {
+            localStorage.setItem('activeTestTab', $(e.target).attr('id'));
+        });
+
+        const activeTab = localStorage.getItem('activeTestTab');
+        if (activeTab) {
+            $('#' + activeTab).tab('show');
+        }
+
+        // Intercept parameter form for dynamic "Save & Next" additions
+        $('#parameterForm').on('submit', function(e) {
+            const isEdit = $('#parameterFormMethod').val() === 'PUT';
+            if (isEdit) {
+                return; // Let edit submissions submit naturally via page reload
+            }
+
+            e.preventDefault();
+            const form = $(this);
+            const actionUrl = form.attr('action');
+            const submitBtn = $('#drawerSubmitBtn');
+
+            submitBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Saving...');
+
+            $.ajax({
+                url: actionUrl,
+                type: 'POST',
+                data: form.serialize(),
+                dataType: 'json',
+                success: function(response) {
+                    submitBtn.prop('disabled', false).text('Save & Next');
+                    if (response.success) {
+                        // Replace tbody content
+                        $('#parameters-list-body').html(response.html);
+
+                        // Reinitialize sortable reordering
+                        initSortable();
+
+                        // Clear inputs and refocus
+                        $('#param_name').val('');
+                        $('#param_unit').val('');
+                        $('#param_name').focus();
+
+                        // Show quick toast notification
+                        const Toast = Swal.mixin({
+                            toast: true,
+                            position: 'top-end',
+                            showConfirmButton: false,
+                            timer: 2000,
+                            timerProgressBar: true
+                        });
+                        Toast.fire({
+                            icon: 'success',
+                            title: response.message || 'Parameter saved successfully.'
+                        });
+                    }
+                },
+                error: function(xhr) {
+                    submitBtn.prop('disabled', false).text('Save & Next');
+                    let errMsg = 'Failed to save parameter.';
+                    if (xhr.responseJSON && xhr.responseJSON.message) {
+                        errMsg = xhr.responseJSON.message;
+                    }
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Error',
+                        text: errMsg
+                    });
+                }
+            });
+        });
     });
 </script>
 @endsection
