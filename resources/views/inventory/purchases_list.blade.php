@@ -73,8 +73,8 @@
                             <div class="p-item-row border rounded p-2 mb-2 bg-light text-xs">
                                 <div class="form-group mb-1">
                                     <label class="mb-0 font-weight-bold">Select Material Item</label>
-                                    <select name="items[0][inventory_item_id]" class="form-control form-control-sm" required>
-                                        <option value="">Choose Material</option>
+                                    <select name="items[0][inventory_item_id]" class="form-control form-control-sm select2-item" required>
+                                        <option value="">Search item by name or code...</option>
                                         @foreach($items as $item)
                                             <option value="{{ $item->id }}">{{ $item->name }} ({{ $item->item_code }})</option>
                                         @endforeach
@@ -176,6 +176,17 @@ $(document).ready(function() {
         width: '100%'
     });
 
+    // Initialise Select2 on the first (static) item dropdown
+    function initItemSelect2($el) {
+        $el.select2({
+            theme: 'bootstrap4',
+            placeholder: 'Search item by name or code...',
+            allowClear: true,
+            width: '100%'
+        });
+    }
+    initItemSelect2($('.select2-item'));
+
     // Toggle quick-add panel
     $('#open-quick-add-supplier').on('click', function(e) {
         e.preventDefault();
@@ -210,7 +221,6 @@ $(document).ready(function() {
             success: function(res) {
                 $btn.prop('disabled', false).html('Save &amp; Select');
                 if (res.success) {
-                    // Append new option to Select2 and select it
                     var newOption = new Option(res.name, res.id, true, true);
                     $('#supplier_id').append(newOption).trigger('change');
 
@@ -245,6 +255,12 @@ $(document).ready(function() {
 
     // Existing item rows
     var rowIndex = 1;
+    var itemOptionsHtml = `<option value="">Search item by name or code...</option>` +
+    @foreach($items as $item)
+        `<option value="{{ $item->id }}">{{ $item->name }} ({{ $item->item_code }})</option>` +
+    @endforeach
+    ``;
+
     $('#add-row-btn').click(function() {
         var newRow = `
             <div class="p-item-row border rounded p-2 mb-2 bg-light text-xs position-relative">
@@ -253,11 +269,8 @@ $(document).ready(function() {
                 </button>
                 <div class="form-group mb-1">
                     <label class="mb-0 font-weight-bold">Select Material Item</label>
-                    <select name="items[${rowIndex}][inventory_item_id]" class="form-control form-control-sm" required>
-                        <option value="">Choose Material</option>
-                        @foreach($items as $item)
-                            <option value="{{ $item->id }}">{{ $item->name }} ({{ $item->item_code }})</option>
-                        @endforeach
+                    <select name="items[${rowIndex}][inventory_item_id]" class="form-control form-control-sm select2-item" required>
+                        ${itemOptionsHtml}
                     </select>
                 </div>
                 <div class="row">
@@ -290,7 +303,10 @@ $(document).ready(function() {
                 </div>
             </div>
         `;
-        $('#p-items-wrapper').append(newRow);
+        var $newRow = $(newRow);
+        $('#p-items-wrapper').append($newRow);
+        // Reinitialise Select2 on the newly added item dropdown
+        initItemSelect2($newRow.find('.select2-item'));
         rowIndex++;
     });
 
