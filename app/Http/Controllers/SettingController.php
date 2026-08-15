@@ -15,7 +15,7 @@ class SettingController extends Controller
 
     public function update(Request $request)
     {
-        $this->authorize('settings.manage');
+        $this->authorize('settings.edit');
 
         $request->validate([
             'lab_name' => 'required|string|max:255',

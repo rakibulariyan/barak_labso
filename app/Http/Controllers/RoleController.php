@@ -11,7 +11,7 @@ class RoleController extends Controller
 {
     public function index()
     {
-        $this->authorize('settings.manage');
+        $this->authorize('settings.edit');
 
         $roles = Role::with('permissions')->get();
         $permissionGroups = PermissionGroup::with('permissions')->get();
@@ -21,7 +21,7 @@ class RoleController extends Controller
 
     public function update(Request $request, $id)
     {
-        $this->authorize('settings.manage');
+        $this->authorize('settings.edit');
 
         $role = Role::findOrFail($id);
 
