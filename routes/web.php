@@ -71,6 +71,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/inventory/stock', [\App\Http\Controllers\InventoryController::class, 'stockIndex'])->name('inventory.stock.index');
     Route::get('/inventory/purchases', [\App\Http\Controllers\InventoryController::class, 'purchaseIndex'])->name('inventory.purchases.index');
     Route::post('/inventory/purchases', [\App\Http\Controllers\InventoryController::class, 'purchaseStore'])->name('inventory.purchases.store');
+    Route::post('/inventory/suppliers/quick-add', [\App\Http\Controllers\InventoryController::class, 'quickAddSupplier'])->name('inventory.suppliers.quick-add');
     Route::get('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionIndex'])->name('inventory.consumptions.index');
     Route::post('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionStore'])->name('inventory.consumptions.store');
 

@@ -211,4 +211,24 @@ class InventoryController extends Controller
 
         return redirect()->route('inventory.consumptions.index')->with('success', 'Stock consumption logged successfully.');
     }
+
+    public function quickAddSupplier(Request $request)
+    {
+        $this->authorize('inventory.purchase');
+
+        $request->validate([
+            'name' => 'required|string|max:255',
+        ]);
+
+        $supplier = Supplier::create([
+            'name'       => trim($request->input('name')),
+            'is_active'  => true,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'id'      => $supplier->id,
+            'name'    => $supplier->name,
+        ]);
+    }
 }
