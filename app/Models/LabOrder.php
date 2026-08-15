@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class LabOrder extends Model
+{
+    protected $fillable = [
+        'order_number',
+        'patient_id',
+        'referral_partner_id',
+        'secondary_referral_partner_id',
+        'collection_centre_id',
+        'status',
+        'total_amount',
+        'discount_amount',
+        'discount_type',
+        'net_amount',
+        'notes',
+        'created_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'total_amount' => 'decimal:2',
+            'discount_amount' => 'decimal:2',
+            'net_amount' => 'decimal:2',
+        ];
+    }
+
+    public function patient(): BelongsTo
+    {
+        return $this->belongsTo(Patient::class);
+    }
+
+    public function referralPartner(): BelongsTo
+    {
+        return $this->belongsTo(ReferralPartner::class, 'referral_partner_id');
+    }
+
+    public function secondaryReferralPartner(): BelongsTo
+    {
+        return $this->belongsTo(ReferralPartner::class, 'secondary_referral_partner_id');
+    }
+
+    public function collectionCentre(): BelongsTo
+    {
+        return $this->belongsTo(CollectionCentre::class, 'collection_centre_id');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function orderTests(): HasMany
+    {
+        return $this->hasMany(OrderTest::class);
+    }
+
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class);
+    }
+
+    public function reports(): HasMany
+    {
+        return $this->hasMany(Report::class)->orderByDesc('version');
+    }
+
+    public function currentReport(): HasOne
+    {
+        return $this->hasOne(Report::class)->where('status', 'released')->orderByDesc('version');
+    }
+
+    public function referral(): HasOne
+    {
+        return $this->hasOne(Referral::class);
+    }
+}

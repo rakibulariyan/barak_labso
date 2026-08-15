@@ -1,0 +1,132 @@
+<?php
+
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\DashboardController;
+use Illuminate\Support\Facades\Route;
+
+// Guest Routes
+Route::middleware('guest')->group(function () {
+    Route::get('/', function () {
+        return redirect()->route('login');
+    });
+    
+    Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
+    Route::post('/login', [LoginController::class, 'login']);
+});
+
+// Authenticated Routes
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // --- Dynamic Sidebar Route Placeholders ---
+    // Patients
+    Route::get('/patients/search-ajax', [\App\Http\Controllers\PatientController::class, 'searchAjax'])->name('patients.search-ajax');
+    Route::resource('patients', \App\Http\Controllers\PatientController::class);
+
+    // Registration
+    Route::get('/registration', [\App\Http\Controllers\RegistrationController::class, 'create'])->name('registration.create');
+    Route::post('/registration', [\App\Http\Controllers\RegistrationController::class, 'store'])->name('registration.store');
+    Route::get('/registration/{orderId}/confirmation', [\App\Http\Controllers\RegistrationController::class, 'showConfirmation'])->name('registration.confirmation');
+    Route::get('/tests/search', [\App\Http\Controllers\RegistrationController::class, 'searchTests'])->name('tests.search');
+
+    // Lab Orders
+    Route::post('/orders/{id}/cancel', [\App\Http\Controllers\LabOrderController::class, 'cancel'])->name('orders.cancel');
+    Route::resource('orders', \App\Http\Controllers\LabOrderController::class);
+
+    // Laboratory
+    // Laboratory Result Entry
+    Route::get('/results/entry', [\App\Http\Controllers\ResultController::class, 'entry'])->name('results.entry');
+    Route::get('/results/entry/{orderId}', [\App\Http\Controllers\ResultController::class, 'editResult'])->name('results.edit');
+    Route::post('/results/entry/{orderId}', [\App\Http\Controllers\ResultController::class, 'storeResult'])->name('results.store');
+    // Laboratory Verification & Reports
+    Route::get('/reports/verification', [\App\Http\Controllers\VerificationController::class, 'verificationQueue'])->name('reports.verification');
+    Route::get('/reports/verification/{orderId}', [\App\Http\Controllers\VerificationController::class, 'review'])->name('reports.review');
+    Route::post('/reports/verification/{orderId}/approve', [\App\Http\Controllers\VerificationController::class, 'approve'])->name('reports.approve');
+    Route::post('/reports/verification/{orderId}/reject', [\App\Http\Controllers\VerificationController::class, 'requestCorrection'])->name('reports.reject');
+    Route::get('/reports', [\App\Http\Controllers\VerificationController::class, 'reportsQueue'])->name('reports.index');
+    Route::get('/reports/{id}/pdf', [\App\Http\Controllers\VerificationController::class, 'printReport'])->name('reports.pdf');
+
+    // Billing & Finance
+    Route::get('/invoices', [\App\Http\Controllers\BillingController::class, 'invoiceIndex'])->name('invoices.index');
+    Route::post('/invoices/{id}/pay', [\App\Http\Controllers\BillingController::class, 'collectPayment'])->name('invoices.pay');
+    Route::post('/invoices/{id}/refund', [\App\Http\Controllers\BillingController::class, 'refund'])->name('invoices.refund');
+    Route::get('/invoices/{id}/labcopy', [\App\Http\Controllers\BillingController::class, 'printLabCopy'])->name('invoices.labcopy');
+    Route::get('/invoices/{id}/patientcopy', [\App\Http\Controllers\BillingController::class, 'printPatientInvoice'])->name('invoices.patientcopy');
+    Route::get('/payments', [\App\Http\Controllers\BillingController::class, 'paymentsIndex'])->name('payments.index');
+    Route::get('/refunds', [\App\Http\Controllers\BillingController::class, 'refundsIndex'])->name('refunds.index');
+
+    // Referral Partners
+    Route::get('/partners', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerIndex'])->name('partners.index');
+    Route::get('/partners/create', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerCreate'])->name('partners.create');
+    Route::post('/partners', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerStore'])->name('partners.store');
+    Route::get('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementIndex'])->name('settlements.index');
+    Route::post('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementStore'])->name('settlements.store');
+    Route::post('/partners/quick-add', [\App\Http\Controllers\ReferralPartnerController::class, 'quickAdd'])->name('partners.quick-add');
+    Route::post('/collection-centres/quick-add', [\App\Http\Controllers\RegistrationController::class, 'quickAddCollectionCentre'])->name('collection-centres.quick-add');
+
+    // Inventory
+    Route::get('/inventory/items', [\App\Http\Controllers\InventoryController::class, 'itemIndex'])->name('inventory.items.index');
+    Route::post('/inventory/items', [\App\Http\Controllers\InventoryController::class, 'itemStore'])->name('inventory.items.store');
+    Route::get('/inventory/stock', [\App\Http\Controllers\InventoryController::class, 'stockIndex'])->name('inventory.stock.index');
+    Route::get('/inventory/purchases', [\App\Http\Controllers\InventoryController::class, 'purchaseIndex'])->name('inventory.purchases.index');
+    Route::post('/inventory/purchases', [\App\Http\Controllers\InventoryController::class, 'purchaseStore'])->name('inventory.purchases.store');
+    Route::get('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionIndex'])->name('inventory.consumptions.index');
+    Route::post('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionStore'])->name('inventory.consumptions.store');
+
+    // Expenses
+    Route::get('/expenses', [\App\Http\Controllers\ExpenseController::class, 'index'])->name('expenses.index');
+    Route::get('/expenses/create', [\App\Http\Controllers\ExpenseController::class, 'create'])->name('expenses.create');
+    Route::post('/expenses', [\App\Http\Controllers\ExpenseController::class, 'store'])->name('expenses.store');
+
+    // Employees
+    Route::resource('employees', \App\Http\Controllers\EmployeeController::class);
+    Route::post('/employees/{id}/salary', [\App\Http\Controllers\EmployeeController::class, 'updateSalary'])->name('employees.salary.update');
+    Route::post('/employees/{id}/document', [\App\Http\Controllers\EmployeeController::class, 'uploadDocument'])->name('employees.document.upload');
+    Route::get('/employees/{id}/idcard', [\App\Http\Controllers\EmployeeController::class, 'generateIdCard'])->name('employees.idcard.download');
+    
+    Route::get('/employees/attendance', [\App\Http\Controllers\AttendanceController::class, 'manage'])->name('attendance.manage');
+    Route::post('/employees/attendance', [\App\Http\Controllers\AttendanceController::class, 'store'])->name('attendance.store');
+    Route::get('/employees/leaves', [\App\Http\Controllers\LeaveController::class, 'manage'])->name('leaves.manage');
+    Route::post('/employees/leaves/{id}/approve', [\App\Http\Controllers\LeaveController::class, 'approve'])->name('leaves.approve');
+    Route::post('/employees/leaves/{id}/reject', [\App\Http\Controllers\LeaveController::class, 'reject'])->name('leaves.reject');
+
+    // Reports & Analytics
+    Route::get('/reports/analytics/lab', [\App\Http\Controllers\ReportAnalyticsController::class, 'lab'])->name('reports.analytics.lab');
+    Route::get('/reports/analytics/revenue', [\App\Http\Controllers\ReportAnalyticsController::class, 'revenue'])->name('reports.analytics.revenue');
+
+    // User Access (Roles & Permissions)
+    Route::get('/roles', [\App\Http\Controllers\RoleController::class, 'index'])->name('roles.index');
+    Route::put('/roles/{id}', [\App\Http\Controllers\RoleController::class, 'update'])->name('roles.update');
+
+    // Settings
+    Route::get('/settings', [\App\Http\Controllers\SettingController::class, 'index'])->name('settings.index');
+    Route::post('/settings', [\App\Http\Controllers\SettingController::class, 'update'])->name('settings.update');
+
+    // Tests Master
+    Route::get('/tests/download-prices', [\App\Http\Controllers\TestController::class, 'downloadPriceList'])->name('tests.download-prices');
+    Route::resource('tests', \App\Http\Controllers\TestController::class);
+    Route::post('/tests/{id}/parameters', [\App\Http\Controllers\TestController::class, 'addParameter'])->name('tests.add-parameter');
+    Route::put('/tests/parameters/{paramId}', [\App\Http\Controllers\TestController::class, 'updateParameter'])->name('tests.update-parameter');
+    Route::post('/tests/parameters/{paramId}/ranges', [\App\Http\Controllers\TestController::class, 'saveReferenceRange'])->name('tests.save-range');
+    Route::post('/tests/{id}/change-price', [\App\Http\Controllers\TestController::class, 'changePrice'])->name('tests.change-price');
+    Route::post('/tests/parameters/reorder', [\App\Http\Controllers\TestController::class, 'reorderParameters'])->name('tests.reorder-parameters');
+    Route::post('/tests/parameters/{paramId}/toggle', [\App\Http\Controllers\TestController::class, 'toggleParameterStatus'])->name('tests.toggle-parameter');
+
+    // Audit Logs
+    Route::get('/audit/logs', [\App\Http\Controllers\AuditController::class, 'index'])->name('audit.logs');
+
+    // --- My Portal (Default available for all logged-in employees) ---
+    Route::get('/portal', function() {
+        $employee = Auth::user()->employee;
+        return view('portal.dashboard', compact('employee'));
+    })->name('portal.dashboard');
+    
+    Route::get('/portal/profile', [\App\Http\Controllers\PortalController::class, 'profile'])->name('portal.profile');
+    Route::post('/portal/profile', [\App\Http\Controllers\PortalController::class, 'updateProfile'])->name('portal.profile.update');
+    Route::post('/portal/password', [\App\Http\Controllers\PortalController::class, 'changePassword'])->name('portal.password.change');
+    Route::get('/portal/attendance', [\App\Http\Controllers\AttendanceController::class, 'myAttendance'])->name('portal.attendance');
+    Route::get('/portal/leave', [\App\Http\Controllers\LeaveController::class, 'myLeavePortal'])->name('portal.leave');
+    Route::post('/portal/leave', [\App\Http\Controllers\LeaveController::class, 'apply'])->name('portal.leave.apply');
+    Route::get('/portal/idcard', [\App\Http\Controllers\PortalController::class, 'downloadIdCard'])->name('portal.idcard');
+});

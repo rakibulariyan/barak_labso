@@ -1,0 +1,345 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Department;
+use App\Models\Designation;
+use App\Models\Employee;
+use App\Models\Role;
+use App\Models\User;
+use App\Models\SalaryRecord;
+use App\Models\LeaveType;
+use App\Models\LeaveBalance;
+use App\Models\DocumentSequence;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Yajra\DataTables\Facades\DataTables;
+
+class EmployeeController extends Controller
+{
+    public function index(Request $request)
+    {
+        $this->authorize('employees.view');
+        
+        if ($request->ajax()) {
+            $employees = Employee::with(['user', 'department', 'designation']);
+            
+            return DataTables::of($employees)
+                ->addColumn('employee_id', function ($row) {
+                    return $row->user->employee_id;
+                })
+                ->addColumn('status', function ($row) {
+                    $status = $row->user->status;
+                    $badge = 'success';
+                    if ($status === 'inactive') $badge = 'secondary';
+                    if ($status === 'suspended') $badge = 'warning';
+                    if ($status === 'terminated') $badge = 'danger';
+                    return '<span class="badge badge-' . $badge . '">' . ucfirst($status) . '</span>';
+                })
+                ->addColumn('action', function ($row) {
+                    return '<a href="' . route('employees.show', $row->id) . '" class="btn btn-xs btn-info"><i class="fas fa-eye"></i> View</a>
+                            <a href="' . route('employees.edit', $row->id) . '" class="btn btn-xs btn-primary ml-1"><i class="fas fa-edit"></i> Edit</a>';
+                })
+                ->rawColumns(['status', 'action'])
+                ->make(true);
+        }
+
+        return view('employees.index');
+    }
+
+    public function create()
+    {
+        $this->authorize('employees.create');
+        
+        $departments = Department::where('is_active', true)->get();
+        $designations = Designation::where('is_active', true)->get();
+        $roles = Role::all();
+        $managers = Employee::all();
+
+        return view('employees.create', compact('departments', 'designations', 'roles', 'managers'));
+    }
+
+    public function store(Request $request)
+    {
+        $this->authorize('employees.create');
+
+        $request->validate([
+            'full_name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email',
+            'gender' => 'required|in:male,female,other',
+            'dob' => 'required|date',
+            'mobile' => 'required|string|max:15',
+            'address' => 'required|string',
+            'city' => 'required|string',
+            'state' => 'required|string',
+            'pincode' => 'required|string|max:10',
+            'joining_date' => 'required|date',
+            'department_id' => 'required|exists:departments,id',
+            'designation_id' => 'required|exists:designations,id',
+            'role_id' => 'required|exists:roles,id',
+            'reporting_manager_id' => 'nullable|exists:employees,id',
+            'employment_type' => 'required|in:full_time,part_time,contract,intern',
+            'basic_salary' => 'required|numeric|min:0',
+            'hra' => 'required|numeric|min:0',
+            'transport_allowance' => 'required|numeric|min:0',
+            'other_allowances' => 'required|numeric|min:0',
+            'deductions' => 'required|numeric|min:0',
+            'photo' => 'nullable|image|max:2048',
+        ]);
+
+        return DB::transaction(function () use ($request) {
+            // Generate Employee ID
+            $employeeId = DocumentSequence::generateNext('employee', 'EMP');
+
+            // Create User account
+            $user = User::create([
+                'employee_id' => $employeeId,
+                'name' => $request->full_name,
+                'email' => $request->email,
+                'password' => Hash::make('welcome123'), // Default password
+                'status' => 'active',
+            ]);
+
+            // Assign role
+            $user->roles()->attach($request->role_id);
+
+            // Handle Photo upload
+            $photoPath = null;
+            if ($request->hasFile('photo')) {
+                $photoPath = $request->file('photo')->store('photos', 'public');
+            }
+
+            // Create Employee record
+            $employee = Employee::create([
+                'user_id' => $user->id,
+                'department_id' => $request->department_id,
+                'designation_id' => $request->designation_id,
+                'reporting_manager_id' => $request->reporting_manager_id,
+                'full_name' => $request->full_name,
+                'photo' => $photoPath,
+                'gender' => $request->gender,
+                'dob' => $request->dob,
+                'mobile' => $request->mobile,
+                'address' => $request->address,
+                'city' => $request->city,
+                'state' => $request->state,
+                'pincode' => $request->pincode,
+                'joining_date' => $request->joining_date,
+                'employment_type' => $request->employment_type,
+            ]);
+
+            // Create Salary History Record
+            SalaryRecord::create([
+                'employee_id' => $employee->id,
+                'basic_salary' => $request->basic_salary,
+                'hra' => $request->hra,
+                'transport_allowance' => $request->transport_allowance,
+                'other_allowances' => $request->other_allowances,
+                'deductions' => $request->deductions,
+                'effective_from' => $request->joining_date,
+                'is_current' => true,
+                'created_by' => auth()->id(),
+            ]);
+
+            // Seed Leave Balances for the current year
+            $year = date('Y', strtotime($request->joining_date));
+            $leaveTypes = LeaveType::where('is_active', true)->get();
+            foreach ($leaveTypes as $type) {
+                LeaveBalance::create([
+                    'employee_id' => $employee->id,
+                    'leave_type_id' => $type->id,
+                    'year' => $year,
+                    'allocated' => $type->annual_allocation,
+                    'used' => 0,
+                    'pending' => 0,
+                ]);
+            }
+
+            return redirect()->route('employees.index')->with('success', 'Employee registered successfully with ID: ' . $employeeId);
+        });
+    }
+
+    public function show($id)
+    {
+        $this->authorize('employees.view');
+        
+        $employee = Employee::with([
+            'user.roles',
+            'department',
+            'designation',
+            'manager',
+            'salaryRecords.creator',
+            'attendances.status',
+            'leaveBalances.leaveType',
+            'leaveApplications.leaveType',
+            'documents.uploader'
+        ])->findOrFail($id);
+
+        $leaveTypes = LeaveType::where('is_active', true)->get();
+
+        return view('employees.show', compact('employee', 'leaveTypes'));
+    }
+
+    public function edit($id)
+    {
+        $this->authorize('employees.edit');
+        
+        $employee = Employee::with(['user', 'currentSalary'])->findOrFail($id);
+        $departments = Department::where('is_active', true)->get();
+        $designations = Designation::where('is_active', true)->get();
+        $roles = Role::all();
+        $managers = Employee::where('id', '!=', $employee->id)->get();
+
+        return view('employees.edit', compact('employee', 'departments', 'designations', 'roles', 'managers'));
+    }
+
+    public function update(Request $request, $id)
+    {
+        $this->authorize('employees.edit');
+
+        $employee = Employee::findOrFail($id);
+        $user = $employee->user;
+
+        $request->validate([
+            'full_name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email,' . $user->id,
+            'gender' => 'required|in:male,female,other',
+            'dob' => 'required|date',
+            'mobile' => 'required|string|max:15',
+            'address' => 'required|string',
+            'city' => 'required|string',
+            'state' => 'required|string',
+            'pincode' => 'required|string|max:10',
+            'department_id' => 'required|exists:departments,id',
+            'designation_id' => 'required|exists:designations,id',
+            'role_id' => 'required|exists:roles,id',
+            'reporting_manager_id' => 'nullable|exists:employees,id',
+            'employment_type' => 'required|in:full_time,part_time,contract,intern',
+            'status' => 'required|in:active,inactive,suspended,terminated',
+            'photo' => 'nullable|image|max:2048',
+        ]);
+
+        DB::transaction(function () use ($request, $employee, $user) {
+            // Update User details
+            $user->update([
+                'name' => $request->full_name,
+                'email' => $request->email,
+                'status' => $request->status,
+            ]);
+
+            // Sync role
+            $user->roles()->sync($request->role_id);
+
+            // Handle Photo upload
+            $photoPath = $employee->photo;
+            if ($request->hasFile('photo')) {
+                if ($photoPath) {
+                    Storage::disk('public')->delete($photoPath);
+                }
+                $photoPath = $request->file('photo')->store('photos', 'public');
+            }
+
+            // Update Employee record
+            $employee->update([
+                'department_id' => $request->department_id,
+                'designation_id' => $request->designation_id,
+                'reporting_manager_id' => $request->reporting_manager_id,
+                'full_name' => $request->full_name,
+                'photo' => $photoPath,
+                'gender' => $request->gender,
+                'dob' => $request->dob,
+                'mobile' => $request->mobile,
+                'address' => $request->address,
+                'city' => $request->city,
+                'state' => $request->state,
+                'pincode' => $request->pincode,
+                'employment_type' => $request->employment_type,
+            ]);
+        });
+
+        return redirect()->route('employees.show', $employee->id)->with('success', 'Employee profile updated successfully.');
+    }
+
+    public function updateSalary(Request $request, $id)
+    {
+        $this->authorize('employees.salary.edit');
+
+        $request->validate([
+            'basic_salary' => 'required|numeric|min:0',
+            'hra' => 'required|numeric|min:0',
+            'transport_allowance' => 'required|numeric|min:0',
+            'other_allowances' => 'required|numeric|min:0',
+            'deductions' => 'required|numeric|min:0',
+            'effective_from' => 'required|date',
+            'remarks' => 'nullable|string|max:255',
+        ]);
+
+        $employee = Employee::findOrFail($id);
+
+        DB::transaction(function () use ($request, $employee) {
+            // Set all existing salary records for this employee as not current
+            SalaryRecord::where('employee_id', $employee->id)
+                ->update([
+                    'is_current' => false,
+                    'effective_to' => date('Y-m-d', strtotime($request->effective_from . ' -1 day'))
+                ]);
+
+            // Create new salary record
+            SalaryRecord::create([
+                'employee_id' => $employee->id,
+                'basic_salary' => $request->basic_salary,
+                'hra' => $request->hra,
+                'transport_allowance' => $request->transport_allowance,
+                'other_allowances' => $request->other_allowances,
+                'deductions' => $request->deductions,
+                'effective_from' => $request->effective_from,
+                'is_current' => true,
+                'remarks' => $request->remarks,
+                'created_by' => auth()->id(),
+            ]);
+        });
+
+        return redirect()->route('employees.show', $employee->id)->with('success', 'Salary revised successfully.');
+    }
+
+    public function uploadDocument(Request $request, $id)
+    {
+        $this->authorize('employees.edit');
+
+        $request->validate([
+            'document_type' => 'required|string|max:100',
+            'file' => 'required|file|max:5120', // 5MB max
+        ]);
+
+        $employee = Employee::findOrFail($id);
+
+        if ($request->hasFile('file')) {
+            $file = $request->file('file');
+            $filePath = $file->store('employee_docs/' . $employee->id, 'public');
+
+            \App\Models\EmployeeDocument::create([
+                'employee_id' => $employee->id,
+                'document_type' => $request->document_type,
+                'file_path' => $filePath,
+                'original_name' => $file->getClientOriginalName(),
+                'uploaded_by' => auth()->id(),
+            ]);
+
+            return redirect()->route('employees.show', $employee->id)->with('success', 'Document uploaded successfully.');
+        }
+
+        return redirect()->route('employees.show', $employee->id)->with('error', 'Failed to upload document.');
+    }
+
+    public function generateIdCard($id)
+    {
+        $employee = Employee::with(['user', 'department', 'designation'])->findOrFail($id);
+        
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.idcard', compact('employee'))
+            ->setPaper([0, 0, 240, 380], 'portrait');
+            
+        return $pdf->download($employee->user->employee_id . '_idcard.pdf');
+    }
+}

@@ -1,0 +1,163 @@
+@extends('layouts.app')
+
+@section('title', 'Referral Partners')
+@section('page-title', 'Referral Partners Directory')
+
+@section('breadcrumbs')
+    <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
+    <li class="breadcrumb-item active">Partners</li>
+@endsection
+
+@section('content')
+<div class="container-fluid">
+    <!-- Search and Filter Toolbar -->
+    <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
+        <div class="card-body">
+            <form action="{{ route('partners.index') }}" method="GET" id="filter-form">
+                <div class="row align-items-end">
+                    <!-- Text Search input -->
+                    <div class="col-lg-4 col-md-6 col-sm-12 mb-3">
+                        <label class="font-weight-bold text-muted small text-uppercase">Search Partner</label>
+                        <input type="text" name="search" value="{{ $search }}" class="form-control input-custom" placeholder="ID, Name, Contact Person, Mobile, Email...">
+                    </div>
+
+                    <!-- Partner Type Selector -->
+                    <div class="col-lg-3 col-md-3 col-sm-6 mb-3">
+                        <label class="font-weight-bold text-muted small text-uppercase">Partner Type</label>
+                        <select name="partner_type_id" class="form-control select-custom">
+                            <option value="all" {{ $typeId == 'all' ? 'selected' : '' }}>All Types</option>
+                            @foreach($types as $type)
+                                <option value="{{ $type->id }}" {{ $typeId == $type->id ? 'selected' : '' }}>{{ $type->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <!-- Status Selector -->
+                    <div class="col-lg-3 col-md-3 col-sm-6 mb-3">
+                        <label class="font-weight-bold text-muted small text-uppercase">Status</label>
+                        <select name="status" class="form-control select-custom">
+                            <option value="all" {{ $status == 'all' ? 'selected' : '' }}>All Statuses</option>
+                            <option value="active" {{ $status == 'active' ? 'selected' : '' }}>Active</option>
+                            <option value="inactive" {{ $status == 'inactive' ? 'selected' : '' }}>Inactive</option>
+                        </select>
+                    </div>
+
+                    <!-- Action buttons -->
+                    <div class="col-lg-2 col-md-12 col-sm-12 mb-3 d-flex justify-content-end">
+                        <button type="submit" class="btn btn-primary font-weight-bold btn-custom-action w-50 mr-2">Apply</button>
+                        <a href="{{ route('partners.index') }}" class="btn btn-outline-secondary font-weight-bold btn-custom-action w-50">Reset</a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Directory Table Card -->
+    <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px; overflow: hidden;">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="m-0 font-weight-bold text-dark"><i class="fas fa-handshake mr-2 text-primary"></i>Referral Partners List</h5>
+            @can('referrals.manage')
+                <a href="{{ route('partners.create') }}" class="btn btn-primary font-weight-bold px-4 btn-custom-action shadow-sm">
+                    <i class="fas fa-plus mr-1"></i> Register Partner
+                </a>
+            @endcan
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 text-sm" id="partners-table">
+                    <thead class="bg-light text-muted">
+                        <tr>
+                            <th class="border-top-0 pl-4 py-3">Partner ID</th>
+                            <th class="border-top-0 py-3">Name</th>
+                            <th class="border-top-0 py-3 text-center">Type</th>
+                            <th class="border-top-0 py-3">Contact Person</th>
+                            <th class="border-top-0 py-3">Mobile</th>
+                            <th class="border-top-0 py-3">Email</th>
+                            <th class="border-top-0 py-3 text-center">Status</th>
+                            <th class="border-top-0 py-3 text-right">Commission Accrued</th>
+                            <th class="border-top-0 py-3 text-right">Settled Payouts</th>
+                            <th class="border-top-0 pr-4 py-3 text-right">Outstanding Due</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($partners as $partner)
+                            @php
+                                // Calculate accrued, settled and outstanding amounts
+                                $accrued = \App\Models\Referral::where('partner_id', $partner->id)->sum('commission_amount');
+                                $settled = \App\Models\ReferralSettlement::where('partner_id', $partner->id)->sum('amount');
+                                $due = max(0, $accrued - $settled);
+                            @endphp
+                            <tr>
+                                <td class="pl-4 py-3 font-weight-bold text-primary">{{ $partner->partner_id }}</td>
+                                <td class="font-weight-bold text-dark">{{ $partner->name }}</td>
+                                <td class="text-center"><span class="badge badge-light border px-2 py-1">{{ $partner->type->name }}</span></td>
+                                <td>{{ $partner->contact_person ?? '—' }}</td>
+                                <td class="text-nowrap">{{ $partner->mobile }}</td>
+                                <td>{{ $partner->email ?? '—' }}</td>
+                                <td class="text-center">
+                                    @if($partner->is_active)
+                                        <span class="badge badge-pill badge-success px-3 py-1 font-weight-bold text-xs">Active</span>
+                                    @else
+                                        <span class="badge badge-pill badge-secondary px-3 py-1 font-weight-bold text-xs">Inactive</span>
+                                    @endif
+                                </td>
+                                <td class="text-right font-weight-bold text-info">₹{{ number_format($accrued, 2) }}</td>
+                                <td class="text-right font-weight-bold text-success">₹{{ number_format($settled, 2) }}</td>
+                                <td class="pr-4 text-right font-weight-bold text-danger">₹{{ number_format($due, 2) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="10" class="text-center text-muted py-5">
+                                    <i class="fas fa-search-minus fa-3x mb-3 text-muted opacity-5"></i>
+                                    <p class="mb-0 font-weight-bold">No referral partners found matching the selected filters.</p>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@push('styles')
+<style>
+    /* Professional directory layout styling */
+    .select-custom, .input-custom {
+        border-radius: 8px;
+        height: 38px;
+        border: 1px solid #ced4da;
+        box-shadow: none !important;
+        font-weight: 500;
+        color: #495057;
+    }
+    .select-custom:focus, .input-custom:focus {
+        border-color: var(--admin-primary);
+    }
+    .btn-custom-action {
+        border-radius: 8px;
+        font-weight: bold;
+        height: 38px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    #partners-table thead th {
+        font-weight: 700;
+        text-transform: uppercase;
+        font-size: 0.72rem;
+        letter-spacing: 0.8px;
+        border-bottom-width: 1px;
+    }
+    
+    #partners-table tbody tr {
+        transition: background-color 0.1s;
+    }
+    #partners-table tbody tr:hover {
+        background-color: rgba(0,0,0,0.015);
+    }
+</style>
+@endpush
+

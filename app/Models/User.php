@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+class User extends Authenticatable
+{
+    use HasFactory, Notifiable;
+
+    protected $fillable = [
+        'employee_id',
+        'name',
+        'email',
+        'password',
+        'status',
+        'last_login_at',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'last_login_at' => 'datetime',
+            'password' => 'hashed',
+        ];
+    }
+
+    // Role relationship
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'user_roles');
+    }
+
+    // Employee HR profile relationship
+    public function employee(): HasOne
+    {
+        return $table = $this->hasOne(Employee::class);
+    }
+
+    // Check if user has a specific permission
+    public function hasPermission(string $permissionSlug): bool
+    {
+        // Active/system check
+        if ($this->status !== 'active') {
+            return false;
+        }
+
+        // Cache-friendly checking (can be optimised later)
+        foreach ($this->roles as $role) {
+            foreach ($role->permissions as $permission) {
+                if ($permission->slug === $permissionSlug) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Check if user has any of these permissions
+    public function hasAnyPermission(array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if ($this->hasPermission($permission)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Check if user has a role
+    public function hasRole(string $roleSlug): bool
+    {
+        return $this->roles()->where('slug', $roleSlug)->exists();
+    }
+}
