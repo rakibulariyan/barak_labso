@@ -86,7 +86,7 @@
                         <div class="col-md-6">
                             <div class="form-group">
                                 <label for="lab_email">Support Email Address <span class="text-danger">*</span></label>
-                                <input type="email" name="email" id="lab_email" class="form-control" value="{{ \App\Models\Setting::get('lab_email', 'contact@baraklab.com') }}" name="lab_email" required>
+                                <input type="email" name="lab_email" id="lab_email" class="form-control" value="{{ \App\Models\Setting::get('lab_email', 'contact@baraklab.com') }}" required>
                             </div>
                         </div>
                     </div>
