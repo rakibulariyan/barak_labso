@@ -12,6 +12,7 @@ class ReferenceRange extends Model
         'gender',
         'age_min',
         'age_max',
+        'reference_type',
         'normal_min',
         'normal_max',
         'critical_low',
@@ -27,6 +28,29 @@ class ReferenceRange extends Model
             'critical_low' => 'decimal:3',
             'critical_high' => 'decimal:3',
         ];
+    }
+
+    public function getFormattedRangeAttribute(): string
+    {
+        $type = $this->reference_type ?: 'between';
+
+        if ($type === 'less_than') {
+            return '< ' . floatval($this->normal_max);
+        } elseif ($type === 'less_than_equal') {
+            return '≤ ' . floatval($this->normal_max);
+        } elseif ($type === 'greater_than') {
+            return '> ' . floatval($this->normal_min);
+        } elseif ($type === 'greater_than_equal') {
+            return '≥ ' . floatval($this->normal_min);
+        } elseif ($type === 'text') {
+            return $this->text_reference ?? '—';
+        } else {
+            // between
+            if ($this->normal_min !== null && $this->normal_max !== null) {
+                return floatval($this->normal_min) . '–' . floatval($this->normal_max);
+            }
+            return $this->text_reference ?: '—';
+        }
     }
 
     public function parameter(): BelongsTo

@@ -193,11 +193,9 @@
                                                     <th>Gender</th>
                                                     <th>Age Min (Years)</th>
                                                     <th>Age Max (Years)</th>
-                                                    <th class="text-center">Normal Min</th>
-                                                    <th class="text-center">Normal Max</th>
+                                                    <th class="text-center">Reference Range</th>
                                                     <th class="text-center">Critical Low</th>
                                                     <th class="text-center">Critical High</th>
-                                                    <th>Text Reference</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -206,15 +204,13 @@
                                                         <td class="text-uppercase font-weight-bold">{{ $range->gender }}</td>
                                                         <td>{{ $range->age_min !== null ? $range->age_min : 'Any' }}</td>
                                                         <td>{{ $range->age_max !== null ? $range->age_max : 'Any' }}</td>
-                                                        <td class="text-center text-success font-weight-bold">{{ $range->normal_min !== null ? $range->normal_min : '—' }}</td>
-                                                        <td class="text-center text-success font-weight-bold">{{ $range->normal_max !== null ? $range->normal_max : '—' }}</td>
-                                                        <td class="text-center text-danger font-weight-bold">{{ $range->critical_low !== null ? $range->critical_low : '—' }}</td>
-                                                        <td class="text-center text-danger font-weight-bold">{{ $range->critical_high !== null ? $range->critical_high : '—' }}</td>
-                                                        <td>{{ $range->text_reference ?: '—' }}</td>
+                                                        <td class="text-center text-success font-weight-bold">{{ $range->formatted_range }}</td>
+                                                        <td class="text-center text-danger font-weight-bold">{{ $range->critical_low !== null ? floatval($range->critical_low) : '—' }}</td>
+                                                        <td class="text-center text-danger font-weight-bold">{{ $range->critical_high !== null ? floatval($range->critical_high) : '—' }}</td>
                                                     </tr>
                                                 @empty
                                                     <tr>
-                                                        <td colspan="8" class="text-center py-3 text-muted small">No ranges configured. Fallback range applies.</td>
+                                                        <td colspan="6" class="text-center py-3 text-muted small">No ranges configured. Fallback range applies.</td>
                                                     </tr>
                                                 @endforelse
                                             </tbody>
@@ -485,21 +481,53 @@
                     </div>
 
                     <div class="row pt-2 border-top">
-                        <div class="col-md-6">
+                        <div class="col-md-12">
                             <div class="form-group">
-                                <label class="font-weight-bold text-success">Normal Min Value</label>
-                                <input type="number" step="0.001" name="normal_min" class="form-control" placeholder="Lower Normal Bound">
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="form-group">
-                                <label class="font-weight-bold text-success">Normal Max Value</label>
-                                <input type="number" step="0.001" name="normal_max" class="form-control" placeholder="Upper Normal Bound">
+                                <label class="font-weight-bold">Reference Type</label>
+                                <select name="reference_type" id="range_ref_type" class="form-control" required>
+                                    <option value="between">Between</option>
+                                    <option value="less_than">Less Than</option>
+                                    <option value="less_than_equal">Less Than or Equal</option>
+                                    <option value="greater_than">Greater Than</option>
+                                    <option value="greater_than_equal">Greater Than or Equal</option>
+                                    <option value="text">Text / Categorical</option>
+                                </select>
                             </div>
                         </div>
                     </div>
 
-                    <div class="row">
+                    <!-- Dynamic Normal Range Bounds -->
+                    <div class="row" id="range_group_between">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="font-weight-bold text-success" id="label_normal_min">Normal Min Value</label>
+                                <input type="number" step="0.001" name="normal_min" id="range_normal_min" class="form-control" placeholder="Lower Normal Bound">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="font-weight-bold text-success" id="label_normal_max">Normal Max Value</label>
+                                <input type="number" step="0.001" name="normal_max" id="range_normal_max" class="form-control" placeholder="Upper Normal Bound">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row" id="range_group_single" style="display: none;">
+                        <div class="col-md-12">
+                            <div class="form-group">
+                                <label class="font-weight-bold text-success" id="range_single_label">Normal Value</label>
+                                <input type="number" step="0.001" id="range_single_value" class="form-control" placeholder="Enter normal limit value">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="range_group_text" style="display: none;">
+                        <label class="font-weight-bold text-success">Text-based Reference Range</label>
+                        <input type="text" name="text_reference" id="range_text_reference" class="form-control" placeholder="e.g. Negative, Non-Reactive, etc.">
+                        <small class="text-muted d-block mt-1">Used for qualitative or categorical parameter results.</small>
+                    </div>
+
+                    <div class="row pt-2 border-top">
                         <div class="col-md-6">
                             <div class="form-group">
                                 <label class="font-weight-bold text-danger">Critical Low Alert Value</label>
@@ -512,12 +540,6 @@
                                 <input type="number" step="0.001" name="critical_high" class="form-control" placeholder="Upper Critical Limit">
                             </div>
                         </div>
-                    </div>
-
-                    <div class="form-group pt-2 border-top">
-                        <label class="font-weight-bold">Text-based Reference Range (Optional)</label>
-                        <input type="text" name="text_reference" class="form-control" placeholder="e.g. Negative, Non-Reactive, etc.">
-                        <small class="text-muted">Used for text or dropdown result parameter types.</small>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -618,11 +640,16 @@
         document.querySelector('#rangeForm select[name="gender"]').value = 'all';
         document.querySelector('#rangeForm input[name="age_min"]').value = '';
         document.querySelector('#rangeForm input[name="age_max"]').value = '';
+        document.querySelector('#rangeForm select[name="reference_type"]').value = 'between';
         document.querySelector('#rangeForm input[name="normal_min"]').value = '';
         document.querySelector('#rangeForm input[name="normal_max"]').value = '';
+        document.getElementById('range_single_value').value = '';
         document.querySelector('#rangeForm input[name="critical_low"]').value = '';
         document.querySelector('#rangeForm input[name="critical_high"]').value = '';
         document.querySelector('#rangeForm input[name="text_reference"]').value = '';
+
+        // Trigger change to update visibility
+        $('#range_ref_type').trigger('change');
 
         $('#rangeModal').modal('show');
     }
@@ -685,6 +712,43 @@
 
     document.addEventListener('DOMContentLoaded', function() {
         initSortable();
+
+        // Dynamically toggle reference range input fields visibility
+        $('#range_ref_type').on('change', function() {
+            const val = $(this).val();
+            if (val === 'between') {
+                $('#range_group_between').show();
+                $('#range_group_single').hide();
+                $('#range_group_text').hide();
+            } else if (val === 'text') {
+                $('#range_group_between').hide();
+                $('#range_group_single').hide();
+                $('#range_group_text').show();
+            } else {
+                $('#range_group_between').hide();
+                $('#range_group_single').show();
+                $('#range_group_text').hide();
+
+                if (val === 'less_than' || val === 'less_than_equal') {
+                    $('#range_single_label').text('Normal Value (Ceiling)');
+                } else {
+                    $('#range_single_label').text('Normal Value (Floor)');
+                }
+            }
+        });
+
+        // Intercept range form submit to map single value field to min/max before post
+        $('#rangeForm').on('submit', function() {
+            const type = $('#range_ref_type').val();
+            const singleVal = $('#range_single_value').val();
+            if (type === 'less_than' || type === 'less_than_equal') {
+                $('#range_normal_max').val(singleVal);
+                $('#range_normal_min').val('');
+            } else if (type === 'greater_than' || type === 'greater_than_equal') {
+                $('#range_normal_min').val(singleVal);
+                $('#range_normal_max').val('');
+            }
+        });
 
         // Active tab state persistence across reloads/actions
         $('a[data-toggle="pill"]').on('shown.bs.tab', function (e) {

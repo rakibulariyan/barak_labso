@@ -106,16 +106,35 @@ class ResultController extends Controller
                             $flag = 'critical_low';
                         } elseif ($range->critical_high !== null && $val >= floatval($range->critical_high)) {
                             $flag = 'critical_high';
-                        } elseif ($range->normal_min !== null && $val < floatval($range->normal_min)) {
-                            $flag = 'low';
-                        } elseif ($range->normal_max !== null && $val > floatval($range->normal_max)) {
-                            $flag = 'high';
+                        } else {
+                            $refType = $range->reference_type ?: 'between';
+                            if ($refType === 'less_than') {
+                                if ($val >= floatval($range->normal_max)) {
+                                    $flag = 'high';
+                                }
+                            } elseif ($refType === 'less_than_equal') {
+                                if ($val > floatval($range->normal_max)) {
+                                    $flag = 'high';
+                                }
+                            } elseif ($refType === 'greater_than') {
+                                if ($val <= floatval($range->normal_min)) {
+                                    $flag = 'low';
+                                }
+                            } elseif ($refType === 'greater_than_equal') {
+                                if ($val < floatval($range->normal_min)) {
+                                    $flag = 'low';
+                                }
+                            } elseif ($refType === 'between') {
+                                if ($range->normal_min !== null && $val < floatval($range->normal_min)) {
+                                    $flag = 'low';
+                                } elseif ($range->normal_max !== null && $val > floatval($range->normal_max)) {
+                                    $flag = 'high';
+                                }
+                            }
                         }
 
                         // Snapshot range limits on result row for the report template
-                        $normalMinText = $range->normal_min !== null ? floatval($range->normal_min) : '';
-                        $normalMaxText = $range->normal_max !== null ? floatval($range->normal_max) : '';
-                        $result->normal_range = $normalMinText !== '' ? $normalMinText . ' - ' . $normalMaxText : $range->text_reference;
+                        $result->normal_range = $range->formatted_range;
                     }
                 }
 

@@ -269,12 +269,35 @@ class TestController extends Controller
             'gender' => 'required|in:male,female,all',
             'age_min' => 'nullable|integer|min:0',
             'age_max' => 'nullable|integer|min:0',
-            'normal_min' => 'nullable|numeric|min:0',
-            'normal_max' => 'nullable|numeric|min:0',
+            'reference_type' => 'required|in:between,less_than,less_than_equal,greater_than,greater_than_equal,text',
+            'normal_min' => 'required_if:reference_type,between,greater_than,greater_than_equal|nullable|numeric',
+            'normal_max' => 'required_if:reference_type,between,less_than,less_than_equal|nullable|numeric',
             'critical_low' => 'nullable|numeric|min:0',
             'critical_high' => 'nullable|numeric|min:0',
-            'text_reference' => 'nullable|string|max:255',
+            'text_reference' => 'required_if:reference_type,text|nullable|string|max:255',
         ]);
+
+        $referenceType = $request->input('reference_type');
+        $normalMin = $request->input('normal_min');
+        $normalMax = $request->input('normal_max');
+        $textReference = $request->input('text_reference');
+
+        if ($referenceType === 'between') {
+            if ($normalMin !== null && $normalMax !== null && $normalMin > $normalMax) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'normal_min' => 'Minimum value must not be greater than maximum value.'
+                ]);
+            }
+        } elseif ($referenceType === 'less_than' || $referenceType === 'less_than_equal') {
+            $normalMin = null;
+            $textReference = null;
+        } elseif ($referenceType === 'greater_than' || $referenceType === 'greater_than_equal') {
+            $normalMax = null;
+            $textReference = null;
+        } elseif ($referenceType === 'text') {
+            $normalMin = null;
+            $normalMax = null;
+        }
 
         $param = TestParameter::findOrFail($paramId);
 
@@ -286,11 +309,12 @@ class TestController extends Controller
                 'age_max' => $request->input('age_max'),
             ],
             [
-                'normal_min' => $request->input('normal_min'),
-                'normal_max' => $request->input('normal_max'),
+                'reference_type' => $referenceType,
+                'normal_min' => $normalMin,
+                'normal_max' => $normalMax,
                 'critical_low' => $request->input('critical_low'),
                 'critical_high' => $request->input('critical_high'),
-                'text_reference' => $request->input('text_reference'),
+                'text_reference' => $textReference,
             ]
         );
 
