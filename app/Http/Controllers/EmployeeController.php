@@ -89,17 +89,18 @@ class EmployeeController extends Controller
             'photo' => 'nullable|image|max:2048',
         ]);
 
-        return DB::transaction(function () use ($request) {
-            // Generate Employee ID
-            $employeeId = DocumentSequence::generateNext('employee', 'EMP');
+        // Generate Employee ID OUTSIDE the transaction so the sequence counter
+        // is always committed — prevents duplicate ID collisions on retries.
+        $employeeId = DocumentSequence::generateNext('employee', 'EMP');
 
+        return DB::transaction(function () use ($request, $employeeId) {
             // Create User account
             $user = User::create([
                 'employee_id' => $employeeId,
-                'name' => $request->full_name,
-                'email' => $request->email,
-                'password' => Hash::make('welcome123'), // Default password
-                'status' => 'active',
+                'name'        => $request->full_name,
+                'email'       => $request->email,
+                'password'    => Hash::make('welcome123'), // Default password
+                'status'      => 'active',
             ]);
 
             // Assign role
