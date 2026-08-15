@@ -163,9 +163,6 @@
                                                 <td class="index-num font-weight-bold">{{ $index + 1 }}</td>
                                                 <td>
                                                     <div class="font-weight-bold text-dark">{{ $param->parameter_name }}</div>
-                                                    @if($param->short_name && $param->short_name !== $param->parameter_name)
-                                                        <small class="text-muted">{{ $param->short_name }}</small>
-                                                    @endif
                                                 </td>
                                                 <td>
                                                     <span class="badge badge-light-soft font-weight-bold text-uppercase" style="font-size: 0.8rem;">
@@ -433,10 +430,7 @@
                 <input type="text" name="parameter_name" id="param_name" class="form-control bg-dark border-secondary text-white" required placeholder="e.g. Hemoglobin">
             </div>
 
-            <div class="form-group">
-                <label class="text-white-50 small font-weight-bold">Short Name</label>
-                <input type="text" name="short_name" id="param_short" class="form-control bg-dark border-secondary text-white" placeholder="e.g. Hb">
-            </div>
+
 
             <div class="form-group">
                 <label class="text-white-50 small font-weight-bold">Result Type *</label>
@@ -628,7 +622,6 @@
 
         // Clear values
         document.getElementById('param_name').value = '';
-        document.getElementById('param_short').value = '';
         document.getElementById('param_type').value = 'numeric';
         document.getElementById('param_unit').value = '';
 
@@ -646,7 +639,6 @@
 
         // Set inputs
         document.getElementById('param_name').value = param.parameter_name;
-        document.getElementById('param_short').value = param.short_name || '';
         document.getElementById('param_type').value = param.result_type;
         document.getElementById('param_unit').value = param.unit || '';
 

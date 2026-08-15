@@ -180,7 +180,6 @@ class TestController extends Controller
 
         $request->validate([
             'parameter_name' => 'required|string|max:255',
-            'short_name' => 'nullable|string|max:50',
             'result_type' => 'required|string|max:50',
             'unit' => 'nullable|string|max:20',
         ]);
@@ -192,7 +191,6 @@ class TestController extends Controller
         TestParameter::create([
             'test_id' => $test->id,
             'parameter_name' => $request->input('parameter_name'),
-            'short_name' => $request->input('short_name') ?: $request->input('parameter_name'),
             'result_type' => $request->input('result_type'),
             'unit' => $request->input('unit'),
             'sort_order' => $nextSort,
@@ -208,7 +206,6 @@ class TestController extends Controller
 
         $request->validate([
             'parameter_name' => 'required|string|max:255',
-            'short_name' => 'nullable|string|max:50',
             'result_type' => 'required|string|max:50',
             'unit' => 'nullable|string|max:20',
         ]);
@@ -216,7 +213,6 @@ class TestController extends Controller
         $param = TestParameter::findOrFail($paramId);
         $param->update([
             'parameter_name' => $request->input('parameter_name'),
-            'short_name' => $request->input('short_name') ?: $request->input('parameter_name'),
             'result_type' => $request->input('result_type'),
             'unit' => $request->input('unit'),
         ]);
