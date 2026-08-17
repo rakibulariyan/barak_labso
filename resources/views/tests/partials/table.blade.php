@@ -5,6 +5,8 @@
                 <tr>
                     <th>Test Code</th>
                     <th>Test Name</th>
+                    <th>Department</th>
+                    <th>Test Type</th>
                     <th class="text-center">Parameters</th>
                     <th class="text-right">Price</th>
                     <th>Status</th>
@@ -18,9 +20,11 @@
                         <td>
                             <div>{{ $test->test_name }}</div>
                         </td>
+                        <td>{{ $test->testDepartment->name ?? '—' }}</td>
+                        <td class="text-capitalize">{{ str_replace('_', ' ', $test->test_type) }}</td>
                         <td class="text-center">
                             <span class="badge badge-pill badge-light font-weight-bold px-2 py-1" style="font-size: 0.9rem;">
-                                {{ $test->parameters_count }}
+                                {{ $test->test_type === 'single' ? '—' : $test->parameters_count }}
                             </span>
                         </td>
                         <td class="text-right font-weight-bold text-dark">

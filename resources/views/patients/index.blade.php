@@ -13,7 +13,7 @@
     <div class="card-header d-flex justify-content-between align-items-center">
         <h5 class="m-0 font-weight-bold"><i class="fas fa-user-injured mr-2 text-primary"></i>Patient Directory</h5>
         @can('patients.create')
-            <a href="{{ route('patients.create') }}" class="btn btn-primary btn-sm ml-auto">
+            <a href="{{ route('registration.create') }}" class="btn btn-primary btn-sm ml-auto">
                 <i class="fas fa-user-plus mr-1"></i> Register Patient
             </a>
         @endcan

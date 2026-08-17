@@ -32,7 +32,7 @@
                             @endforeach
                         </select>
                         @error('patient_id')<span class="invalid-feedback">{{ $message }}</span>@enderror
-                        <a href="{{ route('patients.create') }}" class="btn btn-xs btn-outline-primary mt-2">
+                        <a href="{{ route('registration.create') }}" class="btn btn-xs btn-outline-primary mt-2">
                             <i class="fas fa-user-plus mr-1"></i> Register New Patient First
                         </a>
                     </div>

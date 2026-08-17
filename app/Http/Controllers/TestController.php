@@ -6,6 +6,8 @@ use App\Models\Test;
 use App\Models\TestParameter;
 use App\Models\ReferenceRange;
 use App\Models\TestPrice;
+use App\Models\ReportSection;
+use App\Models\MatrixColumn;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -31,7 +33,7 @@ class TestController extends Controller
             $query->where('is_active', $status === 'active');
         }
 
-        $tests = $query->withCount('parameters')->latest()->paginate(15);
+        $tests = $query->with(['testDepartment'])->withCount('parameters')->latest()->paginate(15);
 
         if ($request->ajax() || $request->input('ajax') == 1) {
             return view('tests.partials.table', compact('tests'))->render();
@@ -48,7 +50,8 @@ class TestController extends Controller
     public function create()
     {
         $this->authorize('settings.edit');
-        return view('tests.create');
+        $departments = \App\Models\TestDepartment::where('is_active', true)->orderBy('name')->get();
+        return view('tests.create', compact('departments'));
     }
 
     public function store(Request $request)
@@ -58,6 +61,10 @@ class TestController extends Controller
         $request->validate([
             'test_code' => 'required|string|unique:tests,test_code|max:20',
             'test_name' => 'required|string|max:255',
+            'test_type' => 'required|in:single,parameterized',
+            'test_department_id' => 'required|exists:test_departments,id',
+            'result_type' => 'required_if:test_type,single|nullable|string|max:50',
+            'unit' => 'nullable|string|max:20',
             'sample_type' => 'required|string|max:100',
             'price' => 'required|numeric|min:0',
             'effective_from' => 'required|date',
@@ -67,6 +74,11 @@ class TestController extends Controller
             $test = Test::create([
                 'test_code' => strtoupper($request->input('test_code')),
                 'test_name' => $request->input('test_name'),
+                'test_type' => $request->input('test_type'),
+                'report_type' => $request->input('report_type', 'standard'),
+                'test_department_id' => $request->input('test_department_id'),
+                'result_type' => $request->input('test_type') === 'single' ? ($request->input('result_type') ?: 'numeric') : null,
+                'unit' => $request->input('test_type') === 'single' ? $request->input('unit') : null,
                 'sample_type' => $request->input('sample_type'),
                 'price' => $request->input('price'),
                 'is_active' => true,
@@ -82,7 +94,7 @@ class TestController extends Controller
             return $test;
         });
 
-        return redirect()->route('tests.show', $test->id)->with('success', 'Test created successfully. Now configure parameters.');
+        return redirect()->route('tests.show', $test->id)->with('success', 'Test created successfully.');
     }
 
     public function show($id)
@@ -90,19 +102,26 @@ class TestController extends Controller
         $this->authorize('settings.view');
 
         $test = Test::with([
+            'testDepartment',
+            'reportSections',
+            'matrixColumns',
             'parameters' => function ($q) {
                 $q->orderBy('sort_order');
             },
             'parameters.referenceRanges',
+            'parameters.parameterTest.referenceRanges',
+            'referenceRanges',
             'prices' => function ($q) {
                 $q->orderBy('effective_from', 'desc');
             }
         ])->findOrFail($id);
 
+        $departments = \App\Models\TestDepartment::where('is_active', true)->orderBy('name')->get();
+
         // Check if test is used in transactions to lock its test code
         $isUsedInOrders = DB::table('order_tests')->where('test_id', $test->id)->exists();
 
-        return view('tests.show', compact('test', 'isUsedInOrders'));
+        return view('tests.show', compact('test', 'isUsedInOrders', 'departments'));
     }
 
     public function update(Request $request, $id)
@@ -114,6 +133,10 @@ class TestController extends Controller
 
         $rules = [
             'test_name' => 'required|string|max:255',
+            'test_type' => 'required|in:single,parameterized',
+            'test_department_id' => 'required|exists:test_departments,id',
+            'result_type' => 'required_if:test_type,single|nullable|string|max:50',
+            'unit' => 'nullable|string|max:20',
             'sample_type' => 'required|string|max:100',
             'is_active' => 'required|boolean',
         ];
@@ -125,6 +148,11 @@ class TestController extends Controller
         $request->validate($rules);
 
         $test->test_name = $request->input('test_name');
+        $test->test_type = $request->input('test_type');
+        $test->report_type = $request->input('report_type', 'standard');
+        $test->test_department_id = $request->input('test_department_id');
+        $test->result_type = $request->input('test_type') === 'single' ? ($request->input('result_type') ?: 'numeric') : null;
+        $test->unit = $request->input('test_type') === 'single' ? $request->input('unit') : null;
         $test->sample_type = $request->input('sample_type');
         $test->is_active = $request->input('is_active');
 
@@ -179,20 +207,60 @@ class TestController extends Controller
         $this->authorize('settings.edit');
 
         $request->validate([
-            'parameter_name' => 'required|string|max:255',
-            'result_type' => 'required|string|max:50',
+            'parameter_test_id' => 'nullable|integer|exists:tests,id',
+            'parameter_name' => 'required_without:parameter_test_id|nullable|string|max:255',
+            'result_type' => 'required_without:parameter_test_id|nullable|string|max:50',
             'unit' => 'nullable|string|max:20',
+            'report_section_id' => 'nullable|integer|exists:report_sections,id',
         ]);
 
         $test = Test::findOrFail($id);
+
+        if ($request->filled('parameter_test_id')) {
+            $paramTestId = $request->input('parameter_test_id');
+            if ($paramTestId == $test->id) {
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'A profile cannot include itself as a parameter.'
+                    ], 422);
+                }
+                return redirect()->back()->withErrors(['parameter_test_id' => 'A profile cannot include itself as a parameter.']);
+            }
+
+            $exists = TestParameter::where('test_id', $test->id)
+                ->where('parameter_test_id', $paramTestId)
+                ->exists();
+            if ($exists) {
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'This test is already added as a parameter.'
+                    ], 422);
+                }
+                return redirect()->back()->withErrors(['parameter_test_id' => 'This test is already added as a parameter.']);
+            }
+
+            $paramTest = Test::findOrFail($paramTestId);
+            $paramName = $paramTest->test_name;
+            $resultType = $paramTest->result_type ?: 'numeric';
+            $unit = $paramTest->unit;
+        } else {
+            $paramTestId = null;
+            $paramName = $request->input('parameter_name');
+            $resultType = $request->input('result_type');
+            $unit = $request->input('unit');
+        }
 
         $nextSort = TestParameter::where('test_id', $test->id)->max('sort_order') + 1;
 
         $param = TestParameter::create([
             'test_id' => $test->id,
-            'parameter_name' => $request->input('parameter_name'),
-            'result_type' => $request->input('result_type'),
-            'unit' => $request->input('unit'),
+            'report_section_id' => $request->input('report_section_id'),
+            'parameter_test_id' => $paramTestId,
+            'parameter_name' => $paramName,
+            'result_type' => $resultType,
+            'unit' => $unit,
             'sort_order' => $nextSort,
             'is_active' => true,
         ]);
@@ -218,6 +286,7 @@ class TestController extends Controller
             'parameter_name' => 'required|string|max:255',
             'result_type' => 'required|string|max:50',
             'unit' => 'nullable|string|max:20',
+            'report_section_id' => 'nullable|integer|exists:report_sections,id',
         ]);
 
         $param = TestParameter::findOrFail($paramId);
@@ -225,6 +294,7 @@ class TestController extends Controller
             'parameter_name' => $request->input('parameter_name'),
             'result_type' => $request->input('result_type'),
             'unit' => $request->input('unit'),
+            'report_section_id' => $request->input('report_section_id'),
         ]);
 
         return redirect()->route('tests.show', $param->test_id)->with('success', 'Parameter updated successfully.');
@@ -299,26 +369,52 @@ class TestController extends Controller
             $normalMax = null;
         }
 
-        $param = TestParameter::findOrFail($paramId);
+        if (str_starts_with($paramId, 'test-')) {
+            $testId = str_replace('test-', '', $paramId);
+            $test = Test::findOrFail($testId);
 
-        ReferenceRange::updateOrCreate(
-            [
-                'test_parameter_id' => $paramId,
-                'gender' => $request->input('gender'),
-                'age_min' => $request->input('age_min'),
-                'age_max' => $request->input('age_max'),
-            ],
-            [
-                'reference_type' => $referenceType,
-                'normal_min' => $normalMin,
-                'normal_max' => $normalMax,
-                'critical_low' => $request->input('critical_low'),
-                'critical_high' => $request->input('critical_high'),
-                'text_reference' => $textReference,
-            ]
-        );
+            ReferenceRange::updateOrCreate(
+                [
+                    'test_id' => $test->id,
+                    'test_parameter_id' => null,
+                    'gender' => $request->input('gender'),
+                    'age_min' => $request->input('age_min'),
+                    'age_max' => $request->input('age_max'),
+                ],
+                [
+                    'reference_type' => $referenceType,
+                    'normal_min' => $normalMin,
+                    'normal_max' => $normalMax,
+                    'critical_low' => $request->input('critical_low'),
+                    'critical_high' => $request->input('critical_high'),
+                    'text_reference' => $textReference,
+                ]
+            );
 
-        return redirect()->route('tests.show', $param->test_id)->with('success', 'Reference range configured successfully.');
+            return redirect()->route('tests.show', $test->id)->with('success', 'Reference range configured successfully.');
+        } else {
+            $param = TestParameter::findOrFail($paramId);
+
+            ReferenceRange::updateOrCreate(
+                [
+                    'test_id' => null,
+                    'test_parameter_id' => $param->id,
+                    'gender' => $request->input('gender'),
+                    'age_min' => $request->input('age_min'),
+                    'age_max' => $request->input('age_max'),
+                ],
+                [
+                    'reference_type' => $referenceType,
+                    'normal_min' => $normalMin,
+                    'normal_max' => $normalMax,
+                    'critical_low' => $request->input('critical_low'),
+                    'critical_high' => $request->input('critical_high'),
+                    'text_reference' => $textReference,
+                ]
+            );
+
+            return redirect()->route('tests.show', $param->test_id)->with('success', 'Reference range configured successfully.');
+        }
     }
 
     // Generate and download laboratory test price list as PDF
@@ -326,12 +422,167 @@ class TestController extends Controller
     {
         $this->authorize('settings.view');
 
-        $categories = \App\Models\TestCategory::with(['tests' => function ($q) {
+        $departments = \App\Models\TestDepartment::where('is_active', true)->with(['tests' => function ($q) {
             $q->where('is_active', true)->orderBy('test_name');
         }])->orderBy('name')->get();
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.price_list', compact('categories'))->setPaper('a4', 'portrait');
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.price_list', compact('departments'))->setPaper('a4', 'portrait');
 
         return $pdf->download('Getwell_Diagnostic_Centre_Price_List.pdf');
+    }
+
+    public function addSection(Request $request, $id)
+    {
+        $this->authorize('settings.edit');
+
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'code' => 'nullable|string|max:50',
+            'display_order' => 'nullable|integer',
+        ]);
+
+        $test = Test::findOrFail($id);
+
+        $nextSort = ReportSection::where('test_id', $test->id)->max('display_order') + 1;
+
+        ReportSection::create([
+            'test_id' => $test->id,
+            'name' => $request->input('name'),
+            'code' => $request->input('code') ?: strtoupper(str_replace(' ', '_', $request->input('name'))),
+            'display_order' => $request->input('display_order') ?? $nextSort,
+            'status' => 'active',
+        ]);
+
+        return redirect()->route('tests.show', $test->id)->with('success', 'Report section added successfully.');
+    }
+
+    public function updateSection(Request $request, $sectionId)
+    {
+        $this->authorize('settings.edit');
+
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'code' => 'nullable|string|max:50',
+            'display_order' => 'required|integer',
+        ]);
+
+        $section = ReportSection::findOrFail($sectionId);
+        $section->update([
+            'name' => $request->input('name'),
+            'code' => $request->input('code'),
+            'display_order' => $request->input('display_order'),
+        ]);
+
+        return redirect()->route('tests.show', $section->test_id)->with('success', 'Report section updated successfully.');
+    }
+
+    public function deleteSection(Request $request, $sectionId)
+    {
+        $this->authorize('settings.edit');
+
+        $section = ReportSection::findOrFail($sectionId);
+        
+        // Dissociate parameters
+        TestParameter::where('report_section_id', $section->id)->update(['report_section_id' => null]);
+        
+        $testId = $section->test_id;
+        $section->delete();
+
+        return redirect()->route('tests.show', $testId)->with('success', 'Report section deleted successfully.');
+    }
+
+    public function reorderSections(Request $request)
+    {
+        $this->authorize('settings.edit');
+
+        $request->validate([
+            'ids' => 'required|array',
+            'ids.*' => 'integer|exists:report_sections,id',
+        ]);
+
+        $ids = $request->input('ids');
+        
+        DB::transaction(function () use ($ids) {
+            foreach ($ids as $index => $id) {
+                ReportSection::where('id', $id)->update(['display_order' => $index + 1]);
+            }
+        });
+
+        return response()->json(['success' => true, 'message' => 'Sections order updated.']);
+    }
+
+    // ============================================================
+    // MATRIX COLUMNS CRUD (for report_type = 'matrix')
+    // ============================================================
+
+    public function addMatrixColumn(Request $request, $id)
+    {
+        $this->authorize('settings.edit');
+
+        $request->validate([
+            'header_name' => 'required|string|max:50',
+            'display_order' => 'nullable|integer',
+        ]);
+
+        $test = Test::findOrFail($id);
+        $nextOrder = MatrixColumn::where('test_id', $test->id)->max('display_order') + 1;
+
+        MatrixColumn::create([
+            'test_id' => $test->id,
+            'header_name' => $request->input('header_name'),
+            'display_order' => $request->input('display_order') ?? $nextOrder,
+            'status' => 'active',
+        ]);
+
+        return redirect()->route('tests.show', $test->id)->with('success', 'Dilution ratio added.');
+    }
+
+    public function updateMatrixColumn(Request $request, $colId)
+    {
+        $this->authorize('settings.edit');
+
+        $request->validate([
+            'header_name' => 'required|string|max:50',
+            'display_order' => 'nullable|integer',
+        ]);
+
+        $col = MatrixColumn::findOrFail($colId);
+        $col->update([
+            'header_name' => $request->input('header_name'),
+            'display_order' => $request->input('display_order') ?? $col->display_order,
+        ]);
+
+        return redirect()->route('tests.show', $col->test_id)->with('success', 'Dilution ratio updated.');
+    }
+
+    public function deleteMatrixColumn(Request $request, $colId)
+    {
+        $this->authorize('settings.edit');
+
+        $col = MatrixColumn::findOrFail($colId);
+        $testId = $col->test_id;
+        $col->delete();
+
+        return redirect()->route('tests.show', $testId)->with('success', 'Dilution ratio deleted.');
+    }
+
+    public function reorderMatrixColumns(Request $request)
+    {
+        $this->authorize('settings.edit');
+
+        $request->validate([
+            'ids' => 'required|array',
+            'ids.*' => 'integer|exists:matrix_columns,id',
+        ]);
+
+        $ids = $request->input('ids');
+
+        DB::transaction(function () use ($ids) {
+            foreach ($ids as $index => $id) {
+                MatrixColumn::where('id', $id)->update(['display_order' => $index + 1]);
+            }
+        });
+
+        return response()->json(['success' => true, 'message' => 'Column order updated.']);
     }
 }

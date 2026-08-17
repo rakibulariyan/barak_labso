@@ -47,7 +47,14 @@ class VerificationController extends Controller
     {
         $this->authorize('reports.verify');
 
-        $order = LabOrder::with(['patient', 'orderTests.test.parameters', 'orderTests.results.parameter'])
+        $order = LabOrder::with([
+            'patient',
+            'orderTests.test.parameters',
+            'orderTests.test.matrixColumns',
+            'orderTests.test.reportSections',
+            'orderTests.results.parameter.reportSection',
+            'orderTests.results.matrixColumn',
+        ])
             ->findOrFail($orderId);
 
         return view('laboratory.verification_review', compact('order'));
@@ -86,7 +93,10 @@ class VerificationController extends Controller
                 'patient',
                 'referralPartner',
                 'orderTests.test.category',
-                'orderTests.results.parameter'
+                'orderTests.test.reportSections',
+                'orderTests.test.matrixColumns',
+                'orderTests.results.parameter.reportSection',
+                'orderTests.results.matrixColumn',
             ])->findOrFail($order->id);
 
             // Storage filename
@@ -211,7 +221,10 @@ class VerificationController extends Controller
             'secondaryReferralPartner',
             'collectionCentre',
             'orderTests.test.category',
-            'orderTests.results.parameter'
+            'orderTests.test.reportSections',
+            'orderTests.test.matrixColumns',
+            'orderTests.results.parameter.reportSection',
+            'orderTests.results.matrixColumn',
         ])->findOrFail($id);
 
         $report = Report::where('lab_order_id', $order->id)->where('status', 'released')->latest()->first();

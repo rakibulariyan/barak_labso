@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ReferenceRange extends Model
 {
     protected $fillable = [
+        'test_id',
         'test_parameter_id',
         'gender',
         'age_min',
@@ -56,5 +57,10 @@ class ReferenceRange extends Model
     public function parameter(): BelongsTo
     {
         return $this->belongsTo(TestParameter::class, 'test_parameter_id');
+    }
+
+    public function test(): BelongsTo
+    {
+        return $this->belongsTo(Test::class, 'test_id');
     }
 }

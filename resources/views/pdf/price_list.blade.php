@@ -95,10 +95,10 @@
 
     <div class="title">Laboratory Test Price List</div>
 
-    @foreach($categories as $cat)
-        @if($cat->tests->isNotEmpty())
+    @foreach($departments as $dept)
+        @if($dept->tests->isNotEmpty())
             <div class="category-section">
-                <div class="category-title">{{ $cat->name }}</div>
+                <div class="category-title">{{ $dept->name }}</div>
                 <table class="price-table">
                     <thead>
                         <tr>
@@ -109,7 +109,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach($cat->tests as $test)
+                        @foreach($dept->tests as $test)
                             <tr>
                                 <td style="font-weight: bold;">{{ $test->test_code }}</td>
                                 <td>{{ $test->test_name }}</td>

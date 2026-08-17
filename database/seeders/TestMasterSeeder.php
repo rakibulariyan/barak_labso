@@ -2,30 +2,24 @@
 
 namespace Database\Seeders;
 
-use App\Models\TestCategory;
+use App\Models\TestDepartment;
 use App\Models\Test;
 use App\Models\TestParameter;
 use App\Models\ReferenceRange;
-use App\Models\Department;
 use Illuminate\Database\Seeder;
 
 class TestMasterSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Get Department
-        $labDept = Department::where('code', 'LAB')->first();
-        $deptId = $labDept ? $labDept->id : null;
+        // 1. Create Test Departments (firstOrCreate to prevent duplicates)
+        $hematology = TestDepartment::firstOrCreate(['code' => 'HEMA'], ['name' => 'Hematology', 'is_active' => true]);
+        $biochemistry = TestDepartment::firstOrCreate(['code' => 'BIO'], ['name' => 'Biochemistry', 'is_active' => true]);
+        $endocrinology = TestDepartment::firstOrCreate(['code' => 'ENDO'], ['name' => 'Endocrinology', 'is_active' => true]);
 
-        // 2. Create Categories
-        $hematology = TestCategory::create(['name' => 'Hematology', 'code' => 'HEMA']);
-        $biochemistry = TestCategory::create(['name' => 'Biochemistry', 'code' => 'BIO']);
-        $endocrinology = TestCategory::create(['name' => 'Endocrinology', 'code' => 'ENDO']);
-
-        // 3. Create CBC Test
+        // 2. Create CBC Test
         $cbc = Test::create([
-            'test_category_id' => $hematology->id,
-            'department_id' => $deptId,
+            'test_department_id' => $hematology->id,
             'test_code' => 'CBC',
             'test_name' => 'Complete Blood Count (CBC)',
             'tat_hours' => 24,
@@ -53,10 +47,9 @@ class TestMasterSeeder extends Seeder
         ReferenceRange::create(['test_parameter_id' => $plt->id, 'gender' => 'all', 'normal_min' => 1.5, 'normal_max' => 4.5, 'critical_low' => 0.5, 'critical_high' => 10.0]);
 
 
-        // 4. Create TSH Test
+        // 3. Create TSH Test
         $tsh = Test::create([
-            'test_category_id' => $endocrinology->id,
-            'department_id' => $deptId,
+            'test_department_id' => $endocrinology->id,
             'test_code' => 'TSH',
             'test_name' => 'Thyroid Stimulating Hormone (TSH)',
             'tat_hours' => 24,
@@ -67,10 +60,9 @@ class TestMasterSeeder extends Seeder
         ReferenceRange::create(['test_parameter_id' => $tshParam->id, 'gender' => 'all', 'normal_min' => 0.4, 'normal_max' => 4.5, 'critical_low' => 0.1, 'critical_high' => 20.0]);
 
 
-        // 5. Create HbA1c Test
+        // 4. Create HbA1c Test
         $hba1c = Test::create([
-            'test_category_id' => $biochemistry->id,
-            'department_id' => $deptId,
+            'test_department_id' => $biochemistry->id,
             'test_code' => 'HBA1C',
             'test_name' => 'HbA1c (Glycated Hemoglobin)',
             'tat_hours' => 12,

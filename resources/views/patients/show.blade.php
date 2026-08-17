@@ -32,6 +32,8 @@
                 <p class="mb-2"><strong>DOB:</strong> <span class="float-right text-muted">{{ $patient->dob ? $patient->dob->format('d-M-Y') : 'N/A' }}</span></p>
                 <p class="mb-2"><strong>Mobile:</strong> <span class="float-right text-muted">{{ $patient->mobile }}</span></p>
                 <p class="mb-2"><strong>Email:</strong> <span class="float-right text-muted">{{ $patient->email ?? 'N/A' }}</span></p>
+                <p class="mb-2"><strong>Blood Group:</strong> <span class="float-right text-muted">{{ $patient->blood_group ?? 'N/A' }}</span></p>
+                <p class="mb-2"><strong>Emergency Contact:</strong> <span class="float-right text-muted">{{ $patient->emergency_contact ?? 'N/A' }}</span></p>
                 <p class="mb-2"><strong>Address:</strong> <span class="d-block text-muted mt-1">{{ $patient->address ?? 'N/A' }}, {{ $patient->city ?? '-' }}, {{ $patient->state ?? '-' }}</span></p>
                 
                 <div class="dropdown-divider my-3"></div>

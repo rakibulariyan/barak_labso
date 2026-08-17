@@ -276,7 +276,7 @@ class BillingController extends Controller
         $invoice = Invoice::with(['patient', 'labOrder.orderTests.test'])->findOrFail($id);
 
         $pdf = Pdf::loadView('pdf.lab_copy', compact('invoice'))
-            ->setPaper('a5', 'landscape');
+            ->setPaper([0, 0, 595.28, 420.95]);
 
         $filename = 'LabCopy_' . str_replace('/', '_', $invoice->labOrder->order_number) . '.pdf';
         return $pdf->stream($filename);
@@ -289,7 +289,7 @@ class BillingController extends Controller
         $invoice = Invoice::with(['patient', 'labOrder.orderTests.test', 'payments'])->findOrFail($id);
 
         $pdf = Pdf::loadView('pdf.invoice', compact('invoice'))
-            ->setPaper('a4', 'portrait');
+            ->setPaper([0, 0, 595.28, 420.95]);
 
         $filename = 'Invoice_' . str_replace('/', '_', $invoice->invoice_number) . '.pdf';
         return $pdf->stream($filename);

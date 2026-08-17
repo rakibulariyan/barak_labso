@@ -29,6 +29,7 @@ class DatabaseSeeder extends Seeder
         $this->seedSettings();
         $this->seedMasters();
         $this->seedAdmin();
+        $this->call(UrineTestSeeder::class);
     }
 
     private function seedRbac(): void
@@ -235,12 +236,11 @@ class DatabaseSeeder extends Seeder
         MenuItem::create(['module_id' => $dashboardModule->id, 'label' => 'Dashboard', 'route_name' => 'dashboard', 'icon' => 'fas fa-chart-line', 'permission_slug' => 'dashboard.view', 'sort_order' => 1]);
 
         // Patients
-        MenuItem::create(['module_id' => $patientsModule->id, 'label' => 'Register Patient', 'route_name' => 'patients.create', 'icon' => 'fas fa-user-plus', 'permission_slug' => 'patients.create', 'sort_order' => 1]);
-        MenuItem::create(['module_id' => $patientsModule->id, 'label' => 'Patient List', 'route_name' => 'patients.index', 'icon' => 'fas fa-list', 'permission_slug' => 'patients.view', 'sort_order' => 2]);
+        MenuItem::create(['module_id' => $patientsModule->id, 'label' => 'Patient List', 'route_name' => 'patients.index', 'icon' => 'fas fa-list', 'permission_slug' => 'patients.view', 'sort_order' => 1]);
 
         // Lab Operations (Laboratory Menu nested)
-        MenuItem::create(['module_id' => $ordersModule->id, 'label' => 'New Lab Order', 'route_name' => 'orders.create', 'icon' => 'fas fa-cart-plus', 'permission_slug' => 'orders.create', 'sort_order' => 1]);
-        MenuItem::create(['module_id' => $ordersModule->id, 'label' => 'Order List', 'route_name' => 'orders.index', 'icon' => 'fas fa-file-medical', 'permission_slug' => 'orders.view', 'sort_order' => 2]);
+        MenuItem::create(['module_id' => $ordersModule->id, 'label' => 'New Test Request', 'route_name' => 'registration.create', 'icon' => 'fas fa-user-plus', 'permission_slug' => 'orders.create', 'sort_order' => 1]);
+        MenuItem::create(['module_id' => $ordersModule->id, 'label' => 'Test Requests List', 'route_name' => 'orders.index', 'icon' => 'fas fa-file-medical', 'permission_slug' => 'orders.view', 'sort_order' => 2]);
         
         $labMenu = MenuItem::create(['module_id' => $ordersModule->id, 'label' => 'Laboratory', 'icon' => 'fas fa-flask', 'permission_slug' => 'results.view', 'sort_order' => 3]);
         MenuItem::create(['module_id' => $ordersModule->id, 'parent_id' => $labMenu->id, 'label' => 'Result Entry', 'route_name' => 'results.entry', 'icon' => 'fas fa-keyboard', 'permission_slug' => 'results.enter', 'sort_order' => 1]);

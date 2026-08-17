@@ -2,34 +2,30 @@
 
 namespace Database\Seeders;
 
-use App\Models\TestCategory;
+use App\Models\TestDepartment;
 use App\Models\Test;
 use App\Models\TestParameter;
 use App\Models\ReferenceRange;
-use App\Models\Department;
+use App\Models\ReportSection;
 use Illuminate\Database\Seeder;
 
 class UrineTestSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Get Department
-        $labDept = Department::where('code', 'LAB')->first();
-        $deptId = $labDept ? $labDept->id : null;
-
-        // 2. Get or Create Category
-        $category = TestCategory::firstOrCreate(
+        // 1. Get or Create Department
+        $category = TestDepartment::firstOrCreate(
             ['code' => 'CLIN_PATH'],
-            ['name' => 'Clinical Pathology']
+            ['name' => 'Clinical Pathology', 'is_active' => true]
         );
 
-        // 3. Create Urine R/E Test
-        $test = Test::firstOrCreate(
+        // 2. Create Urine R/E Test
+        $test = Test::updateOrCreate(
             ['test_code' => 'URINE-RE'],
             [
-                'test_category_id' => $category->id,
-                'department_id' => $deptId,
+                'test_department_id' => $category->id,
                 'test_name' => 'Urine R/E',
+                'test_type' => 'parameterized',
                 'tat_hours' => 12,
                 'price' => 200.00
             ]
@@ -149,16 +145,40 @@ class UrineTestSeeder extends Seeder
             ],
         ];
 
+        $sections = [
+            ['name' => 'PHYSICAL EXAMINATION', 'code' => 'PHYSICAL', 'display_order' => 1],
+            ['name' => 'CHEMICAL EXAMINATION', 'code' => 'CHEMICAL', 'display_order' => 2],
+            ['name' => 'MICROSCOPIC EXAMINATION', 'code' => 'MICROSCOPIC', 'display_order' => 3],
+        ];
+
+        $sectionModels = [];
+        foreach ($sections as $sec) {
+            $sectionModels[$sec['name']] = ReportSection::updateOrCreate(
+                [
+                    'test_id' => $test->id,
+                    'name' => $sec['name']
+                ],
+                [
+                    'code' => $sec['code'],
+                    'display_order' => $sec['display_order'],
+                    'status' => 'active',
+                ]
+            );
+        }
+
         foreach ($parameters as $param) {
-            TestParameter::firstOrCreate(
+            $sectionModel = $sectionModels[$param['section_name']] ?? null;
+            TestParameter::updateOrCreate(
                 [
                     'test_id' => $test->id,
                     'parameter_name' => $param['parameter_name']
                 ],
                 [
+                    'report_section_id' => $sectionModel ? $sectionModel->id : null,
                     'section_name' => $param['section_name'],
                     'unit' => $param['unit'],
                     'result_type' => $param['result_type'],
+                    'display_style' => 'two_column',
                     'sort_order' => $param['sort_order'],
                     'is_active' => true,
                 ]

@@ -104,6 +104,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/settings', [\App\Http\Controllers\SettingController::class, 'index'])->name('settings.index');
     Route::post('/settings', [\App\Http\Controllers\SettingController::class, 'update'])->name('settings.update');
 
+    // Test Departments
+    Route::resource('test-departments', \App\Http\Controllers\TestDepartmentController::class);
+    Route::post('/test-departments/{id}/toggle', [\App\Http\Controllers\TestDepartmentController::class, 'toggle'])->name('test-departments.toggle');
+
     // Tests Master
     Route::get('/tests/download-prices', [\App\Http\Controllers\TestController::class, 'downloadPriceList'])->name('tests.download-prices');
     Route::resource('tests', \App\Http\Controllers\TestController::class);
@@ -113,6 +117,17 @@ Route::middleware('auth')->group(function () {
     Route::post('/tests/{id}/change-price', [\App\Http\Controllers\TestController::class, 'changePrice'])->name('tests.change-price');
     Route::post('/tests/parameters/reorder', [\App\Http\Controllers\TestController::class, 'reorderParameters'])->name('tests.reorder-parameters');
     Route::post('/tests/parameters/{paramId}/toggle', [\App\Http\Controllers\TestController::class, 'toggleParameterStatus'])->name('tests.toggle-parameter');
+
+    Route::post('/tests/{id}/sections', [\App\Http\Controllers\TestController::class, 'addSection'])->name('tests.add-section');
+    Route::put('/tests/sections/{sectionId}', [\App\Http\Controllers\TestController::class, 'updateSection'])->name('tests.update-section');
+    Route::delete('/tests/sections/{sectionId}', [\App\Http\Controllers\TestController::class, 'deleteSection'])->name('tests.delete-section');
+    Route::post('/tests/sections/reorder', [\App\Http\Controllers\TestController::class, 'reorderSections'])->name('tests.reorder-sections');
+
+    // Matrix Columns (for report_type = 'matrix')
+    Route::post('/tests/{id}/matrix-columns', [\App\Http\Controllers\TestController::class, 'addMatrixColumn'])->name('tests.add-matrix-column');
+    Route::put('/tests/matrix-columns/{colId}', [\App\Http\Controllers\TestController::class, 'updateMatrixColumn'])->name('tests.update-matrix-column');
+    Route::delete('/tests/matrix-columns/{colId}', [\App\Http\Controllers\TestController::class, 'deleteMatrixColumn'])->name('tests.delete-matrix-column');
+    Route::post('/tests/matrix-columns/reorder', [\App\Http\Controllers\TestController::class, 'reorderMatrixColumns'])->name('tests.reorder-matrix-columns');
 
     // Audit Logs
     Route::get('/audit/logs', [\App\Http\Controllers\AuditController::class, 'index'])->name('audit.logs');

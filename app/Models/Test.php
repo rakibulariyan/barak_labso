@@ -10,10 +10,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Test extends Model
 {
     protected $fillable = [
-        'test_category_id',
-        'department_id',
+        'test_department_id',
         'test_code',
         'test_name',
+        'test_type',
+        'report_type',
+        'result_type',
+        'unit',
         'sample_type',
         'tat_hours',
         'price',
@@ -28,6 +31,11 @@ class Test extends Model
         ];
     }
 
+    public function referenceRanges(): HasMany
+    {
+        return $this->hasMany(ReferenceRange::class, 'test_id');
+    }
+
     public function prices(): HasMany
     {
         return $this->hasMany(TestPrice::class);
@@ -38,14 +46,19 @@ class Test extends Model
         return $this->hasOne(TestPrice::class)->where('is_current', true);
     }
 
-    public function category(): BelongsTo
+    public function testDepartment(): BelongsTo
     {
-        return $this->belongsTo(TestCategory::class, 'test_category_id');
+        return $this->belongsTo(TestDepartment::class, 'test_department_id');
     }
 
-    public function department(): BelongsTo
+    public function reportSections(): HasMany
     {
-        return $this->belongsTo(Department::class);
+        return $this->hasMany(ReportSection::class)->orderBy('display_order');
+    }
+
+    public function matrixColumns(): HasMany
+    {
+        return $this->hasMany(MatrixColumn::class)->orderBy('display_order');
     }
 
     public function parameters(): HasMany

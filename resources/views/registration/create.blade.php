@@ -300,8 +300,8 @@
                             <!-- Department Filter Tags -->
                             <div class="dept-filter-pills" id="dept-filter-container">
                                 <span class="dept-pill active" data-dept="all">All</span>
-                                @foreach(\App\Models\TestCategory::where('is_active', true)->get() as $cat)
-                                    <span class="dept-pill" data-dept="{{ $cat->id }}">{{ $cat->name }}</span>
+                                @foreach(\App\Models\TestDepartment::where('is_active', true)->get() as $dept)
+                                    <span class="dept-pill" data-dept="{{ $dept->id }}">{{ $dept->name }}</span>
                                 @endforeach
                             </div>
 
@@ -849,7 +849,7 @@ $(document).ready(function() {
     }
 
     // --- Test Selection & Catalog Management ---
-    var allCatalogTests = @json(\App\Models\Test::where('is_active', true)->with('category')->get());
+    var allCatalogTests = @json(\App\Models\Test::where('is_active', true)->with('testDepartment')->get());
     var selectedTests = [];
     var activeCategory = 'all';
 
@@ -861,7 +861,7 @@ $(document).ready(function() {
 
         // 1. Filter Selected Tests matching search and category
         let matchingSelected = selectedTests.filter(test => {
-            if (activeCategory !== 'all' && test.test_category_id != activeCategory) {
+            if (activeCategory !== 'all' && test.test_department_id != activeCategory) {
                 return false;
             }
             if (query) {
@@ -877,7 +877,7 @@ $(document).ready(function() {
             if (selectedTests.some(t => t.id === test.id)) {
                 return false;
             }
-            if (activeCategory !== 'all' && test.test_category_id != activeCategory) {
+            if (activeCategory !== 'all' && test.test_department_id != activeCategory) {
                 return false;
             }
             if (query) {

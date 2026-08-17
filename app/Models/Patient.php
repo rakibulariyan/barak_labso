@@ -56,27 +56,25 @@ class Patient extends Model
     {
         $ageData = $this->getAgeDetailOn($referenceDate);
         
+        $years = (int)$ageData['years'];
+        $months = (int)$ageData['months'];
+        $days = (int)$ageData['days'];
+        
         $parts = [];
         
-        if ($ageData['years'] == 1) {
-            $parts[] = "1 Year";
-        } else {
-            $parts[] = $ageData['years'] . " Years";
+        if ($years > 0) {
+            $parts[] = $years . ' ' . ($years === 1 ? 'Year' : 'Years');
         }
         
-        if ($ageData['months'] == 1) {
-            $parts[] = "1 Month";
-        } else {
-            $parts[] = $ageData['months'] . " Months";
+        if ($months > 0) {
+            $parts[] = $months . ' ' . ($months === 1 ? 'Month' : 'Months');
         }
         
-        if ($ageData['days'] == 1) {
-            $parts[] = "1 Day";
-        } else {
-            $parts[] = $ageData['days'] . " Days";
+        if ($days > 0) {
+            $parts[] = $days . ' ' . ($days === 1 ? 'Day' : 'Days');
         }
         
-        return implode(' ', $parts);
+        return !empty($parts) ? implode(' ', $parts) : '0 Days';
     }
 
     public function getAgeDetailOn($referenceDate = null)

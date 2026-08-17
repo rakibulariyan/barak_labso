@@ -7,6 +7,7 @@ use App\Models\OrderTest;
 use App\Models\Result;
 use App\Models\ResultVersion;
 use App\Models\ReferenceRange;
+use App\Models\MatrixColumn;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -51,9 +52,45 @@ class ResultController extends Controller
     {
         $this->authorize('results.enter');
 
-        $order = LabOrder::with(['patient', 'orderTests.test.parameters', 'orderTests.results.parameter'])
-            ->whereIn('status', ['pending', 'sample_collected', 'processing', 'resulted'])
-            ->findOrFail($orderId);
+        $order = LabOrder::with([
+            'patient',
+            'orderTests.test.testDepartment',
+            'orderTests.test.matrixColumns',
+            'orderTests.test.parameters.parameterTest.referenceRanges',
+            'orderTests.results.parameter.parameterTest',
+            'orderTests.results.parameter.reportSection',
+            'orderTests.results.matrixColumn',
+            'orderTests.results.orderTest.test'
+        ])
+        ->whereIn('status', ['pending', 'sample_collected', 'processing', 'resulted'])
+        ->findOrFail($orderId);
+
+        // For matrix tests: auto-initialize missing antigen×column result rows
+        foreach ($order->orderTests as $ot) {
+            if (($ot->test->report_type ?? 'standard') === 'matrix') {
+                $matrixCols  = $ot->test->matrixColumns;
+                $parameters  = $ot->test->parameters()->where('is_active', true)->get();
+                foreach ($parameters as $param) {
+                    foreach ($matrixCols as $col) {
+                        Result::firstOrCreate(
+                            [
+                                'order_test_id'    => $ot->id,
+                                'test_parameter_id' => $param->id,
+                                'matrix_column_id'  => $col->id,
+                            ],
+                            [
+                                'value'      => null,
+                                'unit'       => null,
+                                'flag'       => 'normal',
+                                'entered_by' => null,
+                            ]
+                        );
+                    }
+                }
+                // Refresh results relation
+                $ot->load('results.parameter', 'results.matrixColumn');
+            }
+        }
 
         return view('laboratory.result_entry', compact('order'));
     }
@@ -88,18 +125,7 @@ class ResultController extends Controller
                     $val = floatval($newValue);
                     
                     // Fetch matching range configuration
-                    $range = ReferenceRange::where('test_parameter_id', $result->test_parameter_id)
-                        ->where(function($q) use ($gender) {
-                            $q->where('gender', $gender)->orWhere('gender', 'all');
-                        })
-                        ->where(function($q) use ($age) {
-                            $q->where(function($sq) use ($age) {
-                                $sq->where('age_min', '<=', $age)->where('age_max', '>=', $age);
-                            })->orWhere(function($sq) {
-                                $sq->whereNull('age_min')->whereNull('age_max');
-                            });
-                        })
-                        ->first();
+                    $range = $result->matchingRange($gender, $age);
 
                     if ($range) {
                         if ($range->critical_low !== null && $val <= floatval($range->critical_low)) {

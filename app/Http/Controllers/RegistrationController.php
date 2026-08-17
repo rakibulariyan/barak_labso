@@ -181,14 +181,24 @@ class RegistrationController extends Controller
                     'result_status' => 'pending',
                 ]);
 
-                foreach ($test->parameters as $param) {
+                if ($test->test_type === 'single') {
                     Result::create([
                         'order_test_id' => $orderTest->id,
-                        'test_parameter_id' => $param->id,
+                        'test_parameter_id' => null,
                         'value' => null,
-                        'unit' => $param->unit,
+                        'unit' => $test->unit,
                         'flag' => 'normal',
                     ]);
+                } else {
+                    foreach ($test->parameters as $param) {
+                        Result::create([
+                            'order_test_id' => $orderTest->id,
+                            'test_parameter_id' => $param->id,
+                            'value' => null,
+                            'unit' => $param->unit,
+                            'flag' => 'normal',
+                        ]);
+                    }
                 }
             }
 

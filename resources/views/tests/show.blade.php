@@ -43,6 +43,11 @@
                         <a class="nav-link py-3 px-4 font-weight-bold" id="parameters-tab" data-toggle="pill" href="#parameters" role="tab" aria-controls="parameters" aria-selected="false">
                             <i class="fas fa-list-ol mr-2"></i> Parameters
                         </a>
+                        @if($test->report_type === 'matrix')
+                        <a class="nav-link py-3 px-4 font-weight-bold" id="matrix-tab" data-toggle="pill" href="#matrix" role="tab" aria-controls="matrix" aria-selected="false">
+                            <i class="fas fa-th mr-2"></i> Matrix Columns
+                        </a>
+                        @endif
                         <a class="nav-link py-3 px-4 font-weight-bold" id="ranges-tab" data-toggle="pill" href="#ranges" role="tab" aria-controls="ranges" aria-selected="false">
                             <i class="fas fa-heartbeat mr-2"></i> Reference Ranges
                         </a>
@@ -78,20 +83,85 @@
                                 @method('PUT')
 
                                 <div class="row">
-                                    <div class="col-md-12">
+                                    <div class="col-md-6">
                                         <div class="form-group">
                                             <label class="font-weight-bold">Test Code</label>
                                             <input type="text" name="test_code" class="form-control" value="{{ $test->test_code }}" {{ $isUsedInOrders ? 'disabled' : '' }} required style="text-transform: uppercase;">
                                             @if($isUsedInOrders)
-                                                <small class="text-muted mt-1 d-block"><i class="fas fa-lock mr-1"></i> This test is used in orders and the code cannot be changed.</small>
+                                                <small class="text-muted mt-1 d-block"><i class="fas fa-lock mr-1"></i> Locked: Used in orders</small>
+                                            @endif
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="form-group">
+                                            <label class="font-weight-bold">Test Type</label>
+                                            <select name="test_type" id="edit_test_type" class="form-control" required {{ $isUsedInOrders ? 'disabled' : '' }}>
+                                                <option value="single" {{ $test->test_type == 'single' ? 'selected' : '' }}>Single / Standalone Test</option>
+                                                <option value="parameterized" {{ $test->test_type == 'parameterized' ? 'selected' : '' }}>Parameterized / Profile Test</option>
+                                            </select>
+                                            @if($isUsedInOrders)
+                                                <input type="hidden" name="test_type" value="{{ $test->test_type }}">
                                             @endif
                                         </div>
                                     </div>
                                 </div>
 
-                                <div class="form-group">
-                                    <label class="font-weight-bold">Test Name</label>
-                                    <input type="text" name="test_name" class="form-control" value="{{ $test->test_name }}" required>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="form-group">
+                                            <label class="font-weight-bold">Report Type</label>
+                                            <select name="report_type" id="edit_report_type" class="form-control">
+                                                <option value="standard" {{ ($test->report_type ?? 'standard') == 'standard' ? 'selected' : '' }}>Standard (CBC, LFT, etc.)</option>
+                                                <option value="grouped" {{ ($test->report_type ?? '') == 'grouped' ? 'selected' : '' }}>Grouped (Urine R/E, etc.)</option>
+                                                <option value="matrix" {{ ($test->report_type ?? '') == 'matrix' ? 'selected' : '' }}>Matrix / Agglutination (Widal, etc.)</option>
+                                            </select>
+                                            <small class="text-muted">Changing this may require a page reload to see the Matrix Columns tab.</small>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="form-group">
+                                            <label class="font-weight-bold">Method <small class="font-weight-normal text-muted">(optional)</small></label>
+                                            <input type="text" name="method" class="form-control" value="{{ $test->method ?? '' }}" placeholder="e.g. Slide Method">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="form-group">
+                                            <label class="font-weight-bold">Test Name</label>
+                                            <input type="text" name="test_name" class="form-control" value="{{ $test->test_name }}" required>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="form-group">
+                                            <label class="font-weight-bold">Department</label>
+                                            <select name="test_department_id" class="form-control" required>
+                                                <option value="">Select Department</option>
+                                                @foreach($departments as $dept)
+                                                    <option value="{{ $dept->id }}" {{ $test->test_department_id == $dept->id ? 'selected' : '' }}>{{ $dept->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row" id="edit_single_test_fields">
+                                    <div class="col-md-6">
+                                        <div class="form-group">
+                                            <label class="font-weight-bold">Result Type</label>
+                                            <select name="result_type" id="edit_result_type" class="form-control">
+                                                <option value="numeric" {{ $test->result_type == 'numeric' ? 'selected' : '' }}>Numeric</option>
+                                                <option value="text" {{ $test->result_type == 'text' ? 'selected' : '' }}>Text / Qualitative</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="form-group">
+                                            <label class="font-weight-bold">Unit</label>
+                                            <input type="text" name="unit" class="form-control" value="{{ $test->unit }}" placeholder="e.g. mg/dL">
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="form-group">
@@ -129,14 +199,225 @@
 
                 <!-- Parameters Tab -->
                 <div class="tab-pane fade" id="parameters" role="tabpanel" aria-labelledby="parameters-tab">
+                    
+                    @if($test->test_type === 'parameterized')
+                        <!-- Sections Management List -->
+                        <div class="card shadow-sm border-0 mb-4">
+                            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                                <h6 class="m-0 font-weight-bold text-primary text-uppercase" style="letter-spacing: 0.5px;">
+                                    <i class="fas fa-folder mr-2"></i> Report Sections Configuration
+                                </h6>
+                                @can('settings.edit')
+                                    <button type="button" class="btn btn-primary btn-sm btn-custom px-3" onclick="openAddSectionModal()">
+                                        <i class="fas fa-plus mr-1"></i> Add Section
+                                    </button>
+                                @endcan
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive">
+                                    <table class="table table-custom table-hover mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 50px;"></th>
+                                                <th style="width: 50px;">#</th>
+                                                <th>Section Name</th>
+                                                <th>Code</th>
+                                                <th>Display Order</th>
+                                                <th class="text-right">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="sections-list-body">
+                                            @forelse($test->reportSections as $index => $sec)
+                                                <tr data-id="{{ $sec->id }}">
+                                                    <td class="section-drag-handle text-muted" style="cursor: move;">
+                                                        <i class="fas fa-grip-vertical"></i>
+                                                    </td>
+                                                    <td class="section-index font-weight-bold">{{ $index + 1 }}</td>
+                                                    <td><strong>{{ $sec->name }}</strong></td>
+                                                    <td><code>{{ $sec->code }}</code></td>
+                                                    <td>{{ $sec->display_order }}</td>
+                                                    <td class="text-right">
+                                                        @can('settings.edit')
+                                                            <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick="openEditSectionModal({{ json_encode($sec) }})">
+                                                                <i class="fas fa-edit"></i> Edit
+                                                            </button>
+                                                            <form action="{{ route('tests.delete-section', $sec->id) }}" method="POST" class="d-inline-block" onsubmit="return confirm('Are you sure you want to delete this section? Parameters in this section will become ungrouped.');">
+                                                                @csrf
+                                                                @method('DELETE')
+                                                                <button type="submit" class="btn btn-sm btn-light btn-custom text-danger">
+                                                                    <i class="fas fa-trash text-danger"></i> Delete
+                                                                </button>
+                                                            </form>
+                                                        @endcan
+                                                    </td>
+                                                </tr>
+                                            @empty
+                                                <tr>
+                                                    <td colspan="6" class="text-center py-4 text-muted">No report sections created yet.</td>
+                                                </tr>
+                                            @endforelse
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
+                    <!-- Parameters List (Grouped) -->
                     <div class="card shadow-sm border-0">
                         <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
                             <h6 class="m-0 font-weight-bold text-primary text-uppercase" style="letter-spacing: 0.5px;">
                                 <i class="fas fa-list-ol mr-2"></i> Parameters Configuration
                             </h6>
+                            @if($test->test_type === 'parameterized')
+                                @can('settings.edit')
+                                    <button type="button" class="btn btn-primary btn-sm btn-custom px-3" onclick="openAddParameterDrawer()">
+                                        <i class="fas fa-plus mr-1"></i> Add Parameter
+                                    </button>
+                                @endcan
+                            @endif
+                        </div>
+                        <div class="card-body {{ $test->test_type === 'single' ? 'py-5 text-center' : 'p-3' }}">
+                            @if($test->test_type === 'single')
+                                <div class="text-muted">
+                                    <i class="fas fa-info-circle fa-3x mb-3 text-info"></i>
+                                    <h5 class="font-weight-bold text-dark">Single Test</h5>
+                                    <p class="mb-0">This test produces one direct result. No parameters are required.</p>
+                                </div>
+                            @else
+                                <!-- Loop over sections and display their parameters -->
+                                @php
+                                    $hasParameters = $test->parameters->isNotEmpty();
+                                @endphp
+                                @if(!$hasParameters)
+                                    <div class="text-center py-5 text-muted">
+                                        <i class="fas fa-list fa-3x mb-3 text-light"></i>
+                                        <p class="mb-0">No parameters mapped to this test yet. Click "Add Parameter" to configure.</p>
+                                    </div>
+                                @else
+                                    @foreach($test->reportSections as $sec)
+                                        @php
+                                            $secParams = $test->parameters->where('report_section_id', $sec->id)->sortBy('sort_order');
+                                        @endphp
+                                        <div class="mb-4">
+                                            <div class="bg-light p-2 mb-2 font-weight-bold text-dark border-left border-primary d-flex justify-content-between align-items-center">
+                                                <span><i class="fas fa-folder-open mr-2 text-primary"></i> {{ $sec->name }}</span>
+                                                <span class="badge badge-secondary">Section Order: {{ $sec->display_order }}</span>
+                                            </div>
+                                            <div class="table-responsive">
+                                                <table class="table table-custom table-hover mb-0">
+                                                    <thead>
+                                                        <tr>
+                                                            <th style="width: 50px;"></th>
+                                                            <th style="width: 50px;">#</th>
+                                                            <th>Parameter Name</th>
+                                                            <th>Result Type</th>
+                                                            <th>Unit</th>
+                                                            <th>Status</th>
+                                                            <th class="text-right">Actions</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody class="sortable-parameters" id="parameters-list-body-sec-{{ $sec->id }}">
+                                                        @forelse($secParams as $index => $param)
+                                                            <tr data-id="{{ $param->id }}">
+                                                                <td class="drag-handle text-muted" style="cursor: move;"><i class="fas fa-grip-vertical"></i></td>
+                                                                <td class="index-num font-weight-bold">{{ $index + 1 }}</td>
+                                                                <td><strong>{{ $param->parameter_name }}</strong></td>
+                                                                <td><span class="badge badge-light-soft text-uppercase">{{ $param->result_type }}</span></td>
+                                                                <td class="font-weight-bold">{{ $param->unit ?: '—' }}</td>
+                                                                <td><span class="badge badge-pill badge-{{ $param->is_active ? 'success' : 'danger' }}-soft">{{ $param->is_active ? 'Active' : 'Inactive' }}</span></td>
+                                                                <td class="text-right">
+                                                                    @can('settings.edit')
+                                                                        <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditParameterDrawer({!! json_encode($param) !!})'>
+                                                                            <i class="fas fa-edit"></i> Edit
+                                                                        </button>
+                                                                        <form action="{{ route('tests.toggle-parameter', $param->id) }}" method="POST" class="d-inline-block">
+                                                                            @csrf
+                                                                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger"><i class="fas fa-power-off"></i></button>
+                                                                        </form>
+                                                                    @endcan
+                                                                </td>
+                                                            </tr>
+                                                        @empty
+                                                            <tr>
+                                                                <td colspan="7" class="text-center py-3 text-muted small">No parameters inside this section.</td>
+                                                            </tr>
+                                                        @endforelse
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    @endforeach
+
+                                    <!-- Ungrouped parameters -->
+                                    @php
+                                        $ungroupedParams = $test->parameters->whereNull('report_section_id')->sortBy('sort_order');
+                                    @endphp
+                                    @if($ungroupedParams->isNotEmpty() || $test->reportSections->isEmpty())
+                                        <div class="mb-4">
+                                            <div class="bg-light p-2 mb-2 font-weight-bold text-dark border-left border-secondary">
+                                                <i class="fas fa-list mr-2 text-secondary"></i> Ungrouped Parameters
+                                            </div>
+                                            <div class="table-responsive">
+                                                <table class="table table-custom table-hover mb-0">
+                                                    <thead>
+                                                        <tr>
+                                                            <th style="width: 50px;"></th>
+                                                            <th style="width: 50px;">#</th>
+                                                            <th>Parameter Name</th>
+                                                            <th>Result Type</th>
+                                                            <th>Unit</th>
+                                                            <th>Status</th>
+                                                            <th class="text-right">Actions</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody class="sortable-parameters" id="parameters-list-body-ungrouped">
+                                                        @foreach($ungroupedParams as $index => $param)
+                                                            <tr data-id="{{ $param->id }}">
+                                                                <td class="drag-handle text-muted" style="cursor: move;"><i class="fas fa-grip-vertical"></i></td>
+                                                                <td class="index-num font-weight-bold">{{ $index + 1 }}</td>
+                                                                <td><strong>{{ $param->parameter_name }}</strong></td>
+                                                                <td><span class="badge badge-light-soft text-uppercase">{{ $param->result_type }}</span></td>
+                                                                <td class="font-weight-bold">{{ $param->unit ?: '—' }}</td>
+                                                                <td><span class="badge badge-pill badge-{{ $param->is_active ? 'success' : 'danger' }}-soft">{{ $param->is_active ? 'Active' : 'Inactive' }}</span></td>
+                                                                <td class="text-right">
+                                                                    @can('settings.edit')
+                                                                        <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditParameterDrawer({!! json_encode($param) !!})'>
+                                                                            <i class="fas fa-edit"></i> Edit
+                                                                        </button>
+                                                                        <form action="{{ route('tests.toggle-parameter', $param->id) }}" method="POST" class="d-inline-block">
+                                                                            @csrf
+                                                                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger"><i class="fas fa-power-off"></i></button>
+                                                                        </form>
+                                                                    @endcan
+                                                                </td>
+                                                            </tr>
+                                                        @endforeach
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    @endif
+                                @endif
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Reference Ranges Tab -->
+                @if($test->report_type === 'matrix')
+                <!-- Matrix Columns Tab -->
+                <div class="tab-pane fade" id="matrix" role="tabpanel" aria-labelledby="matrix-tab">
+
+                    <!-- Antigen Rows (Parameters) -->
+                    <div class="card shadow-sm border-0 mb-4">
+                        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="m-0 font-weight-bold text-primary text-uppercase" style="letter-spacing: 0.5px;">
+                                <i class="fas fa-microscope mr-2"></i> Antigens / Row Labels
+                            </h6>
                             @can('settings.edit')
                                 <button type="button" class="btn btn-primary btn-sm btn-custom px-3" onclick="openAddParameterDrawer()">
-                                    <i class="fas fa-plus mr-1"></i> Add Parameter
+                                    <i class="fas fa-plus mr-1"></i> Add Antigen
                                 </button>
                             @endcan
                         </div>
@@ -145,25 +426,96 @@
                                 <table class="table table-custom table-hover mb-0">
                                     <thead>
                                         <tr>
-                                            <th style="width: 50px;"></th>
-                                            <th>#</th>
-                                            <th>Parameter</th>
-                                            <th>Result Type</th>
-                                            <th>Unit</th>
+                                            <th style="width:50px;"></th>
+                                            <th style="width:50px;">#</th>
+                                            <th>Antigen / Row Name</th>
                                             <th>Status</th>
                                             <th class="text-right">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody id="parameters-list-body">
-                                        @include('tests.partials.parameters_rows', ['test' => $test])
+                                    <tbody class="sortable-parameters" id="parameters-list-body-matrix">
+                                        @forelse($test->parameters->sortBy('sort_order') as $idx => $param)
+                                            <tr data-id="{{ $param->id }}">
+                                                <td class="drag-handle text-muted" style="cursor:move;"><i class="fas fa-grip-vertical"></i></td>
+                                                <td class="index-num font-weight-bold">{{ $idx + 1 }}</td>
+                                                <td><strong>{{ $param->parameter_name }}</strong></td>
+                                                <td><span class="badge badge-pill badge-{{ $param->is_active ? 'success' : 'danger' }}-soft">{{ $param->is_active ? 'Active' : 'Inactive' }}</span></td>
+                                                <td class="text-right">
+                                                    @can('settings.edit')
+                                                        <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditParameterDrawer({!! json_encode($param) !!})'>
+                                                            <i class="fas fa-edit"></i> Edit
+                                                        </button>
+                                                        <form action="{{ route('tests.toggle-parameter', $param->id) }}" method="POST" class="d-inline-block">
+                                                            @csrf
+                                                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger"><i class="fas fa-power-off"></i></button>
+                                                        </form>
+                                                    @endcan
+                                                </td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="5" class="text-center py-4 text-muted">No antigens configured yet.</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Dilution Ratio Columns (MatrixColumns) -->
+                    <div class="card shadow-sm border-0">
+                        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="m-0 font-weight-bold text-primary text-uppercase" style="letter-spacing: 0.5px;">
+                                <i class="fas fa-columns mr-2"></i> Dilution Ratio Columns
+                            </h6>
+                            @can('settings.edit')
+                                <button type="button" class="btn btn-primary btn-sm btn-custom px-3" onclick="openAddColModal()">
+                                    <i class="fas fa-plus mr-1"></i> Add Dilution
+                                </button>
+                            @endcan
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-custom table-hover mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:50px;"></th>
+                                            <th style="width:50px;">#</th>
+                                            <th>Dilution / Column Header</th>
+                                            <th>Display Order</th>
+                                            <th class="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="matrix-cols-body">
+                                        @forelse($test->matrixColumns as $cidx => $col)
+                                            <tr data-id="{{ $col->id }}">
+                                                <td class="col-drag-handle text-muted" style="cursor:move;"><i class="fas fa-grip-vertical"></i></td>
+                                                <td class="col-index font-weight-bold">{{ $cidx + 1 }}</td>
+                                                <td><strong>{{ $col->header_name }}</strong></td>
+                                                <td>{{ $col->display_order }}</td>
+                                                <td class="text-right">
+                                                    @can('settings.edit')
+                                                        <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditColModal({!! json_encode($col) !!})'>
+                                                            <i class="fas fa-edit"></i> Edit
+                                                        </button>
+                                                        <form action="{{ route('tests.delete-matrix-column', $col->id) }}" method="POST" class="d-inline-block" onsubmit="return confirm('Delete this dilution column? Existing result data will be dissociated.');">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger"><i class="fas fa-trash"></i></button>
+                                                        </form>
+                                                    @endcan
+                                                </td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="5" class="text-center py-4 text-muted">No dilution columns configured yet.</td></tr>
+                                        @endforelse
                                     </tbody>
                                 </table>
                             </div>
                         </div>
                     </div>
                 </div>
+                @endif
 
-                <!-- Reference Ranges Tab -->
                 <div class="tab-pane fade" id="ranges" role="tabpanel" aria-labelledby="ranges-tab">
                     <div class="card shadow-sm border-0">
                         <div class="card-header bg-white border-bottom py-3">
@@ -172,15 +524,15 @@
                             </h6>
                         </div>
                         <div class="card-body p-0">
-                            @forelse($test->parameters as $param)
+                            @if($test->test_type === 'single')
                                 <div class="border-bottom p-4">
                                     <div class="d-flex justify-content-between align-items-center mb-3">
                                         <div>
-                                            <h6 class="font-weight-bold text-dark mb-0">{{ $param->parameter_name }}</h6>
-                                            <span class="text-muted small">Result Type: <strong class="text-uppercase">{{ $param->result_type }}</strong> @if($param->unit) | Unit: <strong>{{ $param->unit }}</strong> @endif</span>
+                                            <h6 class="font-weight-bold text-dark mb-0">{{ $test->test_name }}</h6>
+                                            <span class="text-muted small">Result Type: <strong class="text-uppercase">{{ $test->result_type ?: 'numeric' }}</strong> @if($test->unit) | Unit: <strong>{{ $test->unit }}</strong> @endif</span>
                                         </div>
                                         @can('settings.edit')
-                                            <button class="btn btn-sm btn-outline-primary btn-custom" onclick="openRangeModal({{ json_encode($param) }})">
+                                            <button class="btn btn-sm btn-outline-primary btn-custom" onclick="openRangeModal({ id: 'test-{{ $test->id }}', parameter_name: '{{ $test->test_name }}', result_type: '{{ $test->result_type ?: 'numeric' }}', unit: '{{ $test->unit }}' })">
                                                 <i class="fas fa-plus mr-1"></i> Configure Range
                                             </button>
                                         @endcan
@@ -199,7 +551,7 @@
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                @forelse($param->referenceRanges as $range)
+                                                @forelse($test->referenceRanges as $range)
                                                     <tr>
                                                         <td class="text-uppercase font-weight-bold">{{ $range->gender }}</td>
                                                         <td>{{ $range->age_min !== null ? $range->age_min : 'Any' }}</td>
@@ -217,12 +569,71 @@
                                         </table>
                                     </div>
                                 </div>
-                            @empty
-                                <div class="text-center py-5 text-muted">
-                                    <i class="fas fa-list fa-3x mb-3 text-light"></i>
-                                    <p class="mb-0">No parameters registered. Add parameters first before mapping reference ranges.</p>
-                                </div>
-                            @endforelse
+                            @else
+                                @forelse($test->parameters as $param)
+                                    <div class="border-bottom p-4">
+                                        <div class="d-flex justify-content-between align-items-center mb-3">
+                                            <div>
+                                                <h6 class="font-weight-bold text-dark mb-0">{{ $param->parameter_name }}</h6>
+                                                <span class="text-muted small">
+                                                    Result Type: <strong class="text-uppercase">{{ $param->result_type }}</strong> 
+                                                    @if($param->unit) | Unit: <strong>{{ $param->unit }}</strong> @endif
+                                                    @if($param->parameter_test_id)
+                                                        <span class="badge badge-info-soft ml-2"><i class="fas fa-link mr-1"></i> Reusable Test</span>
+                                                    @endif
+                                                </span>
+                                            </div>
+                                            @can('settings.edit')
+                                                @if($param->parameter_test_id)
+                                                    <button class="btn btn-sm btn-outline-primary btn-custom" onclick="openRangeModal({ id: 'test-{{ $param->parameter_test_id }}', parameter_name: '{{ $param->parameter_name }}', result_type: '{{ $param->result_type }}', unit: '{{ $param->unit }}' })">
+                                                        <i class="fas fa-plus mr-1"></i> Configure Range
+                                                    </button>
+                                                @else
+                                                    <button class="btn btn-sm btn-outline-primary btn-custom" onclick="openRangeModal({{ json_encode($param) }})">
+                                                        <i class="fas fa-plus mr-1"></i> Configure Range
+                                                    </button>
+                                                @endif
+                                            @endcan
+                                        </div>
+
+                                        <div class="table-responsive">
+                                            <table class="table table-bordered table-sm mb-0 bg-light" style="font-size: 0.9rem;">
+                                                <thead class="thead-light">
+                                                    <tr>
+                                                        <th>Gender</th>
+                                                        <th>Age Min (Years)</th>
+                                                        <th>Age Max (Years)</th>
+                                                        <th class="text-center">Reference Range</th>
+                                                        <th class="text-center">Critical Low</th>
+                                                        <th class="text-center">Critical High</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @forelse($param->ranges as $range)
+                                                        <tr>
+                                                            <td class="text-uppercase font-weight-bold">{{ $range->gender }}</td>
+                                                            <td>{{ $range->age_min !== null ? $range->age_min : 'Any' }}</td>
+                                                            <td>{{ $range->age_max !== null ? $range->age_max : 'Any' }}</td>
+                                                            <td class="text-center text-success font-weight-bold">{{ $range->formatted_range }}</td>
+                                                            <td class="text-center text-danger font-weight-bold">{{ $range->critical_low !== null ? floatval($range->critical_low) : '—' }}</td>
+                                                            <td class="text-center text-danger font-weight-bold">{{ $range->critical_high !== null ? floatval($range->critical_high) : '—' }}</td>
+                                                        </tr>
+                                                    @empty
+                                                        <tr>
+                                                            <td colspan="6" class="text-center py-3 text-muted small">No ranges configured. Fallback range applies.</td>
+                                                        </tr>
+                                                    @endforelse
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                @empty
+                                    <div class="text-center py-5 text-muted">
+                                        <i class="fas fa-list fa-3x mb-3 text-light"></i>
+                                        <p class="mb-0">No parameters registered. Add parameters first before mapping reference ranges.</p>
+                                    </div>
+                                @endforelse
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -378,28 +789,63 @@
             @csrf
             <input type="hidden" name="_method" id="parameterFormMethod" value="POST">
 
-            <div class="form-group">
-                <label class="text-white-50 small font-weight-bold">Parameter Name *</label>
-                <input type="text" name="parameter_name" id="param_name" class="form-control bg-dark border-secondary text-white" required placeholder="e.g. Hemoglobin">
-            </div>
-
-
-
-            <div class="form-group">
-                <label class="text-white-50 small font-weight-bold">Result Type *</label>
-                <select name="result_type" id="param_type" class="form-control bg-dark border-secondary text-white" required>
-                    <option value="numeric">Numeric</option>
-                    <option value="text">Text</option>
-                    <option value="dropdown">Dropdown</option>
-                    <option value="reactive">Reactive / Non-Reactive</option>
-                    <option value="positive">Positive / Negative</option>
-                    <option value="detected">Detected / Not Detected</option>
+            <!-- Parameter Source Select -->
+            <div class="form-group" id="parameter_source_group">
+                <label class="text-white-50 small font-weight-bold">Parameter Source</label>
+                <select id="parameter_source" class="form-control bg-dark border-secondary text-white">
+                    <option value="custom">Custom Parameter</option>
+                    <option value="test">Existing Reusable Test</option>
                 </select>
             </div>
 
-            <div class="form-group">
-                <label class="text-white-50 small font-weight-bold">Unit</label>
-                <input type="text" name="unit" id="param_unit" class="form-control bg-dark border-secondary text-white" placeholder="e.g. g/dL">
+            <!-- Existing Test Selector -->
+            <div class="form-group" id="existing_test_group" style="display: none;">
+                <label class="text-white-50 small font-weight-bold">Search Existing Test *</label>
+                <input type="text" id="existing_test_search" class="form-control bg-dark border-secondary text-white" placeholder="Type name or code (e.g. TSH)...">
+                <input type="hidden" name="parameter_test_id" id="param_test_id">
+                
+                <!-- Search Results Container -->
+                <div id="test_search_results" class="list-group mt-2 border border-secondary" style="max-height: 200px; overflow-y: auto; display: none; background: #1e293b; z-index: 1000; position: absolute; width: calc(100% - 48px);"></div>
+                
+                <!-- Selected Test Preview -->
+                <div id="selected_test_preview" class="mt-2 p-2 bg-secondary text-white rounded" style="display: none; font-size: 0.85rem;">
+                    <strong>Selected Test:</strong> <span id="selected_test_details"></span>
+                </div>
+            </div>
+
+            <!-- Custom Parameter Fields -->
+            <div id="custom_parameter_fields">
+                <div class="form-group">
+                    <label class="text-white-50 small font-weight-bold">Parameter Name *</label>
+                    <input type="text" name="parameter_name" id="param_name" class="form-control bg-dark border-secondary text-white" placeholder="e.g. Hemoglobin">
+                </div>
+
+                <div class="form-group">
+                    <label class="text-white-50 small font-weight-bold">Result Type *</label>
+                    <select name="result_type" id="param_type" class="form-control bg-dark border-secondary text-white">
+                        <option value="numeric">Numeric</option>
+                        <option value="text">Text</option>
+                        <option value="dropdown">Dropdown</option>
+                        <option value="reactive">Reactive / Non-Reactive</option>
+                        <option value="positive">Positive / Negative</option>
+                        <option value="detected">Detected / Not Detected</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="text-white-50 small font-weight-bold">Unit</label>
+                    <input type="text" name="unit" id="param_unit" class="form-control bg-dark border-secondary text-white" placeholder="e.g. g/dL">
+                </div>
+
+                <div class="form-group">
+                    <label class="text-white-50 small font-weight-bold">Report Section</label>
+                    <select name="report_section_id" id="param_section_id" class="form-control bg-dark border-secondary text-white">
+                        <option value="">None (Ungrouped)</option>
+                        @foreach($test->reportSections as $sec)
+                            <option value="{{ $sec->id }}">{{ $sec->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
 
             <div class="mt-5 border-top border-secondary pt-3 d-flex justify-content-between">
@@ -551,6 +997,71 @@
     </div>
 </div>
 
+<!-- ==================== REPORT SECTION CONFIGURATION MODAL ==================== -->
+<div class="modal fade" id="sectionModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form id="sectionForm" method="POST" action="">
+            @csrf
+            <input type="hidden" name="_method" id="sectionFormMethod" value="POST">
+            <div class="modal-content border-0 shadow" style="border-radius: 0.5rem;">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title font-weight-bold" id="sectionModalTitle">Add Report Section</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="font-weight-bold">Section Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" id="sec_name" class="form-control" placeholder="e.g. PHYSICAL EXAMINATION" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Section Code</label>
+                        <input type="text" name="code" id="sec_code" class="form-control" placeholder="e.g. PHYSICAL (Optional)">
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Display Order</label>
+                        <input type="number" name="display_order" id="sec_display_order" class="form-control" placeholder="e.g. 1" min="0">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light btn-custom" data-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-primary btn-custom" id="sectionSubmitBtn">Save Section</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== MATRIX COLUMN MODAL ==================== -->
+<div class="modal fade" id="matrixColModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form id="matrixColForm" method="POST" action="">
+            @csrf
+            <input type="hidden" name="_method" id="matrixColFormMethod" value="POST">
+            <div class="modal-content border-0 shadow" style="border-radius: 0.5rem;">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title font-weight-bold" id="matrixColModalTitle">Add Dilution Column</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="font-weight-bold">Column Header <span class="text-danger">*</span></label>
+                        <input type="text" name="header_name" id="col_header_name" class="form-control" placeholder="e.g. 1:20" required>
+                        <small class="text-muted">The dilution ratio label shown as a column header in the result matrix.</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Display Order</label>
+                        <input type="number" name="display_order" id="col_display_order" class="form-control" placeholder="e.g. 1" min="0">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light btn-custom" data-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-primary btn-custom">Save Column</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
 <style>
     /* Custom CSS Slide-over Drawer Panel */
     .drawer {
@@ -593,16 +1104,62 @@
 
 <script>
     // Slide-over drawer actions
+    function triggerParameterSourceChange() {
+        const source = document.getElementById('parameter_source').value;
+        if (source === 'test') {
+            document.getElementById('existing_test_group').style.display = 'block';
+            document.getElementById('custom_parameter_fields').style.display = 'none';
+            document.getElementById('param_name').removeAttribute('required');
+            document.getElementById('param_type').removeAttribute('required');
+        } else {
+            document.getElementById('existing_test_group').style.display = 'none';
+            document.getElementById('custom_parameter_fields').style.display = 'block';
+            document.getElementById('param_name').setAttribute('required', 'required');
+            document.getElementById('param_type').setAttribute('required', 'required');
+        }
+    }
+
+    function openAddSectionModal() {
+        document.getElementById('sectionModalTitle').innerText = 'Add Report Section';
+        document.getElementById('sectionForm').action = "{{ route('tests.add-section', $test->id) }}";
+        document.getElementById('sectionFormMethod').value = 'POST';
+        document.getElementById('sec_name').value = '';
+        document.getElementById('sec_code').value = '';
+        document.getElementById('sec_display_order').value = '';
+        $('#sectionModal').modal('show');
+    }
+
+    function openEditSectionModal(sec) {
+        document.getElementById('sectionModalTitle').innerText = 'Edit Report Section';
+        let url = "{{ route('tests.update-section', ':id') }}".replace(':id', sec.id);
+        document.getElementById('sectionForm').action = url;
+        document.getElementById('sectionFormMethod').value = 'PUT';
+        document.getElementById('sec_name').value = sec.name;
+        document.getElementById('sec_code').value = sec.code || '';
+        document.getElementById('sec_display_order').value = sec.display_order;
+        $('#sectionModal').modal('show');
+    }
+
     function openAddParameterDrawer() {
         document.getElementById('drawerTitle').innerText = 'Add Parameter';
         document.getElementById('parameterForm').action = "{{ route('tests.add-parameter', $test->id) }}";
         document.getElementById('parameterFormMethod').value = 'POST';
         document.getElementById('drawerSubmitBtn').innerText = 'Save & Next';
 
+        // Reset toggles
+        document.getElementById('parameter_source_group').style.display = 'block';
+        document.getElementById('parameter_source').value = 'custom';
+        triggerParameterSourceChange();
+
         // Clear values
         document.getElementById('param_name').value = '';
         document.getElementById('param_type').value = 'numeric';
         document.getElementById('param_unit').value = '';
+        document.getElementById('param_test_id').value = '';
+        document.getElementById('param_section_id').value = '';
+        document.getElementById('existing_test_search').value = '';
+        document.getElementById('selected_test_preview').style.display = 'none';
+        document.getElementById('test_search_results').style.display = 'none';
 
         document.getElementById('parameterDrawer').classList.add('open');
         document.getElementById('drawerBackdrop').classList.add('open');
@@ -616,10 +1173,17 @@
         document.getElementById('parameterFormMethod').value = 'PUT';
         document.getElementById('drawerSubmitBtn').innerText = 'Save Changes';
 
+        // Hide toggle source when editing
+        document.getElementById('parameter_source_group').style.display = 'none';
+        document.getElementById('existing_test_group').style.display = 'none';
+        document.getElementById('custom_parameter_fields').style.display = 'block';
+
         // Set inputs
         document.getElementById('param_name').value = param.parameter_name;
         document.getElementById('param_type').value = param.result_type;
         document.getElementById('param_unit').value = param.unit || '';
+        document.getElementById('param_section_id').value = param.report_section_id || '';
+        document.getElementById('param_test_id').value = '';
 
         document.getElementById('parameterDrawer').classList.add('open');
         document.getElementById('drawerBackdrop').classList.add('open');
@@ -655,31 +1219,128 @@
     }
 
     // Implement Drag-and-Drop parameters sorting via SortableJS
-    let sortableInstance = null;
     function initSortable() {
-        const listBody = document.getElementById('parameters-list-body');
-        if (listBody && listBody.children.length > 1) {
-            if (sortableInstance) {
-                sortableInstance.destroy();
+        document.querySelectorAll('.sortable-parameters').forEach(listBody => {
+            if (listBody && listBody.children.length > 1) {
+                new Sortable(listBody, {
+                    handle: '.drag-handle',
+                    animation: 150,
+                    onEnd: function() {
+                        // Collect children ids
+                        let ids = [];
+                        Array.from(listBody.children).forEach(row => {
+                            let id = row.getAttribute('data-id');
+                            if (id) ids.push(id);
+                        });
+
+                        // Update index badges visually instantly
+                        Array.from(listBody.children).forEach((row, i) => {
+                            row.querySelector('.index-num').innerText = i + 1;
+                        });
+
+                        // Send AJAX post to update order
+                        fetch("{{ route('tests.reorder-parameters') }}", {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                            },
+                            body: JSON.stringify({ ids: ids })
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                // Show floating success notification
+                                const Toast = Swal.mixin({
+                                    toast: true,
+                                    position: 'top-end',
+                                    showConfirmButton: false,
+                                    timer: 1500,
+                                    timerProgressBar: true
+                                });
+                                Toast.fire({
+                                    icon: 'success',
+                                    title: 'Parameters order updated successfully.'
+                                });
+                            }
+                        })
+                        .catch(err => console.error(err));
+                    }
+                });
             }
-            sortableInstance = new Sortable(listBody, {
-                handle: '.drag-handle',
+        });
+    }
+    // ===== Matrix Column Modal =====
+    function openAddColModal() {
+        document.getElementById('matrixColModalTitle').innerText = 'Add Dilution Column';
+        document.getElementById('matrixColForm').action = "{{ route('tests.add-matrix-column', $test->id) }}";
+        document.getElementById('matrixColFormMethod').value = 'POST';
+        document.getElementById('col_header_name').value = '';
+        document.getElementById('col_display_order').value = '';
+        $('#matrixColModal').modal('show');
+    }
+
+    function openEditColModal(col) {
+        document.getElementById('matrixColModalTitle').innerText = 'Edit Dilution Column';
+        let url = "{{ route('tests.update-matrix-column', ':id') }}".replace(':id', col.id);
+        document.getElementById('matrixColForm').action = url;
+        document.getElementById('matrixColFormMethod').value = 'PUT';
+        document.getElementById('col_header_name').value = col.header_name;
+        document.getElementById('col_display_order').value = col.display_order;
+        $('#matrixColModal').modal('show');
+    }
+
+    function initMatrixColSortable() {
+        const colsBody = document.getElementById('matrix-cols-body');
+        if (colsBody && colsBody.children.length > 1) {
+            new Sortable(colsBody, {
+                handle: '.col-drag-handle',
                 animation: 150,
                 onEnd: function() {
-                    // Collect children ids
                     let ids = [];
-                    Array.from(listBody.children).forEach(row => {
+                    Array.from(colsBody.children).forEach(row => {
+                        let id = row.getAttribute('data-id');
+                        if (id) ids.push(id);
+                    });
+                    Array.from(colsBody.children).forEach((row, i) => {
+                        row.querySelector('.col-index').innerText = i + 1;
+                    });
+                    fetch("{{ route('tests.reorder-matrix-columns') }}", {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                        body: JSON.stringify({ ids: ids })
+                    })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success) {
+                            Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1500 })
+                                .fire({ icon: 'success', title: 'Column order updated.' });
+                        }
+                    })
+                    .catch(err => console.error(err));
+                }
+            });
+        }
+    }
+
+    function initSectionsSortable() {
+        const sectionsBody = document.getElementById('sections-list-body');
+        if (sectionsBody && sectionsBody.children.length > 1) {
+            new Sortable(sectionsBody, {
+                handle: '.section-drag-handle',
+                animation: 150,
+                onEnd: function() {
+                    let ids = [];
+                    Array.from(sectionsBody.children).forEach(row => {
                         let id = row.getAttribute('data-id');
                         if (id) ids.push(id);
                     });
 
-                    // Update index badges visually instantly
-                    Array.from(listBody.children).forEach((row, i) => {
-                        row.querySelector('.index-num').innerText = i + 1;
+                    Array.from(sectionsBody.children).forEach((row, i) => {
+                        row.querySelector('.section-index').innerText = i + 1;
                     });
 
-                    // Send AJAX post to update order
-                    fetch("{{ route('tests.reorder-parameters') }}", {
+                    fetch("{{ route('tests.reorder-sections') }}", {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -690,7 +1351,6 @@
                     .then(response => response.json())
                     .then(data => {
                         if (data.success) {
-                            // Show floating success notification
                             const Toast = Swal.mixin({
                                 toast: true,
                                 position: 'top-end',
@@ -700,7 +1360,7 @@
                             });
                             Toast.fire({
                                 icon: 'success',
-                                title: 'Parameters order updated successfully.'
+                                title: 'Sections order updated successfully.'
                             });
                         }
                     })
@@ -712,6 +1372,89 @@
 
     document.addEventListener('DOMContentLoaded', function() {
         initSortable();
+        initSectionsSortable();
+        initMatrixColSortable();
+
+        // Overview edit test type toggle
+        const editTestType = $('#edit_test_type');
+        const editSingleFields = $('#edit_single_test_fields');
+        const editResultType = $('#edit_result_type');
+
+        function toggleEditOverviewFields() {
+            if (editTestType.val() === 'single') {
+                editSingleFields.show();
+                editResultType.prop('required', true);
+            } else {
+                editSingleFields.hide();
+                editResultType.prop('required', false);
+            }
+        }
+        if (editTestType.length) {
+            editTestType.on('change', toggleEditOverviewFields);
+            toggleEditOverviewFields();
+        }
+
+        // Parameter source selection toggle
+        $('#parameter_source').on('change', triggerParameterSourceChange);
+
+        // AJAX search for reusable tests
+        const testSearchInput = $('#existing_test_search');
+        const testSearchResults = $('#test_search_results');
+        const paramTestIdInput = $('#param_test_id');
+        const selectedTestPreview = $('#selected_test_preview');
+        const selectedTestDetails = $('#selected_test_details');
+        
+        let searchTimer;
+        testSearchInput.on('keyup', function() {
+            clearTimeout(searchTimer);
+            const query = $(this).val();
+            if (query.length < 2) {
+                testSearchResults.hide();
+                return;
+            }
+
+            searchTimer = setTimeout(function() {
+                $.ajax({
+                    url: "{{ route('tests.search') }}",
+                    type: 'GET',
+                    data: { q: query },
+                    dataType: 'json',
+                    success: function(data) {
+                        testSearchResults.empty().show();
+                        if (data.length === 0) {
+                            testSearchResults.append('<div class="list-group-item text-muted text-center py-2" style="font-size: 0.85rem; background: #1e293b;">No active tests found</div>');
+                        } else {
+                            data.forEach(function(t) {
+                                // Prevent adding itself
+                                if (t.id == "{{ $test->id }}") return;
+
+                                let deptName = t.department ? t.department.name : 'No Department';
+                                let item = $('<a href="#" class="list-group-item list-group-item-action text-white py-2 px-3 border-secondary" style="background: #1e293b; font-size: 0.85rem;"></a>');
+                                item.html('<strong>' + t.test_name + '</strong> (' + t.test_code + ')<br><span class="text-muted small">' + deptName + ' | ' + (t.result_type || 'numeric') + '</span>');
+                                
+                                item.on('click', function(e) {
+                                    e.preventDefault();
+                                    paramTestIdInput.val(t.id);
+                                    selectedTestDetails.text(t.test_name + ' (' + t.test_code + ')');
+                                    selectedTestPreview.show();
+                                    testSearchResults.hide();
+                                    testSearchInput.val('');
+                                });
+
+                                testSearchResults.append(item);
+                            });
+                        }
+                    }
+                });
+            }, 300);
+        });
+
+        // Hide search results when clicking outside
+        $(document).on('click', function(e) {
+            if (!$(e.target).closest('#existing_test_group').length) {
+                testSearchResults.hide();
+            }
+        });
 
         // Dynamically toggle reference range input fields visibility
         $('#range_ref_type').on('change', function() {
@@ -782,29 +1525,7 @@
                 success: function(response) {
                     submitBtn.prop('disabled', false).text('Save & Next');
                     if (response.success) {
-                        // Replace tbody content
-                        $('#parameters-list-body').html(response.html);
-
-                        // Reinitialize sortable reordering
-                        initSortable();
-
-                        // Clear inputs and refocus
-                        $('#param_name').val('');
-                        $('#param_unit').val('');
-                        $('#param_name').focus();
-
-                        // Show quick toast notification
-                        const Toast = Swal.mixin({
-                            toast: true,
-                            position: 'top-end',
-                            showConfirmButton: false,
-                            timer: 2000,
-                            timerProgressBar: true
-                        });
-                        Toast.fire({
-                            icon: 'success',
-                            title: response.message || 'Parameter saved successfully.'
-                        });
+                        window.location.reload();
                     }
                 },
                 error: function(xhr) {

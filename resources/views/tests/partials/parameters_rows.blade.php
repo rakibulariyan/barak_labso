@@ -5,7 +5,12 @@
         </td>
         <td class="index-num font-weight-bold">{{ $index + 1 }}</td>
         <td>
-            <div class="font-weight-bold text-dark">{{ $param->parameter_name }}</div>
+            <div class="font-weight-bold text-dark">
+                {{ $param->parameter_name }}
+                @if($param->parameter_test_id)
+                    <span class="badge badge-info-soft ml-2 font-weight-normal" style="font-size: 0.75rem;"><i class="fas fa-link mr-1"></i> Reusable Test</span>
+                @endif
+            </div>
         </td>
         <td>
             <span class="badge badge-light-soft font-weight-bold text-uppercase" style="font-size: 0.8rem;">
@@ -22,9 +27,11 @@
         </td>
         <td class="text-right">
             @can('settings.edit')
-                <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick="openEditParameterDrawer({{ json_encode($param) }})">
-                    <i class="fas fa-edit"></i> Edit
-                </button>
+                @if(!$param->parameter_test_id)
+                    <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick="openEditParameterDrawer({{ json_encode($param) }})">
+                        <i class="fas fa-edit"></i> Edit
+                    </button>
+                @endif
                 <form action="{{ route('tests.toggle-parameter', $param->id) }}" method="POST" class="d-inline-block toggle-parameter-form">
                     @csrf
                     <button type="submit" class="btn btn-sm btn-light btn-custom text-danger">

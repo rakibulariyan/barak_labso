@@ -52,24 +52,57 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach($ot->results as $res)
-                        @php
-                            $badgeColor = 'success';
-                            if ($res->flag === 'low' || $res->flag === 'high') $badgeColor = 'warning text-dark';
-                            if ($res->flag === 'critical_low' || $res->flag === 'critical_high') $badgeColor = 'danger';
-                        @endphp
-                        <tr>
-                            <td class="align-middle font-weight-bold">{{ $res->parameter->parameter_name }}</td>
-                            <td class="align-middle font-weight-bold" style="font-size: 1.1rem;">{{ $res->value }}</td>
-                            <td class="align-middle text-muted">{{ $res->parameter->unit }}</td>
-                            <td class="align-middle font-weight-bold text-info">{{ $res->normal_range ?? 'N/A' }}</td>
-                            <td class="align-middle">
-                                <span class="badge badge-{{ $badgeColor }} px-3 py-1 font-weight-bold">
-                                    {{ strtoupper(str_replace('_', ' ', $res->flag)) }}
-                                </span>
-                            </td>
-                            <td class="align-middle text-muted">{{ $res->comment ?? '-' }}</td>
-                        </tr>
+                    @php
+                        // Sort results by section display_order and parameter sort_order
+                        $resultsSorted = $ot->results->sortBy(function($res) {
+                            $secOrder = 999999;
+                            $paramOrder = 999999;
+                            if ($res->parameter) {
+                                if ($res->parameter->reportSection) {
+                                    $secOrder = (int)$res->parameter->reportSection->display_order;
+                                } else {
+                                    $secOrder = 999998;
+                                }
+                                $paramOrder = (int)$res->parameter->sort_order;
+                            }
+                            return $secOrder * 100000 + $paramOrder;
+                        });
+
+                        // Group results by display_section
+                        $groupedResults = [];
+                        foreach($resultsSorted as $res) {
+                            $sec = $res->display_section ?: '';
+                            $groupedResults[$sec][] = $res;
+                        }
+                    @endphp
+                    
+                    @foreach($groupedResults as $secName => $results)
+                        @if($secName)
+                            <tr class="bg-light">
+                                <td colspan="6" class="font-weight-bold text-dark py-2" style="font-size: 1.05rem; border-top: 2px solid #ccc; background-color: #f4f6f9 !important;">
+                                    <i class="fas fa-folder-open text-primary mr-1"></i> {{ $secName }}
+                                </td>
+                            </tr>
+                        @endif
+                        @foreach($results as $res)
+                            @php
+                                $badgeColor = 'success';
+                                if ($res->flag === 'low' || $res->flag === 'high') $badgeColor = 'warning text-dark';
+                                if ($res->flag === 'critical_low' || $res->flag === 'critical_high') $badgeColor = 'danger';
+                            @endphp
+                            <tr>
+                                <td class="align-middle font-weight-bold {{ $secName ? 'pl-4' : '' }}">{{ $res->display_name }}</td>
+                                <td class="align-middle font-weight-bold" style="font-size: 1.1rem;">{{ $res->value }}</td>
+                                <td class="align-middle text-muted">{{ $res->display_unit }}</td>
+                                <td class="align-middle font-weight-bold text-info">{{ $res->normal_range ?? 'N/A' }}</td>
+                                <td class="align-middle">
+                                    <span class="badge badge-{{ $badgeColor }} px-3 py-1 font-weight-bold">
+                                        {{ strtoupper(str_replace('_', ' ', $res->flag)) }}
+                                    </span>
+                                </td>
+                                <td class="align-middle text-muted">{{ $res->comment ?? '-' }}</td>
+                            </tr>
+                        @endforeach
                     @endforeach
                 </tbody>
             </table>

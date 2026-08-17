@@ -33,7 +33,7 @@ class PatientController extends Controller
     public function create()
     {
         $this->authorize('patients.create');
-        return view('patients.create');
+        return redirect()->route('registration.create');
     }
 
     public function store(Request $request)
@@ -49,6 +49,8 @@ class PatientController extends Controller
             'age_days' => 'nullable|integer|min:0|max:30',
             'mobile' => 'required|string|max:15',
             'email' => 'nullable|email|max:255',
+            'blood_group' => 'nullable|string|max:10',
+            'emergency_contact' => 'nullable|string|max:15',
             'address' => 'nullable|string',
             'city' => 'nullable|string',
             'state' => 'nullable|string',
@@ -88,6 +90,8 @@ class PatientController extends Controller
             'age_days' => $ageDays,
             'mobile' => $request->mobile,
             'email' => $request->email,
+            'blood_group' => $request->blood_group,
+            'emergency_contact' => $request->emergency_contact,
             'address' => $request->address,
             'city' => $request->city,
             'state' => $request->state,
@@ -134,6 +138,8 @@ class PatientController extends Controller
             'age_days' => 'nullable|integer|min:0|max:30',
             'mobile' => 'required|string|max:15',
             'email' => 'nullable|email|max:255',
+            'blood_group' => 'nullable|string|max:10',
+            'emergency_contact' => 'nullable|string|max:15',
             'address' => 'nullable|string',
             'city' => 'nullable|string',
             'state' => 'nullable|string',
@@ -170,6 +176,8 @@ class PatientController extends Controller
             'age_days' => $ageDays,
             'mobile' => $request->mobile,
             'email' => $request->email,
+            'blood_group' => $request->blood_group,
+            'emergency_contact' => $request->emergency_contact,
             'address' => $request->address,
             'city' => $request->city,
             'state' => $request->state,

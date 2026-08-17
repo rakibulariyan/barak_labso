@@ -203,52 +203,143 @@
 
     <!-- Loop through ordered tests and output parameters results -->
     @foreach($order->orderTests as $ot)
+        @php $reportType = $ot->test->report_type ?? 'standard'; @endphp
         <div class="test-header">
             {{ $ot->test->test_name }}
+            @if(!empty($ot->test->method))
+                <span style="font-size: 10px; font-weight: normal; margin-left: 8px; color: #555;">({{ $ot->test->method }})</span>
+            @endif
         </div>
-        
-        @php
-            // Group results by section_name to support dynamic section layouts
-            $groupedResults = [];
-            foreach($ot->results as $res) {
-                $sec = $res->parameter->section_name ?: '';
-                $groupedResults[$sec][] = $res;
-            }
-        @endphp
 
-        <table class="results-table">
-            <thead>
-                <tr>
-                    <th style="width: 40%;">Parameter Name</th>
-                    <th style="width: 20%;">Result</th>
-                    <th style="width: 15%;">Unit</th>
-                    <th style="width: 25%;">Reference Range</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($groupedResults as $secName => $results)
-                    @if($secName)
-                        <tr class="section-header-row">
-                            <td colspan="4">
-                                {{ $secName }}
-                            </td>
-                        </tr>
-                    @endif
-                    @foreach($results as $res)
-                        @php
-                            $isAbnormal = ($res->flag !== 'normal');
-                            $resultStyle = $isAbnormal ? 'font-size: 13px; font-weight: bold;' : 'font-size: 11px; font-weight: normal;';
-                        @endphp
+        @if($reportType === 'matrix')
+            {{-- ===== MATRIX (AGGLUTINATION) PDF RENDERING ===== --}}
+            @php
+                $matrixCols = $ot->test->matrixColumns()->orderBy('display_order')->get();
+                // Group results by section (for section header label)
+                $matrixSections = [];
+                foreach($ot->results as $res) {
+                    $sec = $res->display_section ?: '__ungrouped__';
+                    if (!isset($matrixSections[$sec])) $matrixSections[$sec] = [];
+                }
+                // Build antigen->col->result map
+                $matrixMap = []; // param_id => [col_id => result]
+                $antigenList = []; // param_id => parameter
+                foreach($ot->results->sortBy(fn($r) => $r->parameter?->sort_order ?? 0) as $res) {
+                    $pid = $res->test_parameter_id;
+                    if (!isset($matrixMap[$pid])) {
+                        $matrixMap[$pid] = [];
+                        $antigenList[$pid] = $res->parameter;
+                    }
+                    $matrixMap[$pid][$res->matrix_column_id] = $res->value ?? '';
+                }
+            @endphp
+            {{-- Section header (e.g. WIDAL SLIDE AGGLUTINATION) --}}
+            @if($ot->test->reportSections->isNotEmpty())
+                @foreach($ot->test->reportSections as $sec)
+                    <div class="section-header-row" style="padding: 4px 6px; font-weight: bold; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #999; margin-bottom: 4px;">
+                        {{ $sec->name }}
+                    </div>
+                @endforeach
+            @endif
+            <table class="results-table" style="border-collapse: collapse; width: 100%;">
+                <thead>
+                    <tr>
+                        <th style="width: 30px; text-align: center; font-size: 9px;">S.No</th>
+                        <th style="text-align: left; font-size: 9px;">Antigen</th>
+                        @foreach($matrixCols as $col)
+                            <th style="text-align: center; font-size: 9px; width: 55px;">{{ $col->header_name }}</th>
+                        @endforeach
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($antigenList as $pid => $param)
                         <tr>
-                            <td style="font-weight: bold; color: #34495e;">{{ $res->parameter->parameter_name }}</td>
-                            <td style="{{ $resultStyle }}">{{ $res->value }}</td>
-                            <td>{{ $res->parameter->unit ?: '-' }}</td>
-                            <td>{{ $res->normal_range ?? 'N/A' }}</td>
+                            <td style="text-align: center; font-size: 10px;">{{ $param->sort_order ?? '—' }}</td>
+                            <td style="font-weight: bold; font-size: 10px; color: #34495e;">{{ $param->parameter_name }}</td>
+                            @foreach($matrixCols as $col)
+                                @php $cellVal = $matrixMap[$pid][$col->id] ?? ''; @endphp
+                                <td style="text-align: center; font-size: 13px; font-weight: bold; color: {{ $cellVal === '+' ? '#c0392b' : '#2c3e50' }};">
+                                    {{ $cellVal ?: '—' }}
+                                </td>
+                            @endforeach
                         </tr>
                     @endforeach
-                @endforeach
-            </tbody>
-        </table>
+                </tbody>
+            </table>
+
+        @else
+            {{-- ===== STANDARD / GROUPED PDF RENDERING ===== --}}
+            @php
+                $isTwoColumn = false;
+                foreach ($ot->results as $res) {
+                    if ($res->parameter && $res->parameter->display_style === 'two_column') {
+                        $isTwoColumn = true; break;
+                    }
+                }
+                $resultsSorted = $ot->results->sortBy(function($res) {
+                    $secOrder = 999999; $paramOrder = 999999;
+                    if ($res->parameter) {
+                        $secOrder   = $res->parameter->reportSection ? (int)$res->parameter->reportSection->display_order : 999998;
+                        $paramOrder = (int)$res->parameter->sort_order;
+                    }
+                    return $secOrder * 100000 + $paramOrder;
+                });
+                $groupedResults = [];
+                foreach($resultsSorted as $res) {
+                    $sec = $res->display_section ?: '';
+                    $groupedResults[$sec][] = $res;
+                }
+            @endphp
+            <table class="results-table">
+                @if($isTwoColumn)
+                    <thead>
+                        <tr>
+                            <th style="width: 60%;">Parameter / Test Name</th>
+                            <th style="width: 40%;">Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($groupedResults as $secName => $results)
+                            @if($secName)
+                                <tr class="section-header-row"><td colspan="2">{{ $secName }}</td></tr>
+                            @endif
+                            @foreach($results as $res)
+                                @php $resultStyle = ($res->flag !== 'normal') ? 'font-size: 13px; font-weight: bold;' : 'font-size: 11px; font-weight: normal;'; @endphp
+                                <tr>
+                                    <td style="font-weight: bold; color: #34495e;">{{ $res->display_name }}</td>
+                                    <td style="{{ $resultStyle }}">{{ $res->value }}</td>
+                                </tr>
+                            @endforeach
+                        @endforeach
+                    </tbody>
+                @else
+                    <thead>
+                        <tr>
+                            <th style="width: 40%;">Parameter / Test Name</th>
+                            <th style="width: 20%;">Result</th>
+                            <th style="width: 15%;">Unit</th>
+                            <th style="width: 25%;">Reference Range</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($groupedResults as $secName => $results)
+                            @if($secName)
+                                <tr class="section-header-row"><td colspan="4">{{ $secName }}</td></tr>
+                            @endif
+                            @foreach($results as $res)
+                                @php $resultStyle = ($res->flag !== 'normal') ? 'font-size: 13px; font-weight: bold;' : 'font-size: 11px; font-weight: normal;'; @endphp
+                                <tr>
+                                    <td style="font-weight: bold; color: #34495e;">{{ $res->display_name }}</td>
+                                    <td style="{{ $resultStyle }}">{{ $res->value }}</td>
+                                    <td>{{ $res->display_unit ?: '-' }}</td>
+                                    <td>{{ $res->normal_range ?? 'N/A' }}</td>
+                                </tr>
+                            @endforeach
+                        @endforeach
+                    </tbody>
+                @endif
+            </table>
+        @endif
     @endforeach
 
     <!-- Pathologist remarks comments block -->

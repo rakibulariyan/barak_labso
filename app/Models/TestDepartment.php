@@ -5,8 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class TestCategory extends Model
+class TestDepartment extends Model
 {
+    protected $table = 'test_departments';
+
     protected $fillable = ['name', 'code', 'is_active'];
 
     protected function casts(): array
@@ -18,6 +20,6 @@ class TestCategory extends Model
 
     public function tests(): HasMany
     {
-        return $this->hasMany(Test::class);
+        return $this->hasMany(Test::class, 'test_department_id');
     }
 }

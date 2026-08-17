@@ -86,6 +86,33 @@
                     <div class="row">
                         <div class="col-md-6">
                             <div class="form-group">
+                                <label for="blood_group">Blood Group</label>
+                                <select name="blood_group" id="blood_group" class="form-control @error('blood_group') is-invalid @enderror">
+                                    <option value="">Select Blood Group</option>
+                                    <option value="A+" {{ old('blood_group', $patient->blood_group) === 'A+' ? 'selected' : '' }}>A+</option>
+                                    <option value="A-" {{ old('blood_group', $patient->blood_group) === 'A-' ? 'selected' : '' }}>A-</option>
+                                    <option value="B+" {{ old('blood_group', $patient->blood_group) === 'B+' ? 'selected' : '' }}>B+</option>
+                                    <option value="B-" {{ old('blood_group', $patient->blood_group) === 'B-' ? 'selected' : '' }}>B-</option>
+                                    <option value="AB+" {{ old('blood_group', $patient->blood_group) === 'AB+' ? 'selected' : '' }}>AB+</option>
+                                    <option value="AB-" {{ old('blood_group', $patient->blood_group) === 'AB-' ? 'selected' : '' }}>AB-</option>
+                                    <option value="O+" {{ old('blood_group', $patient->blood_group) === 'O+' ? 'selected' : '' }}>O+</option>
+                                    <option value="O-" {{ old('blood_group', $patient->blood_group) === 'O-' ? 'selected' : '' }}>O-</option>
+                                </select>
+                                @error('blood_group')<span class="invalid-feedback">{{ $message }}</span>@enderror
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label for="emergency_contact">Emergency Contact No</label>
+                                <input type="text" name="emergency_contact" id="emergency_contact" class="form-control @error('emergency_contact') is-invalid @enderror" value="{{ old('emergency_contact', $patient->emergency_contact) }}" placeholder="Emergency Contact Number">
+                                @error('emergency_contact')<span class="invalid-feedback">{{ $message }}</span>@enderror
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
                                 <label for="mobile">Mobile Number <span class="text-danger">*</span></label>
                                 <input type="text" name="mobile" id="mobile" class="form-control @error('mobile') is-invalid @enderror" value="{{ old('mobile', $patient->mobile) }}" required>
                                 @error('mobile')<span class="invalid-feedback">{{ $message }}</span>@enderror
