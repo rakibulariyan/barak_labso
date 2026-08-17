@@ -62,5 +62,6 @@
             </tbody>
         </table>
     </div>
+    @include('components.pagination', ['paginator' => $expenses, 'itemName' => 'expenses'])
 </div>
 @endsection

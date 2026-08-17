@@ -27,7 +27,12 @@ class TestDepartmentController extends Controller
             $query->where('is_active', $status === 'active');
         }
 
-        $departments = $query->orderBy('name')->get();
+        $perPage = (int)$request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100])) {
+            $perPage = 15;
+        }
+
+        $departments = $query->orderBy('name')->paginate($perPage)->withQueryString();
 
         return view('test_departments.index', compact('departments', 'search', 'status'));
     }

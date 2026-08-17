@@ -17,10 +17,14 @@ use Illuminate\Support\Facades\DB;
 
 class InventoryController extends Controller
 {
-    public function itemIndex()
+    public function itemIndex(Request $request)
     {
         $this->authorize('inventory.view');
-        $items = InventoryItem::with('category')->get();
+        $perPage = (int)$request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100])) {
+            $perPage = 15;
+        }
+        $items = InventoryItem::with('category')->paginate($perPage)->withQueryString();
         $categories = InventoryCategory::where('is_active', true)->get();
         return view('inventory.items_list', compact('items', 'categories'));
     }
@@ -58,7 +62,7 @@ class InventoryController extends Controller
         $batches = InventoryBatch::with(['inventoryItem', 'supplier'])->where('quantity', '>', 0)->get();
         
         $lowStock = InventoryItem::all()->filter(function($item) {
-            return $item->stock <= $item->minimum_stock;
+            return $item->current_stock <= $item->minimum_stock;
         });
 
         $nearExpiry = InventoryBatch::with('inventoryItem')
@@ -70,10 +74,14 @@ class InventoryController extends Controller
         return view('inventory.stock_index', compact('batches', 'lowStock', 'nearExpiry'));
     }
 
-    public function purchaseIndex()
+    public function purchaseIndex(Request $request)
     {
         $this->authorize('inventory.purchase');
-        $purchases = Purchase::with(['supplier', 'creator'])->latest()->get();
+        $perPage = (int)$request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100])) {
+            $perPage = 15;
+        }
+        $purchases = Purchase::with(['supplier', 'creator'])->latest()->paginate($perPage)->withQueryString();
         $suppliers = Supplier::where('is_active', true)->get();
         $items = InventoryItem::where('is_active', true)->get();
         return view('inventory.purchases_list', compact('purchases', 'suppliers', 'items'));

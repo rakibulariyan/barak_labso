@@ -33,7 +33,16 @@ class TestController extends Controller
             $query->where('is_active', $status === 'active');
         }
 
-        $tests = $query->with(['testDepartment'])->withCount('parameters')->latest()->paginate(15);
+        $perPage = (int)$request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100])) {
+            $perPage = 15;
+        }
+
+        $tests = $query->with(['testDepartment'])
+            ->withCount('parameters')
+            ->latest()
+            ->paginate($perPage)
+            ->withQueryString();
 
         if ($request->ajax() || $request->input('ajax') == 1) {
             return view('tests.partials.table', compact('tests'))->render();

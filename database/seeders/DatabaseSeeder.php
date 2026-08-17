@@ -29,7 +29,13 @@ class DatabaseSeeder extends Seeder
         $this->seedSettings();
         $this->seedMasters();
         $this->seedAdmin();
-        $this->call(UrineTestSeeder::class);
+        $this->call([
+            TestMasterSeeder::class,
+            UrineTestSeeder::class,
+            WidalTestSeeder::class,
+            PriceListSeeder::class,
+            MasterDataSeeder::class,
+        ]);
     }
 
     private function seedRbac(): void

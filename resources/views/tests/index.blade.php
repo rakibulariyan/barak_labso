@@ -116,9 +116,10 @@ $(document).ready(function() {
     const statusSelect = $('select[name="status"]');
     const tableWrapper = $('#tests-table-wrapper');
 
-    function performSearch(page = 1) {
+    window.performSearch = function(page = 1, customPerPage = null) {
         const query = searchInput.val();
         const status = statusSelect.val();
+        const perPage = customPerPage || tableWrapper.find('.per-page-selector').first().val() || 15;
 
         tableWrapper.css('opacity', '0.5');
 
@@ -128,47 +129,58 @@ $(document).ready(function() {
             data: {
                 search: query,
                 status: status,
+                per_page: perPage,
                 page: page,
                 ajax: 1
             },
             success: function(response) {
                 tableWrapper.html(response);
                 tableWrapper.css('opacity', '1');
+                
+                // Update browser URL without reloading
+                const newUrl = new URL(window.location.href);
+                if (query) newUrl.searchParams.set('search', query); else newUrl.searchParams.delete('search');
+                if (status) newUrl.searchParams.set('status', status); else newUrl.searchParams.delete('status');
+                newUrl.searchParams.set('per_page', perPage);
+                newUrl.searchParams.set('page', page);
+                window.history.replaceState({}, '', newUrl);
             },
             error: function() {
                 tableWrapper.css('opacity', '1');
                 console.error('Failed to fetch filtered tests.');
             }
         });
-    }
+    };
 
     // Keyup search input with debounce
     searchInput.on('keyup', function() {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(function() {
-            performSearch(1);
+            window.performSearch(1);
         }, 250);
     });
 
     // Change status select
     statusSelect.on('change', function() {
-        performSearch(1);
+        window.performSearch(1);
     });
 
     // Prevent default form submission
     searchInput.closest('form').on('submit', function(e) {
         e.preventDefault();
-        performSearch(1);
+        window.performSearch(1);
     });
 
-    // Intercept pagination clicks dynamically
-    $(document).on('click', '#tests-table-wrapper .pagination a', function(e) {
+    // Intercept desktop and mobile pagination clicks dynamically
+    $(document).on('click', '#tests-table-wrapper .custom-pagination-container a', function(e) {
         e.preventDefault();
-        const url = new URL($(this).attr('href'));
-        const page = url.searchParams.get('page');
-        if (page) {
-            performSearch(page);
-        }
+        const href = $(this).attr('href');
+        if (!href || href === '#' || href.startsWith('javascript:')) return;
+
+        const url = new URL(href, window.location.origin);
+        const page = url.searchParams.get('page') || 1;
+        const perPage = url.searchParams.get('per_page') || tableWrapper.find('.per-page-selector').first().val() || 15;
+        window.performSearch(page, perPage);
     });
 });
 </script>

@@ -156,6 +156,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('components.pagination', ['paginator' => $purchases, 'itemName' => 'purchases'])
         </div>
     </div>
 </div>

@@ -76,6 +76,7 @@
             </tbody>
         </table>
     </div>
+    @include('components.pagination', ['paginator' => $invoices, 'itemName' => 'invoices'])
 </div>
 
 <!-- Modal: Collect Payment -->

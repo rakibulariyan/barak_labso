@@ -43,7 +43,12 @@ class ReferralPartnerController extends Controller
             $query->where('is_active', $status === 'active');
         }
 
-        $partners = $query->latest()->get();
+        $perPage = (int)$request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100])) {
+            $perPage = 15;
+        }
+
+        $partners = $query->latest()->paginate($perPage)->withQueryString();
         $types = ReferralPartnerType::where('is_active', true)->get();
 
         return view('referrals.partners_list', compact('partners', 'types', 'search', 'typeId', 'status'));

@@ -12,10 +12,16 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class BillingController extends Controller
 {
-    public function invoiceIndex()
+    public function invoiceIndex(Request $request)
     {
         $this->authorize('billing.view');
-        $invoices = Invoice::with(['patient', 'labOrder'])->latest()->get();
+
+        $perPage = (int)$request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100])) {
+            $perPage = 15;
+        }
+
+        $invoices = Invoice::with(['patient', 'labOrder'])->latest()->paginate($perPage)->withQueryString();
         return view('billing.invoices_list', compact('invoices'));
     }
 

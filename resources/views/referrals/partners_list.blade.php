@@ -116,6 +116,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('components.pagination', ['paginator' => $partners, 'itemName' => 'referral partners'])
         </div>
     </div>
 </div>

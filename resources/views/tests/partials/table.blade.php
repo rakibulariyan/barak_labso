@@ -54,14 +54,6 @@
             </tbody>
         </table>
     </div>
-    <div class="card-footer bg-white border-0 py-3">
-        <div class="d-flex justify-content-between align-items-center">
-            <div class="text-muted small">
-                Showing {{ $tests->firstItem() ?? 0 }} to {{ $tests->lastItem() ?? 0 }} of {{ $tests->total() }} tests
-            </div>
-            <div>
-                {{ $tests->appends(request()->query())->links() }}
-            </div>
-        </div>
-    </div>
+    @include('components.pagination', ['paginator' => $tests, 'itemName' => 'tests'])
 </div>
+

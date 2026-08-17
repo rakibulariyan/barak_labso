@@ -4,14 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\Role;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class PatientRegistrationTest extends TestCase
 {
-    use RefreshDatabase;
-
-    protected $seed = true;
+    use DatabaseTransactions;
 
     protected function setUp(): void
     {

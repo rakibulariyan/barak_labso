@@ -10,10 +10,16 @@ use Illuminate\Support\Facades\Auth;
 
 class ExpenseController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('expenses.view');
-        $expenses = Expense::with(['category', 'creator'])->latest()->get();
+
+        $perPage = (int)$request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100])) {
+            $perPage = 15;
+        }
+
+        $expenses = Expense::with(['category', 'creator'])->latest()->paginate($perPage)->withQueryString();
         return view('expenses.index', compact('expenses'));
     }
 

@@ -42,7 +42,12 @@ class ResultController extends Controller
             });
         }
 
-        $orders = $query->latest()->get();
+        $perPage = (int)$request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100])) {
+            $perPage = 15;
+        }
+
+        $orders = $query->latest()->paginate($perPage)->withQueryString();
 
         return view('laboratory.result_queue', compact('orders', 'search', 'filter'));
     }

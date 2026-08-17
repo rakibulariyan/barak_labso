@@ -70,6 +70,7 @@
                 </tbody>
             </table>
         </div>
+        @include('components.pagination', ['paginator' => $departments, 'itemName' => 'departments'])
     </div>
 </div>
 
