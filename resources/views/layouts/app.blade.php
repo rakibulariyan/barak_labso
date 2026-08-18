@@ -132,63 +132,42 @@
         <div class="sidebar">
             <!-- Sidebar Menu -->
             <nav class="mt-3">
-                <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu" data-accordion="false">
+                <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu" data-accordion="true">
                     @php
                         $menuTree = \App\Services\SidebarService::getMenuTree();
                     @endphp
 
-                    @foreach($menuTree as $module)
-                        <li class="nav-header text-uppercase font-weight-bold" style="color: #adb5bd; font-size: 0.75rem; letter-spacing: 0.5px;">
-                            {{ $module['name'] }}
-                        </li>
-                        
-                        @foreach($module['items'] as $item)
-                            @php
-                                $hasChildren = !empty($item['children']);
-                                $isActive = false;
-                                
-                                if ($item['route_name'] && request()->routeIs($item['route_name'] . '*')) {
-                                    $isActive = true;
-                                }
-                                
-                                if ($hasChildren) {
-                                    foreach ($item['children'] as $child) {
-                                        if ($child['route_name'] && request()->routeIs($child['route_name'] . '*')) {
-                                            $isActive = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                            @endphp
-
-                            <li class="nav-item {{ $hasChildren && $isActive ? 'menu-open' : '' }}">
-                                <a href="{{ $item['route'] }}" class="nav-link {{ $isActive ? 'active' : '' }}">
-                                    <i class="nav-icon {{ $item['icon'] }}"></i>
+                    @foreach($menuTree as $entry)
+                        @if(!empty($entry['is_standalone']))
+                            {{-- Standalone Navigation Item (e.g. Dashboard, System Audit Logs) --}}
+                            <li class="nav-item">
+                                <a href="{{ $entry['route'] }}" class="nav-link {{ $entry['is_active'] ? 'active' : '' }}">
+                                    <i class="nav-icon {{ $entry['icon'] }}"></i>
+                                    <p>{{ $entry['label'] }}</p>
+                                </a>
+                            </li>
+                        @else
+                            {{-- Collapsible Parent Menu Section (e.g. Front Desk, Lab Operations, Billing, etc.) --}}
+                            <li class="nav-item {{ $entry['is_active'] ? 'menu-open' : '' }}">
+                                <a href="javascript:void(0)" class="nav-link {{ $entry['is_active'] ? 'active' : '' }}">
+                                    <i class="nav-icon {{ $entry['icon'] }}"></i>
                                     <p>
-                                        {{ $item['label'] }}
-                                        @if($hasChildren)
-                                            <i class="right fas fa-angle-left"></i>
-                                        @endif
+                                        {{ $entry['name'] }}
+                                        <i class="right fas fa-angle-left"></i>
                                     </p>
                                 </a>
-                                
-                                @if($hasChildren)
-                                    <ul class="nav nav-treeview">
-                                        @foreach($item['children'] as $child)
-                                            @php
-                                                $childActive = $child['route_name'] && request()->routeIs($child['route_name'] . '*');
-                                            @endphp
-                                            <li class="nav-item">
-                                                <a href="{{ $child['route'] }}" class="nav-link {{ $childActive ? 'active' : '' }}">
-                                                    <i class="nav-icon {{ $child['icon'] }} ml-2"></i>
-                                                    <p>{{ $child['label'] }}</p>
-                                                </a>
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                @endif
+                                <ul class="nav nav-treeview">
+                                    @foreach($entry['items'] as $item)
+                                        <li class="nav-item">
+                                            <a href="{{ $item['route'] }}" class="nav-link {{ $item['is_active'] ? 'active' : '' }}">
+                                                <i class="nav-icon {{ $item['icon'] }} ml-2"></i>
+                                                <p>{{ $item['label'] }}</p>
+                                            </a>
+                                        </li>
+                                    @endforeach
+                                </ul>
                             </li>
-                        @endforeach
+                        @endif
                     @endforeach
                 </ul>
             </nav>

@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\Route;
 
 class SidebarService
 {
+    /**
+     * Build the permission-filtered, content-aware sidebar navigation tree.
+     *
+     * @return array
+     */
     public static function getMenuTree(): array
     {
         $user = Auth::user();
@@ -15,10 +20,10 @@ class SidebarService
             return [];
         }
 
-        $modules = Module::with(['menuItems' => function($query) {
-            $query->whereNull('parent_id')->orderBy('sort_order');
-        }, 'menuItems.children' => function($query) {
-            $query->orderBy('sort_order');
+        $modules = Module::with(['menuItems' => function ($query) {
+            $query->where('is_active', true)->whereNull('parent_id')->orderBy('sort_order');
+        }, 'menuItems.children' => function ($query) {
+            $query->where('is_active', true)->orderBy('sort_order');
         }])
         ->where('is_active', true)
         ->orderBy('sort_order')
@@ -27,69 +32,109 @@ class SidebarService
         $tree = [];
 
         foreach ($modules as $module) {
-            $allowedMenuItems = [];
-            
+            $allowedItems = [];
+            $hasActiveDescendant = false;
+
+            // Standalone modules that should render as a direct single link without collapse chevron
+            $isStandaloneModule = in_array($module->slug, ['dashboard', 'audit_logs'], true);
+
             foreach ($module->menuItems as $item) {
-                // Check parent permission
+                // Check direct item permission
                 if ($item->permission_slug && !$user->hasPermission($item->permission_slug)) {
                     continue;
                 }
 
-                // Check children permissions
+                // Check sub-children permissions if any exist
                 $allowedChildren = [];
+                $childIsActive = false;
+
                 if ($item->children && $item->children->isNotEmpty()) {
                     foreach ($item->children as $child) {
                         if ($child->permission_slug && !$user->hasPermission($child->permission_slug)) {
                             continue;
                         }
-                        
+
                         $childRoute = '#';
-                        if ($child->route_name) {
+                        if ($child->route_name && Route::has($child->route_name)) {
                             try {
                                 $childRoute = route($child->route_name);
-                            } catch (\Exception $e) {
+                            } catch (\Throwable $e) {
                                 $childRoute = '#';
                             }
                         }
 
+                        $isCurrentChildActive = $child->route_name && request()->routeIs($child->route_name . '*');
+                        if ($isCurrentChildActive) {
+                            $childIsActive = true;
+                            $hasActiveDescendant = true;
+                        }
+
                         $allowedChildren[] = [
+                            'id' => $child->id,
                             'label' => $child->label,
                             'route' => $childRoute,
                             'route_name' => $child->route_name,
-                            'icon' => $child->icon ?? 'far fa-circle',
+                            'icon' => $child->icon ?: 'far fa-circle',
+                            'is_active' => $isCurrentChildActive,
                         ];
                     }
                 }
 
-                // If parent has submenus but all were filtered out, and it has no route itself, skip
+                // If parent has children defined in DB but none are authorized, skip this parent
                 if (empty($allowedChildren) && $item->children && $item->children->isNotEmpty() && !$item->route_name) {
                     continue;
                 }
 
-                $parentRoute = '#';
-                if ($item->route_name) {
+                $itemRoute = '#';
+                if ($item->route_name && Route::has($item->route_name)) {
                     try {
-                        $parentRoute = route($item->route_name);
-                    } catch (\Exception $e) {
-                        $parentRoute = '#';
+                        $itemRoute = route($item->route_name);
+                    } catch (\Throwable $e) {
+                        $itemRoute = '#';
                     }
                 }
 
-                $allowedMenuItems[] = [
+                $isCurrentItemActive = $childIsActive || ($item->route_name && request()->routeIs($item->route_name . '*'));
+                if ($isCurrentItemActive) {
+                    $hasActiveDescendant = true;
+                }
+
+                $allowedItems[] = [
+                    'id' => $item->id,
                     'label' => $item->label,
-                    'route' => $parentRoute,
+                    'route' => $itemRoute,
                     'route_name' => $item->route_name,
-                    'icon' => $item->icon ?? 'far fa-circle',
-                    'children' => $allowedChildren
+                    'icon' => $item->icon ?: 'far fa-circle',
+                    'is_active' => $isCurrentItemActive,
+                    'children' => $allowedChildren,
                 ];
             }
 
-            // Only add module section if it contains at least one allowed item
-            if (!empty($allowedMenuItems)) {
+            // If no items authorized for this module, hide the entire parent module
+            if (empty($allowedItems)) {
+                continue;
+            }
+
+            if ($isStandaloneModule && count($allowedItems) === 1) {
+                // Standalone single link
+                $singleItem = $allowedItems[0];
                 $tree[] = [
+                    'is_standalone' => true,
+                    'label' => $singleItem['label'],
+                    'route' => $singleItem['route'],
+                    'route_name' => $singleItem['route_name'],
+                    'icon' => $singleItem['icon'] ?: $module->icon,
+                    'is_active' => $singleItem['is_active'],
+                ];
+            } else {
+                // Collapsible parent navigation section
+                $tree[] = [
+                    'is_standalone' => false,
                     'name' => $module->name,
-                    'icon' => $module->icon,
-                    'items' => $allowedMenuItems
+                    'slug' => $module->slug,
+                    'icon' => $module->icon ?: 'fas fa-folder',
+                    'is_active' => $hasActiveDescendant,
+                    'items' => $allowedItems,
                 ];
             }
         }
