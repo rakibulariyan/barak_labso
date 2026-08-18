@@ -365,7 +365,7 @@ class DatabaseSeeder extends Seeder
         Setting::set('date_format', 'd-M-Y', 'general', 'text');
         
         Setting::set('prefix_patient', 'PAT', 'general', 'text');
-        Setting::set('prefix_employee', 'EMP', 'general', 'text');
+        Setting::set('prefix_employee', 'E', 'general', 'text');
         Setting::set('prefix_order', 'ORD', 'general', 'text');
         Setting::set('prefix_invoice', 'INV', 'general', 'text');
         Setting::set('prefix_expense', 'EXP', 'general', 'text');

@@ -11,6 +11,7 @@ use App\Models\SalaryRecord;
 use App\Models\LeaveType;
 use App\Models\LeaveBalance;
 use App\Models\DocumentSequence;
+use App\Models\EmployeeSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -89,9 +90,8 @@ class EmployeeController extends Controller
             'photo' => 'nullable|image|max:2048',
         ]);
 
-        // Generate Employee ID OUTSIDE the transaction so the sequence counter
-        // is always committed — prevents duplicate ID collisions on retries.
-        $employeeId = DocumentSequence::generateNext('employee', 'EMP');
+        // Generate Employee ID (e.g. E0001, E0002) using database locking to prevent duplicates
+        $employeeId = EmployeeSequence::generateNext();
 
         return DB::transaction(function () use ($request, $employeeId) {
             // Create User account
