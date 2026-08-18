@@ -369,7 +369,7 @@ class DatabaseSeeder extends Seeder
         Setting::set('prefix_order', 'ORD', 'general', 'text');
         Setting::set('prefix_invoice', 'INV', 'general', 'text');
         Setting::set('prefix_expense', 'EXP', 'general', 'text');
-        Setting::set('prefix_partner', 'REF', 'general', 'text');
+        Setting::set('prefix_partner', 'RF', 'general', 'text');
     }
 
     private function seedMasters(): void

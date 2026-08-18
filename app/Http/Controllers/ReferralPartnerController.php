@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DocumentSequence;
 use App\Models\ReferralPartner;
+use App\Models\ReferralPartnerSequence;
 use App\Models\ReferralPartnerType;
 use App\Models\ReferralSettlement;
 use App\Models\Referral;
@@ -219,7 +220,7 @@ class ReferralPartnerController extends Controller
             'valid_from' => 'nullable|date',
         ]);
 
-        $partnerId = DocumentSequence::generateNext('partner', 'REF');
+        $partnerId = ReferralPartnerSequence::generateNext();
 
         $partner = ReferralPartner::create([
             'partner_id' => $partnerId,
@@ -396,7 +397,7 @@ class ReferralPartnerController extends Controller
             'partner_type_id' => 'required|exists:referral_partner_types,id',
         ]);
 
-        $partnerId = DocumentSequence::generateNext('partner', 'REF');
+        $partnerId = ReferralPartnerSequence::generateNext();
 
         $partner = ReferralPartner::firstOrCreate(
             ['name' => $request->name],

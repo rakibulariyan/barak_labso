@@ -143,15 +143,15 @@
                                 </td>
                                 <td class="pr-4 text-center text-nowrap">
                                     <div class="btn-group btn-group-sm">
-                                        <a href="{{ route('partners.history', $partner->id) }}" class="btn btn-outline-info btn-xs px-2 font-weight-bold shadow-none" title="View History">
-                                            <i class="fas fa-history mr-1"></i> History
+                                        <a href="{{ route('partners.history', $partner->id) }}" class="btn btn-outline-info btn-xs px-2 shadow-none" title="View Referral History" data-toggle="tooltip" aria-label="View Referral History">
+                                            <i class="fas fa-history"></i>
                                         </a>
-                                        <a href="{{ route('partners.statement', $partner->id) }}" target="_blank" class="btn btn-outline-danger btn-xs px-2 font-weight-bold shadow-none ml-1" title="Print Statement PDF">
-                                            <i class="fas fa-file-pdf mr-1"></i> Statement
+                                        <a href="{{ route('partners.statement', $partner->id) }}" target="_blank" class="btn btn-outline-danger btn-xs px-2 shadow-none ml-1" title="Print Incentive Statement" data-toggle="tooltip" aria-label="Print Incentive Statement">
+                                            <i class="fas fa-file-pdf"></i>
                                         </a>
                                         @can('referrals.manage')
-                                            <a href="{{ route('partners.edit', $partner->id) }}" class="btn btn-outline-primary btn-xs px-2 font-weight-bold shadow-none ml-1" title="Edit Configuration">
-                                                <i class="fas fa-cog mr-1"></i> Config
+                                            <a href="{{ route('partners.edit', $partner->id) }}" class="btn btn-outline-primary btn-xs px-2 shadow-none ml-1" title="Edit Commission Configuration" data-toggle="tooltip" aria-label="Edit Commission Configuration">
+                                                <i class="fas fa-cog"></i>
                                             </a>
                                         @endcan
                                     </div>
