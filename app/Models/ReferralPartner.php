@@ -45,4 +45,33 @@ class ReferralPartner extends Model
     {
         return $this->hasMany(ReferralSettlement::class, 'partner_id');
     }
+
+    public function activeSettlements(): HasMany
+    {
+        return $this->hasMany(ReferralSettlement::class, 'partner_id')->where('status', 'posted');
+    }
+
+    /**
+     * Authoritative total accrued commission from valid orders.
+     */
+    public function getTotalAccruedCommissionAttribute(): float
+    {
+        return (float) $this->referrals()->where('settlement_status', '!=', 'cancelled')->sum('commission_amount');
+    }
+
+    /**
+     * Authoritative total settled payouts from posted settlements.
+     */
+    public function getTotalSettledCommissionAttribute(): float
+    {
+        return (float) $this->activeSettlements()->sum('amount');
+    }
+
+    /**
+     * Authoritative outstanding payable due.
+     */
+    public function getTotalOutstandingDueAttribute(): float
+    {
+        return max(0, $this->total_accrued_commission - $this->total_settled_commission);
+    }
 }

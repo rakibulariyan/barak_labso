@@ -61,8 +61,38 @@ class Invoice extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function completedPayments(): HasMany
+    {
+        return $this->hasMany(Payment::class)->where('status', 'completed');
+    }
+
     public function refunds(): HasMany
     {
         return $this->hasMany(Refund::class);
+    }
+
+    public function getCalculatedPaidAmountAttribute(): float
+    {
+        $paid = (float) $this->completedPayments()->sum('amount');
+        $refunded = (float) $this->refunds()->sum('amount');
+        return max(0, $paid - $refunded);
+    }
+
+    public function getCalculatedDueAmountAttribute(): float
+    {
+        return max(0, (float)$this->total - $this->calculated_paid_amount);
+    }
+
+    public function getCalculatedStatusAttribute(): string
+    {
+        $paid = $this->calculated_paid_amount;
+        $total = (float)$this->total;
+
+        if ($paid >= $total && $total > 0) {
+            return 'paid';
+        } elseif ($paid > 0) {
+            return 'partial';
+        }
+        return 'pending';
     }
 }

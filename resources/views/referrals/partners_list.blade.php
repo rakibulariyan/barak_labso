@@ -82,10 +82,9 @@
                     <tbody>
                         @forelse($partners as $partner)
                             @php
-                                // Calculate accrued, settled and outstanding amounts
-                                $accrued = \App\Models\Referral::where('partner_id', $partner->id)->sum('commission_amount');
-                                $settled = \App\Models\ReferralSettlement::where('partner_id', $partner->id)->sum('amount');
-                                $due = max(0, $accrued - $settled);
+                                $accrued = $partner->total_accrued_commission;
+                                $settled = $partner->total_settled_commission;
+                                $due = $partner->total_outstanding_due;
                             @endphp
                             <tr>
                                 <td class="pl-4 py-3 font-weight-bold text-primary">{{ $partner->partner_id }}</td>

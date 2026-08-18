@@ -153,7 +153,7 @@ class RegistrationController extends Controller
             $netAmount = max(0, $totalAmount - $discountAmount);
 
             // 3. Generate Sequences
-            $orderNumber = \App\Models\TestRequestSequence::generateNext();
+            $orderNumber = \App\Services\LabOrderService::generateNextOrderNumber();
             $invoiceNumber = DocumentSequence::generateNext('invoice', 'INV');
 
             // 4. Create Lab Order
@@ -172,47 +172,10 @@ class RegistrationController extends Controller
                 'created_by' => auth()->id(),
             ]);
 
-            // 5. Create Order Tests & Result entries
-            foreach ($tests as $test) {
-                $orderTest = OrderTest::create([
-                    'lab_order_id' => $order->id,
-                    'test_id' => $test->id,
-                    'price' => $test->price,
-                    'result_status' => 'pending',
-                ]);
-
-                if ($test->test_type === 'single') {
-                    Result::create([
-                        'order_test_id' => $orderTest->id,
-                        'test_parameter_id' => null,
-                        'value' => null,
-                        'unit' => $test->unit,
-                        'flag' => 'normal',
-                    ]);
-                } else {
-                    foreach ($test->parameters as $param) {
-                        Result::create([
-                            'order_test_id' => $orderTest->id,
-                            'test_parameter_id' => $param->id,
-                            'value' => null,
-                            'unit' => $param->unit,
-                            'flag' => 'normal',
-                        ]);
-                    }
-                }
-            }
+            // 5. Create Order Tests & Result entries (via centralized LabOrderService)
+            \App\Services\LabOrderService::provisionOrderTestsAndResults($order, $tests);
 
             // 6. Create Invoice
-            $amountPaid = $request->amount_paid;
-            $paymentStatus = 'pending';
-            if ($amountPaid >= $netAmount) {
-                $paymentStatus = 'paid';
-                $amountPaid = $netAmount; // cap
-            } elseif ($amountPaid > 0) {
-                $paymentStatus = 'partial';
-            }
-            $amountDue = max(0, $netAmount - $amountPaid);
-
             $invoice = Invoice::create([
                 'invoice_number' => $invoiceNumber,
                 'lab_order_id' => $order->id,
@@ -221,9 +184,9 @@ class RegistrationController extends Controller
                 'discount_amount' => $discountAmount,
                 'tax_amount' => 0,
                 'total' => $netAmount,
-                'payment_status' => $paymentStatus,
-                'amount_paid' => $amountPaid,
-                'amount_due' => $amountDue,
+                'payment_status' => 'pending',
+                'amount_paid' => 0,
+                'amount_due' => $netAmount,
                 'created_by' => auth()->id(),
             ]);
 
@@ -237,55 +200,25 @@ class RegistrationController extends Controller
                 ]);
             }
 
-            // 8. Record Payment
+            // 8. Record Initial Payment (Atomically updates and reconciles Invoice balances)
+            $amountPaid = (float) $request->amount_paid;
             if ($amountPaid > 0) {
-                Payment::create([
-                    'invoice_id' => $invoice->id,
-                    'amount' => $amountPaid,
-                    'payment_method' => $request->payment_method,
-                    'reference_number' => $request->reference_number,
-                    'payment_date' => date('Y-m-d'),
-                    'received_by' => auth()->id(),
-                ]);
+                \App\Services\PaymentService::recordPayment(
+                    $invoice,
+                    $amountPaid,
+                    $request->payment_method,
+                    $request->reference_number,
+                    'Initial registration payment',
+                    auth()->id()
+                );
             }
 
-            // 9. Referral Commission Tracking
-            $referralPartnerIds = array_filter([
-                $request->referral_partner_id,
-                $request->secondary_referral_partner_id
-            ]);
-
-            foreach ($referralPartnerIds as $pId) {
-                $partner = ReferralPartner::find($pId);
-                if (!$partner) continue;
-
-                $commission = 0;
-                foreach ($tests as $test) {
-                    $rule = $partner->incentiveRules()
-                        ->where(function($q) use ($test) {
-                            $q->where('test_id', $test->id)->orWhereNull('test_id');
-                        })
-                        ->where('is_active', true)
-                        ->first();
-
-                    if ($rule) {
-                        if ($rule->incentive_type === 'flat') {
-                            $commission += $rule->incentive_value;
-                        } else {
-                            $commission += ($test->price * $rule->incentive_value) / 100;
-                        }
-                    }
-                }
-
-                if ($commission > 0) {
-                    \App\Models\Referral::create([
-                        'lab_order_id' => $order->id,
-                        'partner_id' => $partner->id,
-                        'commission_amount' => $commission,
-                        'settlement_status' => 'pending',
-                    ]);
-                }
-            }
+            // 9. Referral Commission Tracking (via centralized LabOrderService)
+            \App\Services\LabOrderService::createReferralIncentives(
+                $order,
+                $tests,
+                [$request->referral_partner_id, $request->secondary_referral_partner_id]
+            );
 
             return redirect()->route('registration.confirmation', $order->id)
                 ->with('success', 'Registration completed successfully.');

@@ -40,7 +40,7 @@ class DashboardController extends Controller
         $metrics = [
             'today_patients' => Patient::whereDate('created_at', $today)->count(),
             'today_orders' => LabOrder::whereDate('created_at', $today)->count(),
-            'today_revenue' => Invoice::whereDate('created_at', $today)->sum('amount_paid'),
+            'today_revenue' => \App\Services\PaymentService::getCollectionData(['date_range' => 'today'])['totalCollection'],
             'pending_results' => OrderTest::where('result_status', 'pending')->count(),
             'pending_verification' => OrderTest::where('result_status', 'submitted')->count(),
             'reports_released' => LabOrder::where('status', 'released')->whereDate('updated_at', $today)->count(),
@@ -60,9 +60,7 @@ class DashboardController extends Controller
             'monthly_expenses' => Expense::whereMonth('expense_date', date('m'))->whereYear('expense_date', date('Y'))->sum('amount'),
             
             // Inventory
-            'low_stock_items' => InventoryItem::all()->filter(function($item) {
-                return $item->stock <= $item->minimum_stock;
-            })->count(),
+            'low_stock_items' => InventoryItem::where('is_active', true)->get()->filter->is_low_stock->count(),
         ];
 
         return view('dashboards.admin', compact('metrics'));

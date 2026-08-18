@@ -23,13 +23,13 @@ class ReportAnalyticsController extends Controller
             ->pluck('total', 'result_status')
             ->toArray();
 
-        $categoryBreakdown = OrderTest::join('tests', 'order_tests.test_id', '=', 'tests.id')
+        $departmentBreakdown = OrderTest::join('tests', 'order_tests.test_id', '=', 'tests.id')
             ->join('test_departments', 'tests.test_department_id', '=', 'test_departments.id')
             ->select('test_departments.name', \DB::raw('count(*) as total'))
             ->groupBy('test_departments.name')
             ->get();
 
-        return view('reports.analytics_lab', compact('totalTestsCount', 'statusBreakdown', 'categoryBreakdown'));
+        return view('reports.analytics_lab', compact('totalTestsCount', 'statusBreakdown', 'departmentBreakdown'));
     }
 
     public function revenue()

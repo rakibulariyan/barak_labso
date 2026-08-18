@@ -61,9 +61,7 @@ class InventoryController extends Controller
         $this->authorize('inventory.view');
         $batches = InventoryBatch::with(['inventoryItem', 'supplier'])->where('quantity', '>', 0)->get();
         
-        $lowStock = InventoryItem::all()->filter(function($item) {
-            return $item->current_stock <= $item->minimum_stock;
-        });
+        $lowStock = InventoryItem::where('is_active', true)->get()->filter->is_low_stock;
 
         $nearExpiry = InventoryBatch::with('inventoryItem')
             ->where('quantity', '>', 0)

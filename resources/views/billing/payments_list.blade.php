@@ -218,18 +218,28 @@
                     <tbody>
                         @forelse($payments as $pay)
                             @php
-                                $statusBadge = 'danger';
-                                if($pay->invoice->payment_status === 'partial') $statusBadge = 'warning';
-                                if($pay->invoice->payment_status === 'paid') $statusBadge = 'success';
+                                $statusBadge = 'success';
+                                $statusText = ucfirst($pay->status ?: 'completed');
+                                if ($pay->status === 'pending') {
+                                    $statusBadge = 'warning';
+                                } elseif ($pay->status === 'failed') {
+                                    $statusBadge = 'danger';
+                                } elseif ($pay->status === 'cancelled') {
+                                    $statusBadge = 'secondary';
+                                } elseif ($pay->status === 'refunded') {
+                                    $statusBadge = 'info';
+                                }
 
                                 $methodBadge = strtolower($pay->payment_method) === 'cash' ? 'info' : 'success';
+                                $tz = \App\Services\PaymentService::getTimezone();
+                                $formattedDate = $pay->created_at ? $pay->created_at->timezone($tz)->format('d-M-Y h:i A') : $pay->payment_date->format('d-M-Y');
                             @endphp
                             <tr>
-                                <td class="pl-4 py-3 font-weight-bold text-muted">{{ $pay->created_at ? $pay->created_at->format('d-M-Y h:i A') : $pay->payment_date->format('d-M-Y') }}</td>
-                                <td class="font-weight-bold text-dark">{{ $pay->invoice->labOrder->order_number }}</td>
-                                <td><span class="text-monospace text-xs bg-light border px-2 py-1 rounded">{{ $pay->invoice->patient->patient_id }}</span></td>
-                                <td class="font-weight-bold text-dark">{{ $pay->invoice->patient->name }}</td>
-                                <td><a href="#" class="font-weight-bold">{{ $pay->invoice->invoice_number }}</a></td>
+                                <td class="pl-4 py-3 font-weight-bold text-muted">{{ $formattedDate }}</td>
+                                <td class="font-weight-bold text-dark">{{ $pay->invoice->labOrder->order_number ?? '—' }}</td>
+                                <td><span class="text-monospace text-xs bg-light border px-2 py-1 rounded">{{ $pay->invoice->patient->patient_id ?? '—' }}</span></td>
+                                <td class="font-weight-bold text-dark">{{ $pay->invoice->patient->name ?? '—' }}</td>
+                                <td><a href="#" class="font-weight-bold">{{ $pay->invoice->invoice_number ?? '—' }}</a></td>
                                 <td class="text-right text-success font-weight-bold">₹{{ number_format($pay->amount, 2) }}</td>
                                 <td class="text-center">
                                     <span class="badge badge-pill badge-{{ $methodBadge }} px-3 py-1 font-weight-bold text-xs" style="min-width: 70px;">
@@ -240,25 +250,25 @@
                                 <td>{{ $pay->receiver->name ?? 'System' }}</td>
                                 <td class="text-center">
                                     <span class="badge badge-{{ $statusBadge }} px-2 py-1 font-weight-bold text-xs" style="min-width: 60px;">
-                                        {{ ucfirst($pay->invoice->payment_status) }}
+                                        {{ $statusText }}
                                     </span>
                                 </td>
                                 <td class="pr-4 text-center">
                                     <button type="button" 
                                             class="btn btn-sm btn-outline-primary px-3 font-weight-bold btn-view-details"
-                                            data-order-number="{{ $pay->invoice->labOrder->order_number }}"
-                                            data-patient-name="{{ $pay->invoice->patient->name }}"
-                                            data-patient-id="{{ $pay->invoice->patient->patient_id }}"
-                                            data-invoice-number="{{ $pay->invoice->invoice_number }}"
-                                            data-invoice-total="{{ number_format($pay->invoice->total, 2) }}"
-                                            data-amount-paid="{{ number_format($pay->invoice->amount_paid, 2) }}"
-                                            data-amount-due="{{ number_format($pay->invoice->amount_due, 2) }}"
+                                            data-order-number="{{ $pay->invoice->labOrder->order_number ?? '' }}"
+                                            data-patient-name="{{ $pay->invoice->patient->name ?? '' }}"
+                                            data-patient-id="{{ $pay->invoice->patient->patient_id ?? '' }}"
+                                            data-invoice-number="{{ $pay->invoice->invoice_number ?? '' }}"
+                                            data-invoice-total="{{ number_format($pay->invoice->total ?? 0, 2) }}"
+                                            data-amount-paid="{{ number_format($pay->invoice->amount_paid ?? 0, 2) }}"
+                                            data-amount-due="{{ number_format($pay->invoice->amount_due ?? 0, 2) }}"
                                             data-current-collection="{{ number_format($pay->amount, 2) }}"
                                             data-payment-method="{{ strtoupper($pay->payment_method) }}"
                                             data-reference="{{ $pay->reference_number ?? '—' }}"
                                             data-received-by="{{ $pay->receiver->name ?? 'System' }}"
-                                            data-created-at="{{ $pay->created_at ? $pay->created_at->format('d-M-Y h:i A') : $pay->payment_date->format('d-M-Y') }}"
-                                            data-history="{{ json_encode($pay->invoice->payments->map(fn($p) => ['date' => $p->created_at ? $p->created_at->format('d-M-Y h:i A') : $p->payment_date->format('d-M-Y'), 'amount' => number_format($p->amount, 2), 'method' => strtoupper($p->payment_method), 'reference' => $p->reference_number ?? '—', 'by' => $p->receiver->name ?? 'System'])) }}">
+                                            data-created-at="{{ $formattedDate }}"
+                                            data-history="{{ json_encode($pay->invoice->payments->map(fn($p) => ['date' => $p->created_at ? $p->created_at->timezone($tz)->format('d-M-Y h:i A') : $p->payment_date->format('d-M-Y'), 'amount' => number_format($p->amount, 2), 'method' => strtoupper($p->payment_method), 'reference' => $p->reference_number ?? '—', 'by' => $p->receiver->name ?? 'System'])) }}">
                                         View
                                     </button>
                                 </td>

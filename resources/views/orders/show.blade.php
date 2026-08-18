@@ -76,7 +76,7 @@
                         <tr>
                             <th>Test Code</th>
                             <th>Test Name</th>
-                            <th>Category</th>
+                            <th>Department</th>
                             <th>Status</th>
                             <th>Price</th>
                         </tr>
@@ -86,7 +86,7 @@
                             <tr>
                                 <td class="font-weight-bold">{{ $ot->test->test_code }}</td>
                                 <td>{{ $ot->test->test_name }}</td>
-                                <td><span class="badge badge-light border">{{ $ot->test->category->name }}</span></td>
+                                <td><span class="badge badge-light border">{{ $ot->test->testDepartment->name ?? '—' }}</span></td>
                                 <td>
                                     @php
                                         $lbl = 'secondary';

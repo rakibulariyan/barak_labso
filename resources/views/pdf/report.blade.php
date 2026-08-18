@@ -13,122 +13,141 @@
         }
         body {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            font-size: {{ \App\Models\Setting::get('print_font_size', '11') }}pt;
-            color: #2c3e50;
-            line-height: {{ \App\Models\Setting::get('print_line_height', '1.4') }};
+            font-size: {{ \App\Models\Setting::get('print_font_size', '10') }}pt;
+            color: #000000;
+            line-height: {{ \App\Models\Setting::get('print_line_height', '1.35') }};
             margin: 0;
             padding: 0;
         }
         .demo-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 20px;
-            border-bottom: 2px solid #2c3e50;
-            padding-bottom: 10px;
+            margin-bottom: 14px;
+            border-bottom: 1.5px solid #000000;
+            padding-bottom: 8px;
         }
         .demo-table td {
             padding: 3px 0;
             vertical-align: middle;
-            font-size: 11px;
+            font-size: 10.5px;
+            color: #000000;
         }
         .demo-table td.label {
             font-weight: bold;
-            color: #2c3e50;
+            color: #000000;
             width: 18%;
         }
         .demo-table td.colon {
             font-weight: bold;
-            color: #2c3e50;
+            color: #000000;
             width: 2%;
             text-align: center;
         }
         .demo-table td.value {
-            color: #2b2b2b;
+            color: #000000;
             width: 30%;
         }
         .report-title-container {
             text-align: center;
-            margin-top: 15px;
-            margin-bottom: 15px;
+            margin-top: 10px;
+            margin-bottom: 12px;
         }
         .report-title {
-            font-size: 14px;
+            font-size: 13px;
             font-weight: bold;
             text-transform: uppercase;
-            border-bottom: 1px solid #2c3e50;
+            letter-spacing: 1.5px;
+            color: #000000;
+            border-bottom: 1.5px solid #000000;
             padding-bottom: 2px;
             display: inline-block;
         }
         .test-header {
-            font-size: 13px;
+            font-size: 12px;
             font-weight: bold;
-            margin-top: 15px;
-            margin-bottom: 8px;
+            margin-top: 14px;
+            margin-bottom: 6px;
             text-transform: uppercase;
-            color: #2c3e50;
-            border-bottom: 1px solid #dee2e6;
+            letter-spacing: 0.4px;
+            color: #000000;
+            border-bottom: 1px solid #000000;
             padding-bottom: 3px;
         }
         .results-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 20px;
+            margin-bottom: 16px;
         }
         .results-table th {
-            background-color: #f1f3f5;
-            border: 1px solid #dee2e6;
-            padding: 6px 8px;
+            background-color: #f2f2f2;
+            border-top: 1px solid #888888;
+            border-bottom: 1px solid #888888;
+            border-left: 1px solid #e0e0e0;
+            border-right: 1px solid #e0e0e0;
+            padding: 5px 8px;
             text-align: left;
             font-weight: bold;
-            font-size: 11px;
+            font-size: 10.5px;
+            color: #000000;
+            letter-spacing: 0.3px;
         }
         .results-table td {
-            border: 1px solid #dee2e6;
-            padding: 6px 8px;
+            border: 1px solid #e5e5e5;
+            padding: 5px 8px;
             vertical-align: middle;
-            font-size: 11px;
+            font-size: 10.5px;
+            color: #000000;
         }
         .section-header-row td {
-            background-color: #f8f9fa;
+            background-color: #f7f7f7;
             font-weight: bold;
-            padding: 6px 8px;
-            border-bottom: 2px solid #dee2e6;
+            padding: 5px 8px;
+            border-top: 1px solid #cccccc;
+            border-bottom: 1px solid #cccccc;
+            border-left: 1px solid #e5e5e5;
+            border-right: 1px solid #e5e5e5;
             text-transform: uppercase;
-            color: #2c3e50;
+            letter-spacing: 0.5px;
+            color: #000000;
+            font-size: 10px;
         }
-        .flag-high, .flag-critical_high {
-            color: #e74c3c;
-            font-weight: bold;
-        }
-        .flag-low, .flag-critical_low {
-            color: #f39c12;
+        .flag-high, .flag-critical_high, .flag-low, .flag-critical_low {
+            color: #000000;
             font-weight: bold;
         }
         .flag-normal {
-            color: #27ae60;
+            color: #000000;
+            font-weight: normal;
         }
         .comments-box {
-            border: 1px solid #ced4da;
-            background-color: #fff;
-            padding: 10px;
-            margin-top: 20px;
-            margin-bottom: 20px;
-            border-radius: 4px;
+            border: 1px solid #cccccc;
+            background-color: #fafafa;
+            padding: 8px 12px;
+            margin-top: 14px;
+            margin-bottom: 14px;
+            border-radius: 3px;
         }
         .comments-box-title {
             font-weight: bold;
-            margin-bottom: 4px;
+            margin-bottom: 3px;
             text-transform: uppercase;
-            font-size: 10px;
-            color: #495057;
+            letter-spacing: 0.5px;
+            font-size: 9.5px;
+            color: #000000;
+        }
+        .comments-box-content {
+            font-size: 10.5px;
+            color: #000000;
+            line-height: 1.35;
         }
         .end-report-text {
             text-align: center;
             font-weight: bold;
-            font-size: 11px;
+            font-size: 9.5px;
             letter-spacing: 2px;
-            margin-top: 30px;
-            color: #7f8c8d;
+            margin-top: 24px;
+            color: #555555;
+            text-transform: uppercase;
         }
     </style>
 </head>
@@ -157,7 +176,7 @@
             
             <td class="label">Test Registered On</td>
             <td class="colon">:</td>
-            <td class="value font-weight-bold">{{ $order->created_at->format('d-m-Y h:i:sA') }}</td>
+            <td class="value">{{ $order->created_at->format('d-m-Y h:i:sA') }}</td>
         </tr>
         <tr>
             <td class="label">Patient Name</td>
@@ -207,7 +226,7 @@
         <div class="test-header">
             {{ $ot->test->test_name }}
             @if(!empty($ot->test->method))
-                <span style="font-size: 10px; font-weight: normal; margin-left: 8px; color: #555;">({{ $ot->test->method }})</span>
+                <span style="font-size: 9.5px; font-weight: normal; margin-left: 6px; color: #000000;">({{ $ot->test->method }})</span>
             @endif
         </div>
 
@@ -236,7 +255,7 @@
             {{-- Section header (e.g. WIDAL SLIDE AGGLUTINATION) --}}
             @if($ot->test->reportSections->isNotEmpty())
                 @foreach($ot->test->reportSections as $sec)
-                    <div class="section-header-row" style="padding: 4px 6px; font-weight: bold; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #999; margin-bottom: 4px;">
+                    <div class="section-header-row" style="padding: 4px 6px; font-weight: bold; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #888888; margin-bottom: 4px; color: #000000;">
                         {{ $sec->name }}
                     </div>
                 @endforeach
@@ -244,21 +263,21 @@
             <table class="results-table" style="border-collapse: collapse; width: 100%;">
                 <thead>
                     <tr>
-                        <th style="width: 30px; text-align: center; font-size: 9px;">S.No</th>
-                        <th style="text-align: left; font-size: 9px;">Antigen</th>
+                        <th style="width: 35px; text-align: center; font-size: 9.5px;">S.No</th>
+                        <th style="text-align: left; font-size: 9.5px;">Antigen</th>
                         @foreach($matrixCols as $col)
-                            <th style="text-align: center; font-size: 9px; width: 55px;">{{ $col->header_name }}</th>
+                            <th style="text-align: center; font-size: 9.5px; width: 55px;">{{ $col->header_name }}</th>
                         @endforeach
                     </tr>
                 </thead>
                 <tbody>
                     @foreach($antigenList as $pid => $param)
                         <tr>
-                            <td style="text-align: center; font-size: 10px;">{{ $param->sort_order ?? '—' }}</td>
-                            <td style="font-weight: bold; font-size: 10px; color: #34495e;">{{ $param->parameter_name }}</td>
+                            <td style="text-align: center; font-size: 10px; color: #000000;">{{ $param->sort_order ?? '—' }}</td>
+                            <td style="font-weight: bold; font-size: 10.5px; color: #000000;">{{ $param->parameter_name }}</td>
                             @foreach($matrixCols as $col)
                                 @php $cellVal = $matrixMap[$pid][$col->id] ?? ''; @endphp
-                                <td style="text-align: center; font-size: 13px; font-weight: bold; color: {{ $cellVal === '+' ? '#c0392b' : '#2c3e50' }};">
+                                <td style="text-align: center; font-size: 12px; font-weight: bold; color: #000000;">
                                     {{ $cellVal ?: '—' }}
                                 </td>
                             @endforeach
@@ -304,10 +323,9 @@
                                 <tr class="section-header-row"><td colspan="2">{{ $secName }}</td></tr>
                             @endif
                             @foreach($results as $res)
-                                @php $resultStyle = ($res->flag !== 'normal') ? 'font-size: 13px; font-weight: bold;' : 'font-size: 11px; font-weight: normal;'; @endphp
                                 <tr>
-                                    <td style="font-weight: bold; color: #34495e;">{{ $res->display_name }}</td>
-                                    <td style="{{ $resultStyle }}">{{ $res->value }}</td>
+                                    <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
+                                    <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
                                 </tr>
                             @endforeach
                         @endforeach
@@ -327,12 +345,11 @@
                                 <tr class="section-header-row"><td colspan="4">{{ $secName }}</td></tr>
                             @endif
                             @foreach($results as $res)
-                                @php $resultStyle = ($res->flag !== 'normal') ? 'font-size: 13px; font-weight: bold;' : 'font-size: 11px; font-weight: normal;'; @endphp
                                 <tr>
-                                    <td style="font-weight: bold; color: #34495e;">{{ $res->display_name }}</td>
-                                    <td style="{{ $resultStyle }}">{{ $res->value }}</td>
-                                    <td>{{ $res->display_unit ?: '-' }}</td>
-                                    <td>{{ $res->normal_range ?? 'N/A' }}</td>
+                                    <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
+                                    <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
+                                    <td style="color: #000000;">{{ $res->display_unit ?: '-' }}</td>
+                                    <td style="color: #000000;">{{ $res->normal_range ?? 'N/A' }}</td>
                                 </tr>
                             @endforeach
                         @endforeach
@@ -345,8 +362,8 @@
     <!-- Pathologist remarks comments block -->
     @if($comment)
         <div class="comments-box">
-            <div class="comments-box-title">Global Pathology Interpretation Remarks</div>
-            <div style="font-style: italic; color: #2c3e50;">"{{ $comment }}"</div>
+            <div class="comments-box-title">Pathologist Remarks</div>
+            <div class="comments-box-content">{{ $comment }}</div>
         </div>
     @endif
 

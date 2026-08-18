@@ -151,8 +151,9 @@
                                     <div class="input-group-prepend">
                                         <span class="input-group-text">+91</span>
                                     </div>
-                                    <input type="text" name="mobile" id="mobile" class="form-control" required placeholder="(555) 000-0000">
+                                    <input type="text" name="mobile" id="mobile" class="form-control" required placeholder="10-digit mobile number">
                                 </div>
+                                <div id="mobile-patient-suggestions" style="display:none;" class="mt-2"></div>
                             </div>
                         </div>
                         <div class="col-md-4">
@@ -751,7 +752,91 @@ $(document).ready(function() {
         $('#age').val(ageObj.years);
     });
 
-    // --- Dynamic Patient Lookup ---
+    // --- Reusable Patient Autofill Helper ---
+    function fillPatientData(p) {
+        $('#existing_patient_id').val(p.id);
+        $('#patient_id_display').val(p.patient_id);
+        $('#name').val(p.name).prop('readonly', true);
+        $('#gender').val(p.gender).prop('readonly', true);
+        $('#dob').val(p.dob).prop('readonly', true);
+        if (p.dob) {
+            $('#dob').trigger('change');
+        } else {
+            $('#age_years').val(p.age_years).prop('readonly', true).addClass('bg-light');
+            $('#age_months').val(p.age_months).prop('readonly', true).addClass('bg-light');
+            $('#age_days').val(p.age_days).prop('readonly', true).addClass('bg-light');
+            $('#age').val(p.age_years);
+        }
+        $('#mobile').val(p.mobile);
+        $('#email').val(p.email || '');
+        $('#blood_group').val(p.blood_group || '');
+        $('#emergency_contact').val(p.emergency_contact || '');
+        $('#address').val(p.address || '');
+        $('#city').val(p.city || '');
+        $('#state').val(p.state || '');
+        $('#pincode').val(p.pincode || '');
+    }
+
+    // --- Debounced Real-time Mobile Number Lookup ---
+    var mobileLookupTimer = null;
+    $('#mobile').on('input', function() {
+        let raw = $(this).val().trim();
+        let clean = raw.replace(/\D/g, '');
+        clearTimeout(mobileLookupTimer);
+
+        if ($('#existing_patient_id').val() || clean.length < 10) {
+            $('#mobile-patient-suggestions').slideUp();
+            return;
+        }
+
+        mobileLookupTimer = setTimeout(function() {
+            $.ajax({
+                url: "{{ route('patients.search-ajax') }}",
+                type: "GET",
+                data: { q: clean },
+                success: function(response) {
+                    if (response.found && response.patients && response.patients.length > 0) {
+                        let html = '<div class="card border-primary shadow-sm mb-2" style="background:#f0f7ff;">' +
+                            '<div class="card-body p-2">' +
+                            '<div class="d-flex justify-content-between align-items-center mb-1">' +
+                            '<span class="font-weight-bold text-primary small"><i class="fas fa-user-check mr-1"></i> Existing Patient(s) Found with this Mobile:</span>' +
+                            '<button type="button" class="close text-muted" style="font-size:1.1rem; line-height:1;" onclick="$(\'#mobile-patient-suggestions\').slideUp();">&times;</button>' +
+                            '</div>';
+
+                        response.patients.forEach(function(pat, idx) {
+                            let ageInfo = pat.age_display || (pat.age + ' Yrs');
+                            let genderInfo = pat.gender ? pat.gender.toUpperCase() : '';
+                            html += '<div class="d-flex justify-content-between align-items-center bg-white p-2 mb-1 rounded border">' +
+                                '<div class="small">' +
+                                '<strong>' + pat.name + '</strong> (' + pat.patient_id + ') &bull; ' + genderInfo + ' &bull; ' + ageInfo +
+                                '</div>' +
+                                '<div>' +
+                                '<button type="button" class="btn btn-xs btn-primary font-weight-bold btn-select-mobile-patient" data-idx="' + idx + '">Select</button>' +
+                                '</div>' +
+                                '</div>';
+                        });
+
+                        html += '<div class="text-right small mt-1">' +
+                            '<a href="javascript:void(0);" class="text-muted" onclick="$(\'#mobile-patient-suggestions\').slideUp();">Register as New Family Member with this number</a>' +
+                            '</div></div></div>';
+
+                        $('#mobile-patient-suggestions').html(html).slideDown();
+
+                        $('.btn-select-mobile-patient').click(function() {
+                            let idx = $(this).data('idx');
+                            let pat = response.patients[idx];
+                            fillPatientData(pat);
+                            $('#mobile-patient-suggestions').slideUp();
+                        });
+                    } else {
+                        $('#mobile-patient-suggestions').slideUp();
+                    }
+                }
+            });
+        }, 350);
+    });
+
+    // --- Dynamic Patient Lookup Button (Search Tab) ---
     $('#btn-search-patient').click(function() {
         let query = $('#search_patient_query').val().trim();
         if (!query) {
@@ -769,44 +854,32 @@ $(document).ready(function() {
             success: function(response) {
                 btn.html('<i class="fas fa-search mr-1"></i> Check').prop('disabled', false);
                 
-                if (response.found) {
-                    let p = response.patient;
-                    let alertHtml = '<div class="alert alert-success border d-flex justify-content-between align-items-center">' +
-                        '<div>' +
-                            '<h6 class="font-weight-bold mb-1"><i class="fas fa-user-check mr-2"></i>Existing Patient: ' + p.name + '</h6>' +
-                            '<p class="mb-0 text-sm">Patient ID: <strong>' + p.patient_id + '</strong> | Mobile: ' + p.mobile + '</p>' +
-                        '</div>' +
-                        '<div>' +
-                            '<button type="button" class="btn btn-sm btn-light font-weight-bold mr-1" id="btn-use-patient">Select</button>' +
-                            '<button type="button" class="btn btn-sm btn-outline-danger font-weight-bold" id="btn-ignore-patient">Reset</button>' +
-                        '</div>' +
-                    '</div>';
+                if (response.found && response.patients && response.patients.length > 0) {
+                    let alertHtml = '<div class="alert alert-success border mb-0">' +
+                        '<div class="d-flex justify-content-between align-items-center mb-2">' +
+                        '<h6 class="font-weight-bold mb-0 text-success"><i class="fas fa-user-check mr-2"></i>Found ' + response.patients.length + ' Patient Record(s):</h6>' +
+                        '<button type="button" class="btn btn-xs btn-outline-danger font-weight-bold" id="btn-ignore-patient">Reset</button>' +
+                        '</div>';
+
+                    response.patients.forEach(function(p, idx) {
+                        let ageInfo = p.age_display || (p.age + ' Yrs');
+                        let genderInfo = p.gender ? p.gender.toUpperCase() : '';
+                        alertHtml += '<div class="d-flex justify-content-between align-items-center bg-white p-2 mb-1 rounded border">' +
+                            '<div>' +
+                            '<strong>' + p.name + '</strong> (ID: ' + p.patient_id + ') &bull; ' + genderInfo + ' &bull; ' + ageInfo + ' | Mobile: ' + p.mobile +
+                            '</div>' +
+                            '<button type="button" class="btn btn-xs btn-primary font-weight-bold btn-choose-searched-patient" data-idx="' + idx + '">Select</button>' +
+                            '</div>';
+                    });
+
+                    alertHtml += '</div>';
                     
                     $('#patient-search-feedback').html(alertHtml).slideDown();
 
-                    $('#btn-use-patient').click(function() {
-                        $('#existing_patient_id').val(p.id);
-                        $('#patient_id_display').val(p.patient_id);
-                        $('#name').val(p.name).prop('readonly', true);
-                        $('#gender').val(p.gender).prop('readonly', true);
-                        $('#dob').val(p.dob).prop('readonly', true);
-                        if (p.dob) {
-                            $('#dob').trigger('change');
-                        } else {
-                            $('#age_years').val(p.age_years).prop('readonly', true).addClass('bg-light');
-                            $('#age_months').val(p.age_months).prop('readonly', true).addClass('bg-light');
-                            $('#age_days').val(p.age_days).prop('readonly', true).addClass('bg-light');
-                            $('#age').val(p.age_years);
-                        }
-                        $('#mobile').val(p.mobile).prop('readonly', true);
-                        $('#email').val(p.email);
-                        $('#blood_group').val(p.blood_group);
-                        $('#emergency_contact').val(p.emergency_contact);
-                        $('#address').val(p.address);
-                        $('#city').val(p.city);
-                        $('#state').val(p.state);
-                        $('#pincode').val(p.pincode);
-
+                    $('.btn-choose-searched-patient').click(function() {
+                        let idx = $(this).data('idx');
+                        let p = response.patients[idx];
+                        fillPatientData(p);
                         $('#patient-search-feedback').slideUp();
                     });
 
@@ -897,11 +970,12 @@ $(document).ready(function() {
             html += '<tr class="selected-empty-row"><td colspan="4" class="text-center py-3 text-muted text-sm">No tests selected yet.</td></tr>';
         } else {
             matchingSelected.forEach((test, idx) => {
+                let deptName = test.test_department ? test.test_department.name : '';
                 html += '<tr class="table-primary selected-test-row" data-id="' + test.id + '">' +
                     '<td class="font-weight-bold text-primary small align-middle">' + (idx + 1) + '. ' + test.test_code + '</td>' +
                     '<td class="align-middle">' +
                         '<div class="font-weight-bold text-dark text-sm">' + test.test_name + '</div>' +
-                        '<small class="text-muted">' + (test.category ? test.category.name : 'Uncategorized') + '</small>' +
+                        (deptName ? '<small class="text-muted">' + deptName + '</small>' : '') +
                     '</td>' +
                     '<td class="text-right font-weight-bold text-dark align-middle">₹' + parseFloat(test.price).toFixed(2) + '</td>' +
                     '<td class="text-center align-middle">' +
@@ -923,11 +997,12 @@ $(document).ready(function() {
             html += '<tr class="available-empty-row"><td colspan="4" class="text-center py-3 text-muted text-sm">No available tests found.</td></tr>';
         } else {
             matchingAvailable.forEach(test => {
+                let deptName = test.test_department ? test.test_department.name : '';
                 html += '<tr class="available-test-row" data-id="' + test.id + '">' +
                     '<td class="font-weight-bold text-muted small align-middle">' + test.test_code + '</td>' +
                     '<td class="align-middle">' +
                         '<div class="font-weight-bold text-dark text-sm">' + test.test_name + '</div>' +
-                        '<small class="text-muted">' + (test.category ? test.category.name : 'Uncategorized') + '</small>' +
+                        (deptName ? '<small class="text-muted">' + deptName + '</small>' : '') +
                     '</td>' +
                     '<td class="text-right font-weight-bold text-dark align-middle">₹' + parseFloat(test.price).toFixed(2) + '</td>' +
                     '<td class="text-center align-middle">' +

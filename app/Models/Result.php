@@ -90,6 +90,9 @@ class Result extends Model
 
     public function matchingRange($gender, $age)
     {
+        $gender = strtolower(trim($gender ?: 'all'));
+        $age = ($age !== null && $age !== '') ? (int)$age : null;
+
         $query = ReferenceRange::query();
 
         if ($this->test_parameter_id) {
@@ -102,16 +105,62 @@ class Result extends Model
             $query->where('test_id', $this->orderTest->test_id);
         }
 
-        return $query->where(function($q) use ($gender) {
+        // 1. Gender Eligibility Filter
+        $query->where(function ($q) use ($gender) {
+            if ($gender !== 'all') {
                 $q->where('gender', $gender)->orWhere('gender', 'all');
-            })
-            ->where(function($q) use ($age) {
-                $q->where(function($sq) use ($age) {
-                    $sq->where('age_min', '<=', $age)->where('age_max', '>=', $age);
-                })->orWhere(function($sq) {
-                    $sq->whereNull('age_min')->whereNull('age_max');
+            } else {
+                $q->where('gender', 'all');
+            }
+        });
+
+        // 2. Age Eligibility Filter
+        $query->where(function ($q) use ($age) {
+            if ($age !== null) {
+                $q->where(function ($sq) use ($age) {
+                    // Both bounds specified
+                    $sq->whereNotNull('age_min')
+                       ->whereNotNull('age_max')
+                       ->where('age_min', '<=', $age)
+                       ->where('age_max', '>=', $age);
+                })->orWhere(function ($sq) use ($age) {
+                    // Min bound only
+                    $sq->whereNotNull('age_min')
+                       ->whereNull('age_max')
+                       ->where('age_min', '<=', $age);
+                })->orWhere(function ($sq) use ($age) {
+                    // Max bound only
+                    $sq->whereNull('age_min')
+                       ->whereNotNull('age_max')
+                       ->where('age_max', '>=', $age);
+                })->orWhere(function ($sq) {
+                    // Unbounded age
+                    $sq->whereNull('age_min')
+                       ->whereNull('age_max');
                 });
-            })
+            } else {
+                // Patient age unknown: match unbounded age rows only
+                $q->whereNull('age_min')->whereNull('age_max');
+            }
+        });
+
+        // 3. Deterministic Specificity Ordering
+        // Tier 1: Gender exactness (2 for exact gender, 1 for 'all')
+        // Tier 2: Age exactness (3 for both bounds, 2 for single bound, 1 for unbounded)
+        // Tier 3: Narrowest age bracket span (smaller span = more specific)
+        // Tier 4: Id tie-breaker
+        return $query
+            ->orderByRaw('CASE WHEN gender = ? THEN 2 ELSE 1 END DESC', [$gender])
+            ->orderByRaw('CASE 
+                WHEN age_min IS NOT NULL AND age_max IS NOT NULL THEN 3
+                WHEN age_min IS NOT NULL OR age_max IS NOT NULL THEN 2
+                ELSE 1 
+            END DESC')
+            ->orderByRaw('CASE 
+                WHEN age_min IS NOT NULL AND age_max IS NOT NULL THEN (age_max - age_min)
+                ELSE 9999 
+            END ASC')
+            ->orderBy('id', 'asc')
             ->first();
     }
 }

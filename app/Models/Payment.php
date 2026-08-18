@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Payment extends Model
 {
-    protected $fillable = ['invoice_id', 'amount', 'payment_method', 'reference_number', 'payment_date', 'notes', 'received_by'];
+    protected $fillable = ['invoice_id', 'amount', 'payment_method', 'status', 'reference_number', 'payment_date', 'notes', 'received_by'];
 
     protected function casts(): array
     {
@@ -25,5 +25,10 @@ class Payment extends Model
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    public function scopeCompleted($query)
+    {
+        return $query->where('status', 'completed');
     }
 }

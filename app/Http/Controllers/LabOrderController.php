@@ -104,7 +104,7 @@ class LabOrderController extends Controller
             $netAmount = max(0, $totalAmount - $discountAmount);
 
             // 2. Generate Sequence Numbers
-            $orderNumber = DocumentSequence::generateNext('order', 'ORD');
+            $orderNumber = \App\Services\LabOrderService::generateNextOrderNumber();
             $invoiceNumber = DocumentSequence::generateNext('invoice', 'INV');
 
             // 3. Create Lab Order
@@ -123,38 +123,10 @@ class LabOrderController extends Controller
                 'created_by' => auth()->id(),
             ]);
 
-            // 4. Create Order Test line items & empty results placeholders
-            foreach ($tests as $test) {
-                $orderTest = OrderTest::create([
-                    'lab_order_id' => $order->id,
-                    'test_id' => $test->id,
-                    'price' => $test->price,
-                    'result_status' => 'pending',
-                ]);
-
-                // Create empty results row for each test parameter
-                foreach ($test->parameters as $param) {
-                    Result::create([
-                        'order_test_id' => $orderTest->id,
-                        'test_parameter_id' => $param->id,
-                        'value' => null,
-                        'unit' => $param->unit,
-                        'flag' => 'normal',
-                    ]);
-                }
-            }
+            // 4. Create Order Test line items & empty results placeholders (via centralized LabOrderService)
+            \App\Services\LabOrderService::provisionOrderTestsAndResults($order, $tests);
 
             // 5. Create Invoice
-            $paymentStatus = 'pending';
-            $amountPaid = $request->amount_paid;
-            if ($amountPaid >= $netAmount) {
-                $paymentStatus = 'paid';
-                $amountPaid = $netAmount; // cap
-            } elseif ($amountPaid > 0) {
-                $paymentStatus = 'partial';
-            }
-            $amountDue = max(0, $netAmount - $amountPaid);
-
             $invoice = Invoice::create([
                 'invoice_number' => $invoiceNumber,
                 'lab_order_id' => $order->id,
@@ -163,9 +135,9 @@ class LabOrderController extends Controller
                 'discount_amount' => $discountAmount,
                 'tax_amount' => 0,
                 'total' => $netAmount,
-                'payment_status' => $paymentStatus,
-                'amount_paid' => $amountPaid,
-                'amount_due' => $amountDue,
+                'payment_status' => 'pending',
+                'amount_paid' => 0,
+                'amount_due' => $netAmount,
                 'created_by' => auth()->id(),
             ]);
 
@@ -180,54 +152,24 @@ class LabOrderController extends Controller
             }
 
             // 7. Record Payment transaction
+            $amountPaid = (float) $request->amount_paid;
             if ($amountPaid > 0) {
-                Payment::create([
-                    'invoice_id' => $invoice->id,
-                    'amount' => $amountPaid,
-                    'payment_method' => $request->payment_method,
-                    'reference_number' => $request->reference_number,
-                    'payment_date' => date('Y-m-d'),
-                    'received_by' => auth()->id(),
-                ]);
+                \App\Services\PaymentService::recordPayment(
+                    $invoice,
+                    $amountPaid,
+                    $request->payment_method,
+                    $request->reference_number,
+                    'Test request initial payment',
+                    auth()->id()
+                );
             }
 
-            // 8. Referral tracking
-            $referralPartnerIds = array_filter([
-                $request->referral_partner_id,
-                $request->secondary_referral_partner_id
-            ]);
-
-            foreach ($referralPartnerIds as $pId) {
-                $partner = ReferralPartner::find($pId);
-                if (!$partner) continue;
-
-                $commission = 0;
-                foreach ($tests as $test) {
-                    $rule = $partner->incentiveRules()
-                        ->where(function($q) use ($test) {
-                            $q->where('test_id', $test->id)->orWhereNull('test_id');
-                        })
-                        ->where('is_active', true)
-                        ->first();
-
-                    if ($rule) {
-                        if ($rule->incentive_type === 'flat') {
-                            $commission += $rule->incentive_value;
-                        } else {
-                            $commission += ($test->price * $rule->incentive_value) / 100;
-                        }
-                    }
-                }
-
-                if ($commission > 0) {
-                    \App\Models\Referral::create([
-                        'lab_order_id' => $order->id,
-                        'partner_id' => $partner->id,
-                        'commission_amount' => $commission,
-                        'settlement_status' => 'pending',
-                    ]);
-                }
-            }
+            // 8. Referral tracking (via centralized LabOrderService)
+            \App\Services\LabOrderService::createReferralIncentives(
+                $order,
+                $tests,
+                [$request->referral_partner_id, $request->secondary_referral_partner_id]
+            );
 
             return redirect()->route('orders.show', $order->id)->with('success', 'Lab Order ' . $orderNumber . ' registered successfully with invoice.');
         });
@@ -241,7 +183,7 @@ class LabOrderController extends Controller
             'patient',
             'referralPartner',
             'creator',
-            'orderTests.test.category',
+            'orderTests.test.testDepartment',
             'orderTests.results.parameter',
             'invoice.payments',
             'reports'

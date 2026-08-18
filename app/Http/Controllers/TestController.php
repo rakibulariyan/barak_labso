@@ -217,74 +217,100 @@ class TestController extends Controller
 
         $request->validate([
             'parameter_test_id' => 'nullable|integer|exists:tests,id',
-            'parameter_name' => 'required_without:parameter_test_id|nullable|string|max:255',
-            'result_type' => 'required_without:parameter_test_id|nullable|string|max:50',
+            'parameter_test_ids' => 'nullable|array',
+            'parameter_test_ids.*' => 'integer|exists:tests,id',
+            'parameter_name' => 'required_without_all:parameter_test_id,parameter_test_ids|nullable|string|max:255',
+            'result_type' => 'required_without_all:parameter_test_id,parameter_test_ids|nullable|string|max:50',
             'unit' => 'nullable|string|max:20',
             'report_section_id' => 'nullable|integer|exists:report_sections,id',
         ]);
 
         $test = Test::findOrFail($id);
 
-        if ($request->filled('parameter_test_id')) {
-            $paramTestId = $request->input('parameter_test_id');
-            if ($paramTestId == $test->id) {
-                if ($request->ajax() || $request->wantsJson()) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'A profile cannot include itself as a parameter.'
-                    ], 422);
-                }
-                return redirect()->back()->withErrors(['parameter_test_id' => 'A profile cannot include itself as a parameter.']);
-            }
-
-            $exists = TestParameter::where('test_id', $test->id)
-                ->where('parameter_test_id', $paramTestId)
-                ->exists();
-            if ($exists) {
-                if ($request->ajax() || $request->wantsJson()) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'This test is already added as a parameter.'
-                    ], 422);
-                }
-                return redirect()->back()->withErrors(['parameter_test_id' => 'This test is already added as a parameter.']);
-            }
-
-            $paramTest = Test::findOrFail($paramTestId);
-            $paramName = $paramTest->test_name;
-            $resultType = $paramTest->result_type ?: 'numeric';
-            $unit = $paramTest->unit;
-        } else {
-            $paramTestId = null;
-            $paramName = $request->input('parameter_name');
-            $resultType = $request->input('result_type');
-            $unit = $request->input('unit');
+        $testIds = [];
+        if ($request->filled('parameter_test_ids') && is_array($request->input('parameter_test_ids'))) {
+            $testIds = array_values(array_filter($request->input('parameter_test_ids')));
+        } elseif ($request->filled('parameter_test_id')) {
+            $testIds = [$request->input('parameter_test_id')];
         }
 
-        $nextSort = TestParameter::where('test_id', $test->id)->max('sort_order') + 1;
+        if (!empty($testIds)) {
+            $existingParamTestIds = TestParameter::where('test_id', $test->id)
+                ->whereNotNull('parameter_test_id')
+                ->pluck('parameter_test_id')
+                ->toArray();
 
-        $param = TestParameter::create([
-            'test_id' => $test->id,
-            'report_section_id' => $request->input('report_section_id'),
-            'parameter_test_id' => $paramTestId,
-            'parameter_name' => $paramName,
-            'result_type' => $resultType,
-            'unit' => $unit,
-            'sort_order' => $nextSort,
-            'is_active' => true,
-        ]);
+            $nextSort = (TestParameter::where('test_id', $test->id)->max('sort_order') ?? 0);
+            $addedCount = 0;
+            $errors = [];
+
+            foreach ($testIds as $paramTestId) {
+                if ($paramTestId == $test->id) {
+                    $errors[] = 'A profile cannot include itself as a parameter.';
+                    continue;
+                }
+
+                if (in_array($paramTestId, $existingParamTestIds)) {
+                    continue; // Skip if already added
+                }
+
+                $paramTest = Test::find($paramTestId);
+                if (!$paramTest) {
+                    continue;
+                }
+
+                $nextSort++;
+                TestParameter::create([
+                    'test_id' => $test->id,
+                    'report_section_id' => $request->input('report_section_id'),
+                    'parameter_test_id' => $paramTest->id,
+                    'parameter_name' => $paramTest->test_name,
+                    'result_type' => $paramTest->result_type ?: 'numeric',
+                    'unit' => $paramTest->unit,
+                    'sort_order' => $nextSort,
+                    'is_active' => true,
+                ]);
+
+                $existingParamTestIds[] = $paramTestId;
+                $addedCount++;
+            }
+
+            if ($addedCount === 0) {
+                $errorMsg = !empty($errors) ? $errors[0] : 'The selected test(s) are already added as parameters.';
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => $errorMsg
+                    ], 422);
+                }
+                return redirect()->back()->withErrors(['parameter_test_id' => $errorMsg]);
+            }
+        } else {
+            $nextSort = (TestParameter::where('test_id', $test->id)->max('sort_order') ?? 0) + 1;
+
+            TestParameter::create([
+                'test_id' => $test->id,
+                'report_section_id' => $request->input('report_section_id'),
+                'parameter_test_id' => null,
+                'parameter_name' => $request->input('parameter_name'),
+                'result_type' => $request->input('result_type'),
+                'unit' => $request->input('unit'),
+                'sort_order' => $nextSort,
+                'is_active' => true,
+            ]);
+        }
 
         if ($request->ajax() || $request->wantsJson()) {
             $test->load('parameters');
             $html = view('tests.partials.parameters_rows', compact('test'))->render();
             return response()->json([
                 'success' => true,
-                'message' => 'Parameter added successfully.',
+                'message' => 'Parameter(s) added successfully.',
                 'html' => $html
             ]);
         }
 
-        return redirect()->route('tests.show', $test->id)->with('success', 'Parameter added to test successfully.');
+        return redirect()->route('tests.show', $test->id)->with('success', 'Parameter(s) added to test successfully.');
     }
 
     public function updateParameter(Request $request, $paramId)
@@ -318,6 +344,26 @@ class TestController extends Controller
         $param->save();
 
         return redirect()->route('tests.show', $param->test_id)->with('success', 'Parameter status toggled successfully.');
+    }
+
+    public function deleteParameter(Request $request, $paramId)
+    {
+        $this->authorize('settings.edit');
+
+        $param = TestParameter::findOrFail($paramId);
+        $testId = $param->test_id;
+
+        // Delete the test-parameter association record
+        $param->delete();
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Parameter removed from test successfully.'
+            ]);
+        }
+
+        return redirect()->route('tests.show', $testId)->with('success', 'Parameter removed from test successfully.');
     }
 
     public function reorderParameters(Request $request)

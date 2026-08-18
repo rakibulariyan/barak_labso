@@ -331,10 +331,9 @@
                                                                         <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditParameterDrawer({!! json_encode($param) !!})'>
                                                                             <i class="fas fa-edit"></i> Edit
                                                                         </button>
-                                                                        <form action="{{ route('tests.toggle-parameter', $param->id) }}" method="POST" class="d-inline-block">
-                                                                            @csrf
-                                                                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger"><i class="fas fa-power-off"></i></button>
-                                                                        </form>
+                                                                        <button type="button" class="btn btn-sm btn-light btn-custom text-danger" onclick="confirmRemoveParameter({{ $param->id }})">
+                                                                            <i class="fas fa-trash-alt mr-1"></i> Remove
+                                                                        </button>
                                                                     @endcan
                                                                 </td>
                                                             </tr>
@@ -385,10 +384,9 @@
                                                                         <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditParameterDrawer({!! json_encode($param) !!})'>
                                                                             <i class="fas fa-edit"></i> Edit
                                                                         </button>
-                                                                        <form action="{{ route('tests.toggle-parameter', $param->id) }}" method="POST" class="d-inline-block">
-                                                                            @csrf
-                                                                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger"><i class="fas fa-power-off"></i></button>
-                                                                        </form>
+                                                                        <button type="button" class="btn btn-sm btn-light btn-custom text-danger" onclick="confirmRemoveParameter({{ $param->id }})">
+                                                                            <i class="fas fa-trash-alt mr-1"></i> Remove
+                                                                        </button>
                                                                     @endcan
                                                                 </td>
                                                             </tr>
@@ -445,10 +443,9 @@
                                                         <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditParameterDrawer({!! json_encode($param) !!})'>
                                                             <i class="fas fa-edit"></i> Edit
                                                         </button>
-                                                        <form action="{{ route('tests.toggle-parameter', $param->id) }}" method="POST" class="d-inline-block">
-                                                            @csrf
-                                                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger"><i class="fas fa-power-off"></i></button>
-                                                        </form>
+                                                        <button type="button" class="btn btn-sm btn-light btn-custom text-danger" onclick="confirmRemoveParameter({{ $param->id }})">
+                                                            <i class="fas fa-trash-alt mr-1"></i> Remove
+                                                        </button>
                                                     @endcan
                                                 </td>
                                             </tr>
@@ -801,16 +798,29 @@
             <!-- Existing Test Selector -->
             <div class="form-group" id="existing_test_group" style="display: none;">
                 <label class="text-white-50 small font-weight-bold">Search Existing Test *</label>
-                <input type="text" id="existing_test_search" class="form-control bg-dark border-secondary text-white" placeholder="Type name or code (e.g. TSH)...">
-                <input type="hidden" name="parameter_test_id" id="param_test_id">
-                
-                <!-- Search Results Container -->
-                <div id="test_search_results" class="list-group mt-2 border border-secondary" style="max-height: 200px; overflow-y: auto; display: none; background: #1e293b; z-index: 1000; position: absolute; width: calc(100% - 48px);"></div>
-                
-                <!-- Selected Test Preview -->
-                <div id="selected_test_preview" class="mt-2 p-2 bg-secondary text-white rounded" style="display: none; font-size: 0.85rem;">
-                    <strong>Selected Test:</strong> <span id="selected_test_details"></span>
+                <div class="position-relative">
+                    <input type="text" id="existing_test_search" class="form-control bg-dark border-secondary text-white" placeholder="Type name or code (e.g. TSH)..." autocomplete="off">
+                    
+                    <!-- Search Results Container -->
+                    <div id="test_search_results" class="list-group mt-1 border border-secondary shadow" style="max-height: 220px; overflow-y: auto; display: none; background: #1e293b; z-index: 1000; position: absolute; width: 100%;"></div>
                 </div>
+
+                <!-- Selected Tests Container (Multi-select list) -->
+                <div id="selected_tests_container" class="mt-3" style="display: none;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <label class="text-white-50 small font-weight-bold mb-0">
+                            Selected Tests (<span id="selected_tests_count">0</span>)
+                        </label>
+                        <button type="button" class="btn btn-link btn-sm text-danger p-0 font-weight-bold text-decoration-none" style="font-size: 0.75rem;" onclick="clearAllSelectedTests()">
+                            Clear All
+                        </button>
+                    </div>
+                    <div id="selected_tests_list" class="d-flex flex-column" style="max-height: 220px; overflow-y: auto; gap: 6px;"></div>
+                </div>
+
+                <!-- Hidden inputs container for batch form serialization -->
+                <div id="selected_tests_inputs"></div>
+                <input type="hidden" name="parameter_test_id" id="param_test_id">
             </div>
 
             <!-- Custom Parameter Fields -->
@@ -836,21 +846,22 @@
                     <label class="text-white-50 small font-weight-bold">Unit</label>
                     <input type="text" name="unit" id="param_unit" class="form-control bg-dark border-secondary text-white" placeholder="e.g. g/dL">
                 </div>
-
-                <div class="form-group">
-                    <label class="text-white-50 small font-weight-bold">Report Section</label>
-                    <select name="report_section_id" id="param_section_id" class="form-control bg-dark border-secondary text-white">
-                        <option value="">None (Ungrouped)</option>
-                        @foreach($test->reportSections as $sec)
-                            <option value="{{ $sec->id }}">{{ $sec->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
             </div>
 
-            <div class="mt-5 border-top border-secondary pt-3 d-flex justify-content-between">
+            <!-- Report Section Selection -->
+            <div class="form-group" id="report_section_group">
+                <label class="text-white-50 small font-weight-bold">Report Section</label>
+                <select name="report_section_id" id="param_section_id" class="form-control bg-dark border-secondary text-white">
+                    <option value="">None (Ungrouped)</option>
+                    @foreach($test->reportSections as $sec)
+                        <option value="{{ $sec->id }}">{{ $sec->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="mt-4 border-top border-secondary pt-3 d-flex justify-content-between">
                 <button type="button" class="btn btn-secondary btn-sm px-3" onclick="closeParameterDrawer()">Cancel</button>
-                <button type="submit" class="btn btn-primary btn-sm px-4" id="drawerSubmitBtn">Add Parameter</button>
+                <button type="submit" class="btn btn-primary btn-sm px-4" id="drawerSubmitBtn">Save & Next</button>
             </div>
         </form>
     </div>
@@ -1062,6 +1073,31 @@
     </div>
 </div>
 
+<!-- ==================== REMOVE PARAMETER CONFIRMATION MODAL ==================== -->
+<div class="modal fade" id="removeParameterModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 420px;">
+        <form id="removeParameterForm" method="POST" action="">
+            @csrf
+            @method('DELETE')
+            <div class="modal-content border-0 shadow" style="border-radius: 0.5rem;">
+                <div class="modal-body p-4 text-center">
+                    <div class="mb-3 text-danger">
+                        <i class="fas fa-exclamation-circle fa-3x"></i>
+                    </div>
+                    <h5 class="font-weight-bold text-dark mb-2">Remove Parameter?</h5>
+                    <p class="text-muted mb-4" style="font-size: 0.95rem;">
+                        Are you sure you want to remove this parameter from this test?
+                    </p>
+                    <div class="d-flex justify-content-center">
+                        <button type="button" class="btn btn-secondary btn-custom px-4 mr-2" data-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger btn-custom px-4 font-weight-bold" id="confirmRemoveParamBtn">Remove</button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
 <style>
     /* Custom CSS Slide-over Drawer Panel */
     .drawer {
@@ -1103,6 +1139,79 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
 
 <script>
+    // Selected reusable tests state for multi-selection
+    let selectedReusableTests = [];
+
+    function renderSelectedReusableTests() {
+        const container = $('#selected_tests_container');
+        const list = $('#selected_tests_list');
+        const inputs = $('#selected_tests_inputs');
+        const countSpan = $('#selected_tests_count');
+        const fallbackSingleInput = $('#param_test_id');
+
+        list.empty();
+        inputs.empty();
+        fallbackSingleInput.val('');
+
+        countSpan.text(selectedReusableTests.length);
+
+        if (selectedReusableTests.length === 0) {
+            container.hide();
+            return;
+        }
+
+        container.show();
+
+        selectedReusableTests.forEach(function(test) {
+            // Add hidden input for batch parameter_test_ids[]
+            inputs.append(`<input type="hidden" name="parameter_test_ids[]" value="${test.id}">`);
+
+            // Render list item chip/card
+            const item = $(`
+                <div class="p-2 rounded border border-secondary d-flex justify-content-between align-items-center" style="background: rgba(30, 41, 59, 0.9); font-size: 0.85rem;">
+                    <div class="text-truncate mr-2">
+                        <span class="font-weight-bold text-white">${test.test_name}</span>
+                        <span class="badge badge-secondary ml-1">${test.test_code}</span>
+                        <div class="text-muted small">${test.dept_name || ''}</div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-circle" style="line-height: 1.4; font-size: 0.85rem;" title="Remove test">
+                        &times;
+                    </button>
+                </div>
+            `);
+
+            item.find('button').on('click', function(e) {
+                e.preventDefault();
+                removeSelectedReusableTest(test.id);
+            });
+
+            list.append(item);
+        });
+
+        // Set fallback single parameter_test_id to first item for backward compat
+        if (selectedReusableTests.length > 0) {
+            fallbackSingleInput.val(selectedReusableTests[0].id);
+        }
+    }
+
+    function addSelectedReusableTest(test) {
+        if (selectedReusableTests.some(t => t.id == test.id)) {
+            return;
+        }
+        selectedReusableTests.push(test);
+        renderSelectedReusableTests();
+    }
+
+    function removeSelectedReusableTest(testId) {
+        selectedReusableTests = selectedReusableTests.filter(t => t.id != testId);
+        renderSelectedReusableTests();
+    }
+
+    function clearAllSelectedTests() {
+        selectedReusableTests = [];
+        renderSelectedReusableTests();
+    }
+
     // Slide-over drawer actions
     function triggerParameterSourceChange() {
         const source = document.getElementById('parameter_source').value;
@@ -1111,6 +1220,10 @@
             document.getElementById('custom_parameter_fields').style.display = 'none';
             document.getElementById('param_name').removeAttribute('required');
             document.getElementById('param_type').removeAttribute('required');
+            setTimeout(() => {
+                const searchEl = document.getElementById('existing_test_search');
+                if (searchEl) searchEl.focus();
+            }, 100);
         } else {
             document.getElementById('existing_test_group').style.display = 'none';
             document.getElementById('custom_parameter_fields').style.display = 'block';
@@ -1155,11 +1268,11 @@
         document.getElementById('param_name').value = '';
         document.getElementById('param_type').value = 'numeric';
         document.getElementById('param_unit').value = '';
-        document.getElementById('param_test_id').value = '';
         document.getElementById('param_section_id').value = '';
         document.getElementById('existing_test_search').value = '';
-        document.getElementById('selected_test_preview').style.display = 'none';
         document.getElementById('test_search_results').style.display = 'none';
+        
+        clearAllSelectedTests();
 
         document.getElementById('parameterDrawer').classList.add('open');
         document.getElementById('drawerBackdrop').classList.add('open');
@@ -1183,7 +1296,8 @@
         document.getElementById('param_type').value = param.result_type;
         document.getElementById('param_unit').value = param.unit || '';
         document.getElementById('param_section_id').value = param.report_section_id || '';
-        document.getElementById('param_test_id').value = '';
+        
+        clearAllSelectedTests();
 
         document.getElementById('parameterDrawer').classList.add('open');
         document.getElementById('drawerBackdrop').classList.add('open');
@@ -1192,6 +1306,12 @@
     function closeParameterDrawer() {
         document.getElementById('parameterDrawer').classList.remove('open');
         document.getElementById('drawerBackdrop').classList.remove('open');
+    }
+
+    function confirmRemoveParameter(paramId) {
+        let url = "{{ route('tests.delete-parameter', ':id') }}".replace(':id', paramId);
+        document.getElementById('removeParameterForm').action = url;
+        $('#removeParameterModal').modal('show');
     }
 
     // Modal popup configs for Reference Ranges
@@ -1400,14 +1520,20 @@
         // AJAX search for reusable tests
         const testSearchInput = $('#existing_test_search');
         const testSearchResults = $('#test_search_results');
-        const paramTestIdInput = $('#param_test_id');
-        const selectedTestPreview = $('#selected_test_preview');
-        const selectedTestDetails = $('#selected_test_details');
         
         let searchTimer;
-        testSearchInput.on('keyup', function() {
+        testSearchInput.on('keyup', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const firstResult = testSearchResults.find('.list-group-item-action').first();
+                if (firstResult.length) {
+                    firstResult.trigger('click');
+                }
+                return;
+            }
+
             clearTimeout(searchTimer);
-            const query = $(this).val();
+            const query = $(this).val().trim();
             if (query.length < 2) {
                 testSearchResults.hide();
                 return;
@@ -1421,24 +1547,31 @@
                     dataType: 'json',
                     success: function(data) {
                         testSearchResults.empty().show();
-                        if (data.length === 0) {
-                            testSearchResults.append('<div class="list-group-item text-muted text-center py-2" style="font-size: 0.85rem; background: #1e293b;">No active tests found</div>');
-                        } else {
-                            data.forEach(function(t) {
-                                // Prevent adding itself
-                                if (t.id == "{{ $test->id }}") return;
+                        // Filter out current profile test and already selected tests
+                        const filtered = data.filter(function(t) {
+                            if (t.id == "{{ $test->id }}") return false;
+                            if (selectedReusableTests.some(sel => sel.id == t.id)) return false;
+                            return true;
+                        });
 
-                                let deptName = t.department ? t.department.name : 'No Department';
+                        if (filtered.length === 0) {
+                            testSearchResults.append('<div class="list-group-item text-muted text-center py-2" style="font-size: 0.85rem; background: #1e293b;">No matching tests found</div>');
+                        } else {
+                            filtered.forEach(function(t) {
+                                let deptName = t.department ? t.department.name : (t.department_name || '');
                                 let item = $('<a href="#" class="list-group-item list-group-item-action text-white py-2 px-3 border-secondary" style="background: #1e293b; font-size: 0.85rem;"></a>');
-                                item.html('<strong>' + t.test_name + '</strong> (' + t.test_code + ')<br><span class="text-muted small">' + deptName + ' | ' + (t.result_type || 'numeric') + '</span>');
+                                item.html('<strong>' + t.test_name + '</strong> (' + t.test_code + ')<br><span class="text-muted small">' + (deptName ? deptName + ' | ' : '') + (t.result_type || 'numeric') + '</span>');
                                 
                                 item.on('click', function(e) {
                                     e.preventDefault();
-                                    paramTestIdInput.val(t.id);
-                                    selectedTestDetails.text(t.test_name + ' (' + t.test_code + ')');
-                                    selectedTestPreview.show();
+                                    addSelectedReusableTest({
+                                        id: t.id,
+                                        test_name: t.test_name,
+                                        test_code: t.test_code,
+                                        dept_name: deptName
+                                    });
                                     testSearchResults.hide();
-                                    testSearchInput.val('');
+                                    testSearchInput.val('').focus();
                                 });
 
                                 testSearchResults.append(item);
@@ -1446,7 +1579,14 @@
                         }
                     }
                 });
-            }, 300);
+            }, 250);
+        });
+
+        // Prevent enter key from triggering default form submission in search box
+        testSearchInput.on('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+            }
         });
 
         // Hide search results when clicking outside
@@ -1511,6 +1651,18 @@
             }
 
             e.preventDefault();
+
+            const isReusableSource = $('#parameter_source').val() === 'test';
+            if (isReusableSource && selectedReusableTests.length === 0) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'No Test Selected',
+                    text: 'Please search and select at least one test to add.'
+                });
+                $('#existing_test_search').focus();
+                return;
+            }
+
             const form = $(this);
             const actionUrl = form.attr('action');
             const submitBtn = $('#drawerSubmitBtn');

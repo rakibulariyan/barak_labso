@@ -60,22 +60,22 @@
 </div>
 
 <div class="row mt-4">
-    <!-- Category breakdown card -->
+    <!-- Department breakdown card -->
     <div class="col-md-12">
         <div class="card card-outline card-info">
             <div class="card-header bg-light">
-                <h6 class="m-0 font-weight-bold text-info"><i class="fas fa-chart-pie mr-2"></i>Category Breakdown Distribution</h6>
+                <h6 class="m-0 font-weight-bold text-info"><i class="fas fa-chart-pie mr-2"></i>Department Breakdown Distribution</h6>
             </div>
             <div class="card-body p-0 text-sm">
                 <table class="table table-bordered mb-0">
                     <thead>
                         <tr>
-                            <th>Category</th>
+                            <th>Department</th>
                             <th>Total Tests Performed</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($categoryBreakdown as $cat)
+                        @forelse($departmentBreakdown ?? $categoryBreakdown as $cat)
                             <tr>
                                 <td class="font-weight-bold">{{ $cat->name }}</td>
                                 <td class="font-weight-bold text-info">{{ $cat->total }} tests</td>

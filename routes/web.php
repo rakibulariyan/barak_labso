@@ -62,6 +62,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/partners', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerStore'])->name('partners.store');
     Route::get('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementIndex'])->name('settlements.index');
     Route::post('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementStore'])->name('settlements.store');
+    Route::post('/settlements/{id}/void', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementVoid'])->name('settlements.void');
     Route::post('/partners/quick-add', [\App\Http\Controllers\ReferralPartnerController::class, 'quickAdd'])->name('partners.quick-add');
     Route::post('/collection-centres/quick-add', [\App\Http\Controllers\RegistrationController::class, 'quickAddCollectionCentre'])->name('collection-centres.quick-add');
 
@@ -117,6 +118,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/tests/{id}/change-price', [\App\Http\Controllers\TestController::class, 'changePrice'])->name('tests.change-price');
     Route::post('/tests/parameters/reorder', [\App\Http\Controllers\TestController::class, 'reorderParameters'])->name('tests.reorder-parameters');
     Route::post('/tests/parameters/{paramId}/toggle', [\App\Http\Controllers\TestController::class, 'toggleParameterStatus'])->name('tests.toggle-parameter');
+    Route::delete('/tests/parameters/{paramId}', [\App\Http\Controllers\TestController::class, 'deleteParameter'])->name('tests.delete-parameter');
 
     Route::post('/tests/{id}/sections', [\App\Http\Controllers\TestController::class, 'addSection'])->name('tests.add-section');
     Route::put('/tests/sections/{sectionId}', [\App\Http\Controllers\TestController::class, 'updateSection'])->name('tests.update-section');

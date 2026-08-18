@@ -40,6 +40,31 @@ class InventoryItem extends Model
     // Get current aggregate stock across all batches
     public function getStockAttribute(): int
     {
-        return $this->batches()->sum('quantity');
+        return (int) $this->batches()->sum('quantity');
+    }
+
+    // Alias for current stock
+    public function getCurrentStockAttribute(): int
+    {
+        return $this->stock;
+    }
+
+    /**
+     * Authoritative check for low stock condition.
+     * True when minimum_stock is defined (> 0) and current stock is <= minimum_stock.
+     */
+    public function getIsLowStockAttribute(): bool
+    {
+        if ($this->minimum_stock === null || (int)$this->minimum_stock <= 0) {
+            return false;
+        }
+
+        return $this->stock <= (int)$this->minimum_stock;
+    }
+
+    // Backward-compatibility alias
+    public function getLowStockAttribute(): bool
+    {
+        return $this->is_low_stock;
     }
 }

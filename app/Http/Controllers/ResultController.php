@@ -116,7 +116,8 @@ class ResultController extends Controller
         DB::transaction(function () use ($request, $order) {
             $patient = $order->patient;
             $gender = $patient->gender ?: 'all';
-            $age = $patient->age;
+            $ageDetail = $patient->getAgeDetailOn($order->created_at);
+            $age = $ageDetail['years'];
 
             foreach ($request->results as $resultId => $data) {
                 $result = Result::with('parameter')->findOrFail($resultId);

@@ -97,7 +97,7 @@ class VerificationController extends Controller
             $pdfReport = LabOrder::with([
                 'patient',
                 'referralPartner',
-                'orderTests.test.category',
+                'orderTests.test.testDepartment',
                 'orderTests.test.reportSections',
                 'orderTests.test.matrixColumns',
                 'orderTests.results.parameter.reportSection',
@@ -220,41 +220,75 @@ class VerificationController extends Controller
         return view('laboratory.reports_queue', compact('orders', 'search'));
     }
 
-    // Dynamically generate and stream or download the PDF report
+    // Stream or download the immutable released PDF report
     public function printReport(Request $request, $id)
     {
         $this->authorize('reports.view');
 
-        $order = LabOrder::with([
+        $order = LabOrder::findOrFail($id);
+
+        // Fetch requested version or latest released report
+        if ($request->has('version')) {
+            $report = Report::where('lab_order_id', $order->id)
+                ->where('version', $request->query('version'))
+                ->first();
+        } else {
+            $report = Report::where('lab_order_id', $order->id)
+                ->where('status', 'released')
+                ->latest('version')
+                ->first();
+        }
+
+        if (!$report) {
+            abort(404, 'Report not released yet.');
+        }
+
+        $filename = 'Report_' . str_replace('/', '_', $order->order_number) . '_V' . $report->version . '.pdf';
+        $disposition = ($request->query('action') === 'download') ? 'attachment' : 'inline';
+
+        // 1. If stored immutable PDF exists on disk, serve it directly without querying master data
+        if ($report->file_path && Storage::disk('public')->exists($report->file_path)) {
+            $pdfContent = Storage::disk('public')->get($report->file_path);
+
+            return response($pdfContent, 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
+                'Cache-Control' => 'private, no-transform, no-store, must-revalidate',
+            ]);
+        }
+
+        // 2. Controlled recovery: If the stored file is missing from disk, generate once and persist
+        $orderWithDetails = LabOrder::with([
             'patient',
             'referralPartner',
             'secondaryReferralPartner',
             'collectionCentre',
-            'orderTests.test.category',
+            'orderTests.test.testDepartment',
             'orderTests.test.reportSections',
             'orderTests.test.matrixColumns',
             'orderTests.results.parameter.reportSection',
             'orderTests.results.matrixColumn',
         ])->findOrFail($id);
 
-        $report = Report::where('lab_order_id', $order->id)->where('status', 'released')->latest()->first();
-        if (!$report) {
-            abort(404, 'Report not released yet.');
-        }
-
         $pdf = Pdf::loadView('pdf.report', [
-            'order' => $order,
+            'order' => $orderWithDetails,
             'version' => $report->version,
             'pathologist' => $report->verifier ?: Auth::user(),
             'comment' => $report->pathologist_comment
         ])->setPaper('a4', 'portrait');
 
-        $filename = 'Report_' . str_replace('/', '_', $order->order_number) . '.pdf';
+        $pdfOutput = $pdf->output();
+        $filePath = $report->file_path ?: ('reports/' . str_replace('/', '_', $order->order_number) . '_V' . $report->version . '.pdf');
+        Storage::disk('public')->put($filePath, $pdfOutput);
 
-        if ($request->query('action') === 'download') {
-            return $pdf->download($filename);
+        if ($report->file_path !== $filePath) {
+            $report->update(['file_path' => $filePath]);
         }
 
-        return $pdf->stream($filename);
+        return response($pdfOutput, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
+            'Cache-Control' => 'private, no-transform, no-store, must-revalidate',
+        ]);
     }
 }

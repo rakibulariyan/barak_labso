@@ -32,12 +32,9 @@
                         <i class="fas fa-edit"></i> Edit
                     </button>
                 @endif
-                <form action="{{ route('tests.toggle-parameter', $param->id) }}" method="POST" class="d-inline-block toggle-parameter-form">
-                    @csrf
-                    <button type="submit" class="btn btn-sm btn-light btn-custom text-danger">
-                        <i class="fas fa-power-off"></i>
-                    </button>
-                </form>
+                <button type="button" class="btn btn-sm btn-light btn-custom text-danger" onclick="confirmRemoveParameter({{ $param->id }})">
+                    <i class="fas fa-trash-alt mr-1"></i> Remove
+                </button>
             @endcan
         </td>
     </tr>

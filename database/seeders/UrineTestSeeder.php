@@ -14,7 +14,7 @@ class UrineTestSeeder extends Seeder
     public function run(): void
     {
         // 1. Get or Create Department
-        $category = TestDepartment::firstOrCreate(
+        $department = TestDepartment::firstOrCreate(
             ['code' => 'CLIN_PATH'],
             ['name' => 'Clinical Pathology', 'is_active' => true]
         );
@@ -23,7 +23,7 @@ class UrineTestSeeder extends Seeder
         $test = Test::updateOrCreate(
             ['test_code' => 'URINE-RE'],
             [
-                'test_department_id' => $category->id,
+                'test_department_id' => $department->id,
                 'test_name' => 'Urine R/E',
                 'test_type' => 'parameterized',
                 'tat_hours' => 12,

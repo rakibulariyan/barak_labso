@@ -190,26 +190,44 @@ class PatientController extends Controller
     public function searchAjax(Request $request)
     {
         $this->authorize('patients.view');
-        $query = $request->query('q');
+        $rawQuery = trim((string)$request->query('q', ''));
 
-        if (empty($query)) {
-            return response()->json(['found' => false]);
+        if (empty($rawQuery)) {
+            return response()->json(['found' => false, 'patients' => []]);
         }
 
-        $patient = Patient::where('mobile', $query)
-            ->orWhere('patient_id', $query)
-            ->first();
+        // Clean leading +91 / 91 / 0 prefixes if user entered formatted phone
+        $cleanPhone = preg_replace('/^\+?91|^0/', '', preg_replace('/\D/', '', $rawQuery));
 
-        if ($patient) {
-            return response()->json([
-                'found' => true,
-                'patient' => [
+        $query = Patient::query();
+
+        $query->where(function ($q) use ($rawQuery, $cleanPhone) {
+            $q->where('patient_id', $rawQuery)
+              ->orWhere('patient_id', 'like', "%{$rawQuery}%")
+              ->orWhere('mobile', $rawQuery);
+
+            if (!empty($cleanPhone)) {
+                $q->orWhere('mobile', $cleanPhone)
+                  ->orWhere('mobile', 'like', "%{$cleanPhone}%");
+            }
+
+            if (strlen($rawQuery) >= 3) {
+                $q->orWhere('name', 'like', "%{$rawQuery}%");
+            }
+        });
+
+        $matches = $query->latest('id')->limit(10)->get();
+
+        if ($matches->isNotEmpty()) {
+            $patientsList = $matches->map(function ($patient) {
+                return [
                     'id' => $patient->id,
                     'patient_id' => $patient->patient_id,
                     'name' => $patient->name,
                     'gender' => $patient->gender,
                     'dob' => $patient->dob ? $patient->dob->format('Y-m-d') : null,
                     'age' => $patient->age,
+                    'age_display' => $patient->age_display,
                     'age_years' => $patient->age_years,
                     'age_months' => $patient->age_months,
                     'age_days' => $patient->age_days,
@@ -221,10 +239,16 @@ class PatientController extends Controller
                     'city' => $patient->city,
                     'state' => $patient->state,
                     'pincode' => $patient->pincode,
-                ]
+                ];
+            })->values()->toArray();
+
+            return response()->json([
+                'found' => true,
+                'patient' => $patientsList[0], // Backward compatibility with single patient response
+                'patients' => $patientsList,
             ]);
         }
 
-        return response()->json(['found' => false]);
+        return response()->json(['found' => false, 'patients' => []]);
     }
 }

@@ -51,6 +51,11 @@ class Test extends Model
         return $this->belongsTo(TestDepartment::class, 'test_department_id');
     }
 
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(TestDepartment::class, 'test_department_id');
+    }
+
     public function reportSections(): HasMany
     {
         return $this->hasMany(ReportSection::class)->orderBy('display_order');

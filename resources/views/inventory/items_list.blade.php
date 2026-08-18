@@ -92,8 +92,7 @@
                                 <td>
                                     @php
                                         $stock = $item->stock;
-                                        $lbl = 'success';
-                                        if($stock <= $item->minimum_stock) $lbl = 'danger font-weight-bold';
+                                        $lbl = $item->is_low_stock ? 'danger font-weight-bold' : 'success';
                                     @endphp
                                     <span class="text-{{ $lbl }}">{{ $stock }} units</span>
                                 </td>

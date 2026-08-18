@@ -94,7 +94,12 @@ class ReferralPartnerController extends Controller
     {
         $this->authorize('referrals.view');
         $partners = ReferralPartner::where('is_active', true)->get();
-        $settlements = ReferralSettlement::with(['partner', 'creator'])->latest()->get();
+        $settlements = ReferralSettlement::with([
+            'partner',
+            'creator',
+            'voider',
+            'items.referral.labOrder.patient',
+        ])->latest()->get();
         return view('referrals.settlements_list', compact('settlements', 'partners'));
     }
 
@@ -110,24 +115,49 @@ class ReferralPartnerController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        DB::transaction(function () use ($request) {
-            ReferralSettlement::create([
-                'partner_id' => $request->partner_id,
-                'amount' => $request->amount,
-                'settlement_date' => date('Y-m-d'),
-                'payment_method' => $request->payment_method,
-                'reference_number' => $request->reference_number,
-                'notes' => $request->notes,
-                'created_by' => Auth::id(),
-            ]);
+        $partner = ReferralPartner::findOrFail($request->partner_id);
 
-            // Update associated referrals status matching this partner to 'settled'
-            Referral::where('partner_id', $request->partner_id)
-                ->where('settlement_status', 'pending')
-                ->update(['settlement_status' => 'settled']);
-        });
+        try {
+            $settlement = \App\Services\ReferralSettlementService::settlePartner(
+                $partner,
+                (float) $request->amount,
+                $request->payment_method,
+                $request->reference_number,
+                $request->notes,
+                Auth::id()
+            );
 
-        return redirect()->route('settlements.index')->with('success', 'Referral payout settlement logged successfully.');
+            return redirect()->route('settlements.index')->with('success', 'Referral payout settlement logged successfully with ID: ' . $settlement->settlement_number);
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('settlements.index')->with('error', $e->getMessage());
+        } catch (\Exception $e) {
+            return redirect()->route('settlements.index')->with('error', 'Unable to process settlement: ' . $e->getMessage());
+        }
+    }
+
+    public function settlementVoid(Request $request, $id)
+    {
+        $this->authorize('referrals.manage');
+
+        $request->validate([
+            'void_reason' => 'required|string|max:500',
+        ]);
+
+        $settlement = ReferralSettlement::findOrFail($id);
+
+        try {
+            \App\Services\ReferralSettlementService::voidSettlement(
+                $settlement,
+                $request->void_reason,
+                Auth::id()
+            );
+
+            return redirect()->route('settlements.index')->with('success', 'Settlement #' . $settlement->settlement_number . ' has been voided successfully.');
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('settlements.index')->with('error', $e->getMessage());
+        } catch (\Exception $e) {
+            return redirect()->route('settlements.index')->with('error', 'Unable to void settlement: ' . $e->getMessage());
+        }
     }
 
     public function quickAdd(Request $request)
