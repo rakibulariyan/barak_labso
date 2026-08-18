@@ -37,6 +37,9 @@
                     </div>
                 </div>
                 <div class="mt-2 mt-md-0">
+                    <a href="{{ route('partners.statement', [$partner->id, 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}" target="_blank" class="btn btn-danger font-weight-bold px-3 btn-custom-action mr-2 shadow-sm">
+                        <i class="fas fa-file-pdf mr-1"></i> Print Statement
+                    </a>
                     @can('referrals.manage')
                         <a href="{{ route('partners.edit', $partner->id) }}" class="btn btn-outline-primary font-weight-bold px-3 btn-custom-action mr-2">
                             <i class="fas fa-cog mr-1"></i> Edit Configuration
@@ -108,14 +111,14 @@
                         <input type="text" name="search" value="{{ $search }}" class="form-control input-custom" placeholder="Patient name, ID, order #...">
                     </div>
                     <div class="col-lg-2 col-md-3 col-sm-6 mb-3">
-                        <label class="font-weight-bold text-muted small text-uppercase">Date From</label>
+                        <label class="font-weight-bold text-muted small text-uppercase">From Date</label>
                         <input type="date" name="date_from" value="{{ $dateFrom }}" class="form-control input-custom">
                     </div>
                     <div class="col-lg-2 col-md-3 col-sm-6 mb-3">
-                        <label class="font-weight-bold text-muted small text-uppercase">Date To</label>
+                        <label class="font-weight-bold text-muted small text-uppercase">To Date</label>
                         <input type="date" name="date_to" value="{{ $dateTo }}" class="form-control input-custom">
                     </div>
-                    <div class="col-lg-3 col-md-6 col-sm-6 mb-3">
+                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
                         <label class="font-weight-bold text-muted small text-uppercase">Settlement Status</label>
                         <select name="status" class="form-control select-custom">
                             <option value="all" {{ $status == 'all' ? 'selected' : '' }}>All Statuses</option>
@@ -124,9 +127,12 @@
                             <option value="settled" {{ $status == 'settled' ? 'selected' : '' }}>Settled</option>
                         </select>
                     </div>
-                    <div class="col-lg-2 col-md-6 col-sm-12 mb-3 d-flex justify-content-end">
-                        <button type="submit" class="btn btn-primary font-weight-bold btn-custom-action w-50 mr-2">Filter</button>
-                        <a href="{{ route('partners.history', $partner->id) }}" class="btn btn-outline-secondary font-weight-bold btn-custom-action w-50">Reset</a>
+                    <div class="col-lg-3 col-md-8 col-sm-12 mb-3 d-flex justify-content-end">
+                        <button type="submit" class="btn btn-primary font-weight-bold btn-custom-action px-3 mr-2">Apply</button>
+                        <a href="{{ route('partners.history', $partner->id) }}" class="btn btn-outline-secondary font-weight-bold btn-custom-action px-3 mr-2">Reset</a>
+                        <a href="{{ route('partners.statement', [$partner->id, 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}" target="_blank" class="btn btn-danger font-weight-bold btn-custom-action px-3" title="Print Statement PDF">
+                            <i class="fas fa-print mr-1"></i> Print
+                        </a>
                     </div>
                 </div>
             </form>

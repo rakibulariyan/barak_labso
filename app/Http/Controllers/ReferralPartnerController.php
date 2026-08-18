@@ -7,9 +7,11 @@ use App\Models\ReferralPartner;
 use App\Models\ReferralPartnerType;
 use App\Models\ReferralSettlement;
 use App\Models\Referral;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ReferralPartnerController extends Controller
 {
@@ -109,6 +111,88 @@ class ReferralPartnerController extends Controller
         $orders = $orderQuery->latest()->paginate($perPage)->withQueryString();
 
         return view('referrals.partner_history', compact('partner', 'orders', 'dateFrom', 'dateTo', 'search', 'status'));
+    }
+
+    public function partnerStatementPdf(Request $request, $id)
+    {
+        $this->authorize('referrals.view');
+
+        $partner = ReferralPartner::with(['type', 'activeIncentiveRule'])->findOrFail($id);
+
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
+
+        // If not specified, default to start of current month to today
+        if (!$dateFrom) {
+            $dateFrom = now()->startOfMonth()->toDateString();
+        }
+        if (!$dateTo) {
+            $dateTo = now()->toDateString();
+        }
+
+        $orderQuery = \App\Models\LabOrder::with([
+            'patient',
+            'orderTests.test',
+            'referrals' => function ($q) use ($partner) {
+                $q->where('partner_id', $partner->id);
+            },
+            'invoice'
+        ])
+        ->where(function ($q) use ($partner) {
+            $q->where('referral_partner_id', $partner->id)
+              ->orWhere('secondary_referral_partner_id', $partner->id);
+        })
+        ->where('status', '!=', 'cancelled')
+        ->whereDate('created_at', '>=', $dateFrom)
+        ->whereDate('created_at', '<=', $dateTo)
+        ->orderBy('created_at', 'asc');
+
+        $orders = $orderQuery->get();
+
+        $uniquePatientsCount = $orders->pluck('patient_id')->unique()->count();
+        $totalTestAmount = (float) $orders->sum('net_amount');
+        $hasCommission = $partner->has_commission_configured;
+
+        $totalIncentiveEarned = 0.0;
+        $previouslySettled = 0.0;
+        $outstandingIncentive = 0.0;
+
+        if ($hasCommission) {
+            $totalIncentiveEarned = (float) $orders->sum(function ($o) use ($partner) {
+                $ref = $o->referrals->firstWhere('partner_id', $partner->id);
+                return $ref ? (float) $ref->commission_amount : 0.0;
+            });
+
+            $referralIds = $orders->pluck('referrals')->flatten()->where('partner_id', $partner->id)->pluck('id');
+            $previouslySettled = (float) \App\Models\ReferralSettlementItem::whereIn('referral_id', $referralIds)
+                ->whereHas('settlement', fn($q) => $q->where('status', 'posted'))
+                ->sum('allocated_amount');
+
+            $outstandingIncentive = max(0, $totalIncentiveEarned - $previouslySettled);
+        }
+
+        $formattedPeriod = date('d-M-Y', strtotime($dateFrom)) . ' to ' . date('d-M-Y', strtotime($dateTo));
+
+        $pdf = Pdf::loadView('pdf.referral_statement', compact(
+            'partner',
+            'orders',
+            'dateFrom',
+            'dateTo',
+            'formattedPeriod',
+            'uniquePatientsCount',
+            'totalTestAmount',
+            'hasCommission',
+            'totalIncentiveEarned',
+            'previouslySettled',
+            'outstandingIncentive'
+        ))->setPaper('a4', 'portrait');
+
+        $sanitizedName = Str::slug($partner->name) ?: 'Partner';
+        $fromStr = date('d-M-Y', strtotime($dateFrom));
+        $toStr = date('d-M-Y', strtotime($dateTo));
+        $filename = "Referral-Incentive-Statement-{$sanitizedName}-{$fromStr}-to-{$toStr}.pdf";
+
+        return $pdf->stream($filename);
     }
 
     public function partnerCreate()

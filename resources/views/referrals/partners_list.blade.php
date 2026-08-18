@@ -146,6 +146,9 @@
                                         <a href="{{ route('partners.history', $partner->id) }}" class="btn btn-outline-info btn-xs px-2 font-weight-bold shadow-none" title="View History">
                                             <i class="fas fa-history mr-1"></i> History
                                         </a>
+                                        <a href="{{ route('partners.statement', $partner->id) }}" target="_blank" class="btn btn-outline-danger btn-xs px-2 font-weight-bold shadow-none ml-1" title="Print Statement PDF">
+                                            <i class="fas fa-file-pdf mr-1"></i> Statement
+                                        </a>
                                         @can('referrals.manage')
                                             <a href="{{ route('partners.edit', $partner->id) }}" class="btn btn-outline-primary btn-xs px-2 font-weight-bold shadow-none ml-1" title="Edit Configuration">
                                                 <i class="fas fa-cog mr-1"></i> Config
