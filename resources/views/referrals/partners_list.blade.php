@@ -57,8 +57,8 @@
         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
             <h5 class="m-0 font-weight-bold text-dark"><i class="fas fa-handshake mr-2 text-primary"></i>Referral Partners List</h5>
             @can('referrals.manage')
-                <a href="{{ route('partners.create') }}" class="btn btn-primary font-weight-bold px-4 btn-custom-action shadow-sm text-white">
-                    <i class="fas fa-plus mr-1 text-white"></i> Register Partner
+                <a href="{{ route('partners.create') }}" class="btn btn-primary font-weight-bold px-4 btn-custom-action shadow-sm" style="color: #ffffff !important;">
+                    <i class="fas fa-plus mr-1" style="color: #ffffff !important;"></i> <span style="color: #ffffff !important;">Register Partner</span>
                 </a>
             @endcan
         </div>

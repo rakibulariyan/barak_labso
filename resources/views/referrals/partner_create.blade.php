@@ -78,7 +78,9 @@
                         <div class="row border-top pt-3">
                             <div class="col-12 text-right">
                                 <a href="{{ route('partners.index') }}" class="btn btn-outline-secondary font-weight-bold px-4 btn-custom-action mr-2">Cancel</a>
-                                <button type="submit" class="btn btn-primary font-weight-bold px-5 btn-custom-action shadow-sm">Register Partner</button>
+                                <button type="submit" class="btn btn-primary font-weight-bold px-5 btn-custom-action shadow-sm" style="color: #ffffff !important;">
+                                    <span style="color: #ffffff !important;">Register Partner</span>
+                                </button>
                             </div>
                         </div>
                     </form>
