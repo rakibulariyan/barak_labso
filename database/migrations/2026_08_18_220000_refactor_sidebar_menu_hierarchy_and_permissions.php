@@ -186,7 +186,7 @@ return new class extends Migration
                 // 12. Settings
                 'settings' => [
                     ['label' => 'Lab Configurations', 'route_name' => 'settings.index', 'icon' => 'fas fa-sliders-h', 'permission_slug' => 'settings.view', 'sort_order' => 1],
-                    ['label' => 'Test Master UI', 'route_name' => 'tests.index', 'icon' => 'fas fa-vial', 'permission_slug' => 'settings.view', 'sort_order' => 2],
+                    ['label' => 'Test Master', 'route_name' => 'tests.index', 'icon' => 'fas fa-vial', 'permission_slug' => 'settings.view', 'sort_order' => 2],
                 ],
                 // 13. Audit Logs
                 'audit_logs' => [
