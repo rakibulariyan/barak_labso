@@ -70,14 +70,14 @@
                             <th class="border-top-0 pl-4 py-3">Partner ID</th>
                             <th class="border-top-0 py-3">Name</th>
                             <th class="border-top-0 py-3 text-center">Type</th>
-                            <th class="border-top-0 py-3">Contact Person</th>
-                            <th class="border-top-0 py-3">Mobile</th>
                             <th class="border-top-0 py-3 text-center">Patients Referred</th>
                             <th class="border-top-0 py-3 text-right">Total Test Amount</th>
+                            <th class="border-top-0 py-3 text-center">Commission Rate</th>
                             <th class="border-top-0 py-3 text-right">Commission Accrued</th>
                             <th class="border-top-0 py-3 text-right">Settled Payouts</th>
                             <th class="border-top-0 py-3 text-right">Outstanding Due</th>
-                            <th class="border-top-0 pr-4 py-3 text-center">Status</th>
+                            <th class="border-top-0 py-3 text-center">Status</th>
+                            <th class="border-top-0 pr-4 py-3 text-center">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -86,21 +86,32 @@
                                 $hasCommission = $partner->has_commission_configured;
                                 $patientsCount = $partner->patients_referred_count;
                                 $totalTestAmount = $partner->total_test_amount;
+                                $rateDisplay = $partner->commission_rate_display;
                                 $accrued = $partner->total_accrued_commission;
                                 $settled = $partner->total_settled_commission;
                                 $due = $partner->total_outstanding_due;
                             @endphp
                             <tr>
                                 <td class="pl-4 py-3 font-weight-bold text-primary">{{ $partner->partner_id }}</td>
-                                <td class="font-weight-bold text-dark">{{ $partner->name }}</td>
+                                <td class="font-weight-bold text-dark">
+                                    {{ $partner->name }}
+                                    @if($partner->contact_person)
+                                        <div class="small text-muted font-weight-normal">{{ $partner->contact_person }}</div>
+                                    @endif
+                                </td>
                                 <td class="text-center"><span class="badge badge-light border px-2 py-1">{{ $partner->type->name }}</span></td>
-                                <td>{{ $partner->contact_person ?? '—' }}</td>
-                                <td class="text-nowrap">{{ $partner->mobile }}</td>
                                 <td class="text-center font-weight-bold text-dark">
                                     <span class="badge badge-pill badge-light border px-2.5 py-1 font-weight-bold text-sm">{{ $patientsCount }}</span>
                                 </td>
                                 <td class="text-right font-weight-bold text-dark">
                                     ₹{{ number_format($totalTestAmount, 2) }}
+                                </td>
+                                <td class="text-center font-weight-bold">
+                                    @if($hasCommission && $rateDisplay)
+                                        <span class="badge badge-info px-2 py-1 font-weight-bold">{{ $rateDisplay }}</span>
+                                    @else
+                                        <span class="text-muted font-weight-normal">—</span>
+                                    @endif
                                 </td>
                                 <td class="text-right font-weight-bold">
                                     @if($hasCommission)
@@ -123,12 +134,24 @@
                                         <span class="text-muted font-weight-normal">—</span>
                                     @endif
                                 </td>
-                                <td class="pr-4 text-center">
+                                <td class="text-center">
                                     @if($partner->is_active)
                                         <span class="badge badge-pill badge-success px-3 py-1 font-weight-bold text-xs">Active</span>
                                     @else
                                         <span class="badge badge-pill badge-secondary px-3 py-1 font-weight-bold text-xs">Inactive</span>
                                     @endif
+                                </td>
+                                <td class="pr-4 text-center text-nowrap">
+                                    <div class="btn-group btn-group-sm">
+                                        <a href="{{ route('partners.history', $partner->id) }}" class="btn btn-outline-info btn-xs px-2 font-weight-bold shadow-none" title="View History">
+                                            <i class="fas fa-history mr-1"></i> History
+                                        </a>
+                                        @can('referrals.manage')
+                                            <a href="{{ route('partners.edit', $partner->id) }}" class="btn btn-outline-primary btn-xs px-2 font-weight-bold shadow-none ml-1" title="Edit Configuration">
+                                                <i class="fas fa-cog mr-1"></i> Config
+                                            </a>
+                                        @endcan
+                                    </div>
                                 </td>
                             </tr>
                         @empty

@@ -46,6 +46,11 @@ class ReferralPartner extends Model
         return $this->hasMany(IncentiveRule::class, 'partner_id');
     }
 
+    public function activeIncentiveRule(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(IncentiveRule::class, 'partner_id')->where('is_active', true)->latestOfMany();
+    }
+
     public function referrals(): HasMany
     {
         return $this->hasMany(Referral::class, 'partner_id');
@@ -59,6 +64,26 @@ class ReferralPartner extends Model
     public function activeSettlements(): HasMany
     {
         return $this->hasMany(ReferralSettlement::class, 'partner_id')->where('status', 'posted');
+    }
+
+    /**
+     * Human-readable current active commission rate display (e.g. '10%' or '₹100').
+     */
+    public function getCommissionRateDisplayAttribute(): ?string
+    {
+        $rule = $this->relationLoaded('activeIncentiveRule')
+            ? $this->activeIncentiveRule
+            : $this->incentiveRules()->where('is_active', true)->latest('id')->first();
+
+        if ($rule) {
+            if ($rule->incentive_type === 'percentage') {
+                return rtrim(rtrim(number_format((float)$rule->incentive_value, 2), '0'), '.') . '%';
+            } else {
+                return '₹' . number_format((float)$rule->incentive_value, 2);
+            }
+        }
+
+        return null;
     }
 
     /**

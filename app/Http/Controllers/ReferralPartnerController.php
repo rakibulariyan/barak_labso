@@ -48,10 +48,67 @@ class ReferralPartnerController extends Controller
             $perPage = 15;
         }
 
-        $partners = $query->latest()->paginate($perPage)->withQueryString();
+        $partners = $query->with(['type', 'activeIncentiveRule'])->latest()->paginate($perPage)->withQueryString();
         $types = ReferralPartnerType::where('is_active', true)->get();
 
         return view('referrals.partners_list', compact('partners', 'types', 'search', 'typeId', 'status'));
+    }
+
+    public function partnerHistory(Request $request, $id)
+    {
+        $this->authorize('referrals.view');
+
+        $partner = ReferralPartner::with(['type', 'activeIncentiveRule'])->findOrFail($id);
+
+        $orderQuery = \App\Models\LabOrder::with([
+            'patient',
+            'orderTests.test',
+            'referrals' => function ($q) use ($partner) {
+                $q->where('partner_id', $partner->id);
+            },
+            'invoice'
+        ])
+        ->where(function ($q) use ($partner) {
+            $q->where('referral_partner_id', $partner->id)
+              ->orWhere('secondary_referral_partner_id', $partner->id);
+        })
+        ->where('status', '!=', 'cancelled');
+
+        // Filter: Date Range
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
+        if ($dateFrom) {
+            $orderQuery->whereDate('created_at', '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $orderQuery->whereDate('created_at', '<=', $dateTo);
+        }
+
+        // Filter: Search Patient or Order Number
+        $search = $request->input('search');
+        if ($search) {
+            $orderQuery->where(function ($q) use ($search) {
+                $q->where('order_number', 'like', "%{$search}%")
+                  ->orWhereHas('patient', function ($pq) use ($search) {
+                      $pq->where('name', 'like', "%{$search}%")
+                         ->orWhere('patient_id', 'like', "%{$search}%")
+                         ->orWhere('phone', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        // Filter: Settlement status
+        $status = $request->input('status', 'all');
+        if ($status && $status !== 'all') {
+            $orderQuery->whereHas('referrals', function ($rq) use ($partner, $status) {
+                $rq->where('partner_id', $partner->id)->where('settlement_status', $status);
+            });
+        }
+
+        $perPage = (int)$request->input('per_page', 20);
+        $orders = $orderQuery->latest()->paginate($perPage)->withQueryString();
+
+        return view('referrals.partner_history', compact('partner', 'orders', 'dateFrom', 'dateTo', 'search', 'status'));
     }
 
     public function partnerCreate()
@@ -72,11 +129,15 @@ class ReferralPartnerController extends Controller
             'mobile' => 'required|string|max:15',
             'email' => 'nullable|email|max:255',
             'address' => 'nullable|string',
+            'commission_enabled' => 'nullable|boolean',
+            'incentive_type' => 'nullable|in:percentage,flat',
+            'incentive_value' => 'nullable|numeric|min:0.01',
+            'valid_from' => 'nullable|date',
         ]);
 
         $partnerId = DocumentSequence::generateNext('partner', 'REF');
 
-        ReferralPartner::create([
+        $partner = ReferralPartner::create([
             'partner_id' => $partnerId,
             'partner_type_id' => $request->partner_type_id,
             'name' => $request->name,
@@ -87,7 +148,89 @@ class ReferralPartnerController extends Controller
             'is_active' => true,
         ]);
 
+        // Optional initial commission configuration
+        if ($request->filled('commission_enabled') && $request->boolean('commission_enabled') && $request->filled('incentive_value')) {
+            \App\Models\IncentiveRule::create([
+                'partner_id' => $partner->id,
+                'test_id' => null,
+                'incentive_type' => $request->input('incentive_type', 'percentage'),
+                'incentive_value' => $request->input('incentive_value'),
+                'valid_from' => $request->input('valid_from', date('Y-m-d')),
+                'is_active' => true,
+            ]);
+        }
+
         return redirect()->route('partners.index')->with('success', 'Referral Partner registered successfully with ID: ' . $partnerId);
+    }
+
+    public function partnerEdit($id)
+    {
+        $this->authorize('referrals.manage');
+
+        $partner = ReferralPartner::with(['type', 'activeIncentiveRule'])->findOrFail($id);
+        $types = ReferralPartnerType::where('is_active', true)->get();
+
+        return view('referrals.partner_edit', compact('partner', 'types'));
+    }
+
+    public function partnerUpdate(Request $request, $id)
+    {
+        $this->authorize('referrals.manage');
+
+        $partner = ReferralPartner::findOrFail($id);
+
+        $request->validate([
+            'partner_type_id' => 'required|exists:referral_partner_types,id',
+            'name' => 'required|string|max:255',
+            'contact_person' => 'nullable|string|max:255',
+            'mobile' => 'required|string|max:15',
+            'email' => 'nullable|email|max:255',
+            'address' => 'nullable|string',
+            'is_active' => 'required|boolean',
+            'commission_enabled' => 'nullable|boolean',
+            'incentive_type' => 'required_if:commission_enabled,1|in:percentage,flat',
+            'incentive_value' => 'required_if:commission_enabled,1|nullable|numeric|min:0.01',
+            'valid_from' => 'required_if:commission_enabled,1|nullable|date',
+        ]);
+
+        $partner->update([
+            'partner_type_id' => $request->partner_type_id,
+            'name' => $request->name,
+            'contact_person' => $request->contact_person,
+            'mobile' => $request->mobile,
+            'email' => $request->email,
+            'address' => $request->address,
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        // Handle commission configuration safely without retroactive recalculation
+        if ($request->boolean('commission_enabled')) {
+            $effectiveDate = $request->input('valid_from', date('Y-m-d'));
+            
+            // Deactivate previous active rules with valid_to set before the new effective date
+            $partner->incentiveRules()->where('is_active', true)->update([
+                'is_active' => false,
+                'valid_to' => \Carbon\Carbon::parse($effectiveDate)->subDay()->toDateString(),
+            ]);
+
+            // Create new effective incentive rule
+            \App\Models\IncentiveRule::create([
+                'partner_id' => $partner->id,
+                'test_id' => null,
+                'incentive_type' => $request->incentive_type,
+                'incentive_value' => $request->incentive_value,
+                'valid_from' => $effectiveDate,
+                'is_active' => true,
+            ]);
+        } else {
+            // Disable commission configuration moving forward
+            $partner->incentiveRules()->where('is_active', true)->update([
+                'is_active' => false,
+                'valid_to' => date('Y-m-d'),
+            ]);
+        }
+
+        return redirect()->route('partners.index')->with('success', 'Referral Partner details and commission configuration updated successfully.');
     }
 
     public function settlementIndex()

@@ -60,6 +60,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/partners', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerIndex'])->name('partners.index');
     Route::get('/partners/create', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerCreate'])->name('partners.create');
     Route::post('/partners', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerStore'])->name('partners.store');
+    Route::get('/partners/{id}/history', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerHistory'])->name('partners.history');
+    Route::get('/partners/{id}/edit', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerEdit'])->name('partners.edit');
+    Route::put('/partners/{id}', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerUpdate'])->name('partners.update');
     Route::get('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementIndex'])->name('settlements.index');
     Route::post('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementStore'])->name('settlements.store');
     Route::post('/settlements/{id}/void', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementVoid'])->name('settlements.void');

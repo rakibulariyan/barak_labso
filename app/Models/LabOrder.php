@@ -82,4 +82,9 @@ class LabOrder extends Model
     {
         return $this->hasOne(Referral::class);
     }
+
+    public function referrals(): HasMany
+    {
+        return $this->hasMany(Referral::class);
+    }
 }
