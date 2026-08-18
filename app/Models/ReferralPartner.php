@@ -31,6 +31,16 @@ class ReferralPartner extends Model
         return $this->belongsTo(ReferralPartnerType::class, 'partner_type_id');
     }
 
+    public function labOrders(): HasMany
+    {
+        return $this->hasMany(LabOrder::class, 'referral_partner_id');
+    }
+
+    public function secondaryLabOrders(): HasMany
+    {
+        return $this->hasMany(LabOrder::class, 'secondary_referral_partner_id');
+    }
+
     public function incentiveRules(): HasMany
     {
         return $this->hasMany(IncentiveRule::class, 'partner_id');
@@ -49,6 +59,55 @@ class ReferralPartner extends Model
     public function activeSettlements(): HasMany
     {
         return $this->hasMany(ReferralSettlement::class, 'partner_id')->where('status', 'posted');
+    }
+
+    /**
+     * Determine if commission tracking/incentive rules are actively configured for this partner.
+     */
+    public function getHasCommissionConfiguredAttribute(): bool
+    {
+        if ($this->relationLoaded('incentiveRules')) {
+            $hasRules = $this->incentiveRules->where('is_active', true)->isNotEmpty();
+        } else {
+            $hasRules = $this->incentiveRules()->where('is_active', true)->exists();
+        }
+
+        if ($hasRules) {
+            return true;
+        }
+
+        if ($this->relationLoaded('referrals')) {
+            return $this->referrals->where('commission_amount', '>', 0)->isNotEmpty();
+        }
+
+        return $this->referrals()->where('commission_amount', '>', 0)->exists();
+    }
+
+    /**
+     * Unique patients count having non-cancelled lab orders attributed to this partner.
+     */
+    public function getPatientsReferredCountAttribute(): int
+    {
+        return (int) LabOrder::where(function ($q) {
+            $q->where('referral_partner_id', $this->id)
+              ->orWhere('secondary_referral_partner_id', $this->id);
+        })
+        ->where('status', '!=', 'cancelled')
+        ->distinct('patient_id')
+        ->count('patient_id');
+    }
+
+    /**
+     * Total test/order monetary volume attributed to this referral partner.
+     */
+    public function getTotalTestAmountAttribute(): float
+    {
+        return (float) LabOrder::where(function ($q) {
+            $q->where('referral_partner_id', $this->id)
+              ->orWhere('secondary_referral_partner_id', $this->id);
+        })
+        ->where('status', '!=', 'cancelled')
+        ->sum('net_amount');
     }
 
     /**

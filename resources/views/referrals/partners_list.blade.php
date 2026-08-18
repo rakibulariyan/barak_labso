@@ -72,16 +72,20 @@
                             <th class="border-top-0 py-3 text-center">Type</th>
                             <th class="border-top-0 py-3">Contact Person</th>
                             <th class="border-top-0 py-3">Mobile</th>
-                            <th class="border-top-0 py-3">Email</th>
-                            <th class="border-top-0 py-3 text-center">Status</th>
+                            <th class="border-top-0 py-3 text-center">Patients Referred</th>
+                            <th class="border-top-0 py-3 text-right">Total Test Amount</th>
                             <th class="border-top-0 py-3 text-right">Commission Accrued</th>
                             <th class="border-top-0 py-3 text-right">Settled Payouts</th>
-                            <th class="border-top-0 pr-4 py-3 text-right">Outstanding Due</th>
+                            <th class="border-top-0 py-3 text-right">Outstanding Due</th>
+                            <th class="border-top-0 pr-4 py-3 text-center">Status</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($partners as $partner)
                             @php
+                                $hasCommission = $partner->has_commission_configured;
+                                $patientsCount = $partner->patients_referred_count;
+                                $totalTestAmount = $partner->total_test_amount;
                                 $accrued = $partner->total_accrued_commission;
                                 $settled = $partner->total_settled_commission;
                                 $due = $partner->total_outstanding_due;
@@ -92,21 +96,44 @@
                                 <td class="text-center"><span class="badge badge-light border px-2 py-1">{{ $partner->type->name }}</span></td>
                                 <td>{{ $partner->contact_person ?? '—' }}</td>
                                 <td class="text-nowrap">{{ $partner->mobile }}</td>
-                                <td>{{ $partner->email ?? '—' }}</td>
-                                <td class="text-center">
+                                <td class="text-center font-weight-bold text-dark">
+                                    <span class="badge badge-pill badge-light border px-2.5 py-1 font-weight-bold text-sm">{{ $patientsCount }}</span>
+                                </td>
+                                <td class="text-right font-weight-bold text-dark">
+                                    ₹{{ number_format($totalTestAmount, 2) }}
+                                </td>
+                                <td class="text-right font-weight-bold">
+                                    @if($hasCommission)
+                                        <span class="text-info">₹{{ number_format($accrued, 2) }}</span>
+                                    @else
+                                        <span class="text-muted font-weight-normal">—</span>
+                                    @endif
+                                </td>
+                                <td class="text-right font-weight-bold">
+                                    @if($hasCommission)
+                                        <span class="text-success">₹{{ number_format($settled, 2) }}</span>
+                                    @else
+                                        <span class="text-muted font-weight-normal">—</span>
+                                    @endif
+                                </td>
+                                <td class="text-right font-weight-bold">
+                                    @if($hasCommission)
+                                        <span class="{{ $due > 0 ? 'text-danger' : 'text-success' }}">₹{{ number_format($due, 2) }}</span>
+                                    @else
+                                        <span class="text-muted font-weight-normal">—</span>
+                                    @endif
+                                </td>
+                                <td class="pr-4 text-center">
                                     @if($partner->is_active)
                                         <span class="badge badge-pill badge-success px-3 py-1 font-weight-bold text-xs">Active</span>
                                     @else
                                         <span class="badge badge-pill badge-secondary px-3 py-1 font-weight-bold text-xs">Inactive</span>
                                     @endif
                                 </td>
-                                <td class="text-right font-weight-bold text-info">₹{{ number_format($accrued, 2) }}</td>
-                                <td class="text-right font-weight-bold text-success">₹{{ number_format($settled, 2) }}</td>
-                                <td class="pr-4 text-right font-weight-bold text-danger">₹{{ number_format($due, 2) }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="10" class="text-center text-muted py-5">
+                                <td colspan="11" class="text-center text-muted py-5">
                                     <i class="fas fa-search-minus fa-3x mb-3 text-muted opacity-5"></i>
                                     <p class="mb-0 font-weight-bold">No referral partners found matching the selected filters.</p>
                                 </td>
