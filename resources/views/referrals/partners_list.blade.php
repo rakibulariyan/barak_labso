@@ -57,8 +57,8 @@
         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
             <h5 class="m-0 font-weight-bold text-dark"><i class="fas fa-handshake mr-2 text-primary"></i>Referral Partners List</h5>
             @can('referrals.manage')
-                <a href="{{ route('partners.create') }}" class="btn btn-primary font-weight-bold px-4 btn-custom-action shadow-sm">
-                    <i class="fas fa-plus mr-1"></i> Register Partner
+                <a href="{{ route('partners.create') }}" class="btn btn-primary font-weight-bold px-4 btn-custom-action shadow-sm text-white">
+                    <i class="fas fa-plus mr-1 text-white"></i> Register Partner
                 </a>
             @endcan
         </div>
@@ -190,11 +190,14 @@
     }
     .btn-custom-action {
         border-radius: 8px;
-        font-weight: bold;
+        font-weight: 600;
         height: 38px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
+    }
+    .btn-primary, .btn-primary:hover, .btn-primary:focus, .btn-primary:active {
+        color: #ffffff !important;
     }
     
     #partners-table thead th {
