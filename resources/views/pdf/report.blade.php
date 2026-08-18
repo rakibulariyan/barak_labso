@@ -65,7 +65,7 @@
         .test-header {
             font-size: 12px;
             font-weight: bold;
-            margin-top: 14px;
+            margin-top: 10px;
             margin-bottom: 6px;
             text-transform: uppercase;
             letter-spacing: 0.4px;
@@ -76,7 +76,14 @@
         .results-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 16px;
+            margin-bottom: 6px;
+            page-break-inside: auto;
+        }
+        .results-table thead {
+            display: table-header-group;
+        }
+        .results-table tbody tr {
+            page-break-inside: avoid;
         }
         .results-table th {
             background-color: #f2f2f2;
@@ -119,6 +126,16 @@
             color: #000000;
             font-weight: normal;
         }
+        .page-block {
+            margin-bottom: 14px;
+            page-break-inside: avoid;
+        }
+        .page-block.force-break {
+            page-break-before: always;
+        }
+        .page-block.large-profile {
+            page-break-inside: auto;
+        }
         .comments-box {
             border: 1px solid #cccccc;
             background-color: #fafafa;
@@ -126,6 +143,7 @@
             margin-top: 14px;
             margin-bottom: 14px;
             border-radius: 3px;
+            page-break-inside: avoid;
         }
         .comments-box-title {
             font-weight: bold;
@@ -145,9 +163,10 @@
             font-weight: bold;
             font-size: 9.5px;
             letter-spacing: 2px;
-            margin-top: 24px;
+            margin-top: 20px;
             color: #555555;
             text-transform: uppercase;
+            page-break-inside: avoid;
         }
     </style>
 </head>
@@ -220,8 +239,9 @@
         <span class="report-title">Report</span>
     </div>
 
-    <!-- Group ordered tests by department: Single tests combined per department, Profile tests rendered individually -->
+    <!-- Content-Aware Page Budgeting & Dynamic Block Packing -->
     @php
+        // 1. Group ordered tests by department
         $departmentGroups = [];
         foreach ($order->orderTests as $ot) {
             $deptName = $ot->test->testDepartment->name ?? 'GENERAL PATHOLOGY';
@@ -242,169 +262,241 @@
                 $departmentGroups[$deptKey]['profile_tests'][] = $ot;
             }
         }
+
+        // 2. Calculate printable height per A4 page in points (210mm x 297mm = 595.28pt x 841.89pt)
+        $topOffsetMm = (float)\App\Models\Setting::get('print_top_offset', 45);
+        $bottomOffsetMm = (float)\App\Models\Setting::get('print_bottom_offset', 30);
+        $totalA4HeightPt = 841.89;
+        $printablePageHeight = $totalA4HeightPt - (($topOffsetMm + $bottomOffsetMm) * 2.83465); // ~629 pt
+
+        $demographicsHeightPt = 170; // Patient header + report title
+        $footerHeightPt = !empty($comment) ? 90 : 40;
+
+        // 3. Build atomic report blocks with calculated height
+        $reportBlocks = [];
+        foreach ($departmentGroups as $deptKey => $deptGroup) {
+            // Single tests group in this department
+            if (!empty($deptGroup['single_tests'])) {
+                $totalRows = 0;
+                foreach ($deptGroup['single_tests'] as $ot) {
+                    $totalRows += max(1, $ot->results->count());
+                }
+                $blockHeight = 30 + 25 + ($totalRows * 22) + 14;
+                $reportBlocks[] = [
+                    'type' => 'single_tests_group',
+                    'department_name' => $deptGroup['department_name'],
+                    'tests' => $deptGroup['single_tests'],
+                    'height' => $blockHeight,
+                    'is_large' => ($blockHeight > ($printablePageHeight * 0.85)),
+                ];
+            }
+
+            // Profile tests in this department
+            foreach ($deptGroup['profile_tests'] as $ot) {
+                $reportType = $ot->test->report_type ?? 'standard';
+                $numRows = max(1, $ot->results->count());
+                $numSections = $ot->test->reportSections ? $ot->test->reportSections->count() : 0;
+                $blockHeight = 30 + 25 + ($numSections * 22) + ($numRows * 22) + 14;
+
+                $reportBlocks[] = [
+                    'type' => 'profile_test',
+                    'order_test' => $ot,
+                    'report_type' => $reportType,
+                    'height' => $blockHeight,
+                    'is_large' => ($blockHeight > ($printablePageHeight * 0.85)),
+                ];
+            }
+        }
+
+        // 4. Page-Packing: evaluate available space & mark atomic page breaks
+        $currentAvailableSpace = $printablePageHeight - $demographicsHeightPt;
+
+        foreach ($reportBlocks as $index => &$block) {
+            $neededHeight = $block['height'];
+            if ($index === count($reportBlocks) - 1) {
+                $neededHeight += $footerHeightPt;
+            }
+
+            if ($neededHeight <= $currentAvailableSpace) {
+                $block['page_break_before'] = false;
+                $currentAvailableSpace -= $block['height'];
+            } else {
+                // If it doesn't fit on current page and can fit cleanly on next page (or not first item)
+                if ($index > 0 && ($block['height'] <= $printablePageHeight || !$block['is_large'])) {
+                    $block['page_break_before'] = true;
+                    $currentAvailableSpace = $printablePageHeight - $block['height'];
+                } else {
+                    $block['page_break_before'] = false;
+                    $currentAvailableSpace = 0;
+                }
+            }
+        }
+        unset($block);
     @endphp
 
-    @foreach($departmentGroups as $deptGroup)
-        {{-- ===== 1. SINGLE / STANDALONE TESTS (Grouped into ONE Department Table) ===== --}}
-        @if(!empty($deptGroup['single_tests']))
-            <div class="test-header">
-                {{ strtoupper($deptGroup['department_name']) }}
-            </div>
+    <!-- Render Blocks with Content-Aware Page Distribution -->
+    @foreach($reportBlocks as $block)
+        @if($block['type'] === 'single_tests_group')
+            <div class="page-block {{ $block['page_break_before'] ? 'force-break' : '' }} {{ $block['is_large'] ? 'large-profile' : '' }}">
+                <div class="test-header">
+                    {{ strtoupper($block['department_name']) }}
+                </div>
 
-            <table class="results-table">
-                <thead>
-                    <tr>
-                        <th style="width: 40%;">Test</th>
-                        <th style="width: 20%;">Result</th>
-                        <th style="width: 15%;">Unit</th>
-                        <th style="width: 25%;">Reference Range</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($deptGroup['single_tests'] as $ot)
-                        @foreach($ot->results as $res)
-                            <tr>
-                                <td style="color: #000000; font-weight: normal;">{{ $res->display_name ?: $ot->test->test_name }}</td>
-                                <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
-                                <td style="color: #000000;">{{ $res->display_unit ?: ($ot->test->unit ?: '-') }}</td>
-                                <td style="color: #000000;">{{ $res->normal_range ?? 'N/A' }}</td>
-                            </tr>
-                        @endforeach
-                    @endforeach
-                </tbody>
-            </table>
-        @endif
-
-        {{-- ===== 2. PARAMETERIZED / PROFILE TESTS (Individual Profile Sections) ===== --}}
-        @foreach($deptGroup['profile_tests'] as $ot)
-            @php $reportType = $ot->test->report_type ?? 'standard'; @endphp
-            <div class="test-header">
-                {{ $ot->test->test_name }}
-                @if(!empty($ot->test->method))
-                    <span style="font-size: 9.5px; font-weight: normal; margin-left: 6px; color: #000000;">({{ $ot->test->method }})</span>
-                @endif
-            </div>
-
-            @if($reportType === 'matrix')
-                {{-- ===== MATRIX (AGGLUTINATION) PDF RENDERING ===== --}}
-                @php
-                    $matrixCols = $ot->test->matrixColumns()->orderBy('display_order')->get();
-                    $matrixMap = [];
-                    $antigenList = [];
-                    foreach($ot->results->sortBy(fn($r) => $r->parameter?->sort_order ?? 0) as $res) {
-                        $pid = $res->test_parameter_id;
-                        if (!isset($matrixMap[$pid])) {
-                            $matrixMap[$pid] = [];
-                            $antigenList[$pid] = $res->parameter;
-                        }
-                        $matrixMap[$pid][$res->matrix_column_id] = $res->value ?? '';
-                    }
-                @endphp
-                @if($ot->test->reportSections->isNotEmpty())
-                    @foreach($ot->test->reportSections as $sec)
-                        <div class="section-header-row" style="padding: 4px 6px; font-weight: bold; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #888888; margin-bottom: 4px; color: #000000;">
-                            {{ $sec->name }}
-                        </div>
-                    @endforeach
-                @endif
-                <table class="results-table" style="border-collapse: collapse; width: 100%;">
+                <table class="results-table">
                     <thead>
                         <tr>
-                            <th style="width: 35px; text-align: center; font-size: 9.5px;">S.No</th>
-                            <th style="text-align: left; font-size: 9.5px;">Antigen</th>
-                            @foreach($matrixCols as $col)
-                                <th style="text-align: center; font-size: 9.5px; width: 55px;">{{ $col->header_name }}</th>
-                            @endforeach
+                            <th style="width: 40%;">Test</th>
+                            <th style="width: 20%;">Result</th>
+                            <th style="width: 15%;">Unit</th>
+                            <th style="width: 25%;">Reference Range</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach($antigenList as $pid => $param)
-                            <tr>
-                                <td style="text-align: center; font-size: 10px; color: #000000;">{{ $param->sort_order ?? '—' }}</td>
-                                <td style="font-weight: bold; font-size: 10.5px; color: #000000;">{{ $param->parameter_name }}</td>
-                                @foreach($matrixCols as $col)
-                                    @php $cellVal = $matrixMap[$pid][$col->id] ?? ''; @endphp
-                                    <td style="text-align: center; font-size: 12px; font-weight: bold; color: #000000;">
-                                        {{ $cellVal ?: '—' }}
-                                    </td>
-                                @endforeach
-                            </tr>
+                        @foreach($block['tests'] as $ot)
+                            @foreach($ot->results as $res)
+                                <tr>
+                                    <td style="color: #000000; font-weight: normal;">{{ $res->display_name ?: $ot->test->test_name }}</td>
+                                    <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
+                                    <td style="color: #000000;">{{ $res->display_unit ?: ($ot->test->unit ?: '-') }}</td>
+                                    <td style="color: #000000;">{{ $res->normal_range ?? 'N/A' }}</td>
+                                </tr>
+                            @endforeach
                         @endforeach
                     </tbody>
                 </table>
+            </div>
 
-            @else
-                {{-- ===== STANDARD / GROUPED PROFILE PDF RENDERING ===== --}}
-                @php
-                    $isTwoColumn = false;
-                    foreach ($ot->results as $res) {
-                        if ($res->parameter && $res->parameter->display_style === 'two_column') {
-                            $isTwoColumn = true; break;
-                        }
-                    }
-                    $resultsSorted = $ot->results->sortBy(function($res) {
-                        $secOrder = 999999; $paramOrder = 999999;
-                        if ($res->parameter) {
-                            $secOrder   = $res->parameter->reportSection ? (int)$res->parameter->reportSection->display_order : 999998;
-                            $paramOrder = (int)$res->parameter->sort_order;
-                        }
-                        return $secOrder * 100000 + $paramOrder;
-                    });
-                    $groupedResults = [];
-                    foreach($resultsSorted as $res) {
-                        $sec = $res->display_section ?: '';
-                        $groupedResults[$sec][] = $res;
-                    }
-                @endphp
-                <table class="results-table">
-                    @if($isTwoColumn)
-                        <thead>
-                            <tr>
-                                <th style="width: 60%;">Parameter / Test Name</th>
-                                <th style="width: 40%;">Result</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($groupedResults as $secName => $results)
-                                @if($secName)
-                                    <tr class="section-header-row"><td colspan="2">{{ $secName }}</td></tr>
-                                @endif
-                                @foreach($results as $res)
-                                    <tr>
-                                        <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
-                                        <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
-                                    </tr>
-                                @endforeach
-                            @endforeach
-                        </tbody>
-                    @else
-                        <thead>
-                            <tr>
-                                <th style="width: 40%;">Parameter / Test Name</th>
-                                <th style="width: 20%;">Result</th>
-                                <th style="width: 15%;">Unit</th>
-                                <th style="width: 25%;">Reference Range</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($groupedResults as $secName => $results)
-                                @if($secName)
-                                    <tr class="section-header-row"><td colspan="4">{{ $secName }}</td></tr>
-                                @endif
-                                @foreach($results as $res)
-                                    <tr>
-                                        <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
-                                        <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
-                                        <td style="color: #000000;">{{ $res->display_unit ?: '-' }}</td>
-                                        <td style="color: #000000;">{{ $res->normal_range ?? 'N/A' }}</td>
-                                    </tr>
-                                @endforeach
-                            @endforeach
-                        </tbody>
+        @elseif($block['type'] === 'profile_test')
+            @php $ot = $block['order_test']; $reportType = $block['report_type']; @endphp
+            <div class="page-block {{ $block['page_break_before'] ? 'force-break' : '' }} {{ $block['is_large'] ? 'large-profile' : '' }}">
+                <div class="test-header">
+                    {{ $ot->test->test_name }}
+                    @if(!empty($ot->test->method))
+                        <span style="font-size: 9.5px; font-weight: normal; margin-left: 6px; color: #000000;">({{ $ot->test->method }})</span>
                     @endif
-                </table>
-            @endif
-        @endforeach
+                </div>
+
+                @if($reportType === 'matrix')
+                    {{-- ===== MATRIX (AGGLUTINATION) PDF RENDERING ===== --}}
+                    @php
+                        $matrixCols = $ot->test->matrixColumns()->orderBy('display_order')->get();
+                        $matrixMap = [];
+                        $antigenList = [];
+                        foreach($ot->results->sortBy(fn($r) => $r->parameter?->sort_order ?? 0) as $res) {
+                            $pid = $res->test_parameter_id;
+                            if (!isset($matrixMap[$pid])) {
+                                $matrixMap[$pid] = [];
+                                $antigenList[$pid] = $res->parameter;
+                            }
+                            $matrixMap[$pid][$res->matrix_column_id] = $res->value ?? '';
+                        }
+                    @endphp
+                    @if($ot->test->reportSections->isNotEmpty())
+                        @foreach($ot->test->reportSections as $sec)
+                            <div class="section-header-row" style="padding: 4px 6px; font-weight: bold; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #888888; margin-bottom: 4px; color: #000000;">
+                                {{ $sec->name }}
+                            </div>
+                        @endforeach
+                    @endif
+                    <table class="results-table" style="border-collapse: collapse; width: 100%;">
+                        <thead>
+                            <tr>
+                                <th style="width: 35px; text-align: center; font-size: 9.5px;">S.No</th>
+                                <th style="text-align: left; font-size: 9.5px;">Antigen</th>
+                                @foreach($matrixCols as $col)
+                                    <th style="text-align: center; font-size: 9.5px; width: 55px;">{{ $col->header_name }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($antigenList as $pid => $param)
+                                <tr>
+                                    <td style="text-align: center; font-size: 10px; color: #000000;">{{ $param->sort_order ?? '—' }}</td>
+                                    <td style="font-weight: bold; font-size: 10.5px; color: #000000;">{{ $param->parameter_name }}</td>
+                                    @foreach($matrixCols as $col)
+                                        @php $cellVal = $matrixMap[$pid][$col->id] ?? ''; @endphp
+                                        <td style="text-align: center; font-size: 12px; font-weight: bold; color: #000000;">
+                                            {{ $cellVal ?: '—' }}
+                                        </td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+
+                @else
+                    {{-- ===== STANDARD / GROUPED PROFILE PDF RENDERING ===== --}}
+                    @php
+                        $isTwoColumn = false;
+                        foreach ($ot->results as $res) {
+                            if ($res->parameter && $res->parameter->display_style === 'two_column') {
+                                $isTwoColumn = true; break;
+                            }
+                        }
+                        $resultsSorted = $ot->results->sortBy(function($res) {
+                            $secOrder = 999999; $paramOrder = 999999;
+                            if ($res->parameter) {
+                                $secOrder   = $res->parameter->reportSection ? (int)$res->parameter->reportSection->display_order : 999998;
+                                $paramOrder = (int)$res->parameter->sort_order;
+                            }
+                            return $secOrder * 100000 + $paramOrder;
+                        });
+                        $groupedResults = [];
+                        foreach($resultsSorted as $res) {
+                            $sec = $res->display_section ?: '';
+                            $groupedResults[$sec][] = $res;
+                        }
+                    @endphp
+                    <table class="results-table">
+                        @if($isTwoColumn)
+                            <thead>
+                                <tr>
+                                    <th style="width: 60%;">Parameter / Test Name</th>
+                                    <th style="width: 40%;">Result</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($groupedResults as $secName => $results)
+                                    @if($secName)
+                                        <tr class="section-header-row"><td colspan="2">{{ $secName }}</td></tr>
+                                    @endif
+                                    @foreach($results as $res)
+                                        <tr>
+                                            <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
+                                            <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
+                                        </tr>
+                                    @endforeach
+                                @endforeach
+                            </tbody>
+                        @else
+                            <thead>
+                                <tr>
+                                    <th style="width: 40%;">Parameter / Test Name</th>
+                                    <th style="width: 20%;">Result</th>
+                                    <th style="width: 15%;">Unit</th>
+                                    <th style="width: 25%;">Reference Range</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($groupedResults as $secName => $results)
+                                    @if($secName)
+                                        <tr class="section-header-row"><td colspan="4">{{ $secName }}</td></tr>
+                                    @endif
+                                    @foreach($results as $res)
+                                        <tr>
+                                            <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
+                                            <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
+                                            <td style="color: #000000;">{{ $res->display_unit ?: '-' }}</td>
+                                            <td style="color: #000000;">{{ $res->normal_range ?? 'N/A' }}</td>
+                                        </tr>
+                                    @endforeach
+                                @endforeach
+                            </tbody>
+                        @endif
+                    </table>
+                @endif
+            </div>
+        @endif
     @endforeach
 
     <!-- Pathologist remarks comments block -->
