@@ -223,7 +223,7 @@
                     
                     <td class="label">Test Registered On</td>
                     <td class="colon">:</td>
-                    <td class="value bold">{{ $inv->labOrder ? $inv->labOrder->created_at->format('d-m-Y h:i:sA') : '-' }}</td>
+                    <td class="value bold">{{ $inv->labOrder ? ($inv->labOrder->registered_at ?? $inv->labOrder->created_at)->format('d-m-Y h:i:sA') : '-' }}</td>
                 </tr>
                 <tr>
                     <td class="label">Patient Name</td>
@@ -241,7 +241,7 @@
                     
                     <td class="label">Sample Collected on</td>
                     <td class="colon">:</td>
-                    <td class="value">{{ $inv->labOrder ? $inv->labOrder->created_at->format('d-m-Y h:i:sA') : '-' }}</td>
+                    <td class="value">{{ $inv->labOrder ? ($inv->labOrder->sample_collected_at ?? ($inv->labOrder->registered_at ?? $inv->labOrder->created_at))->format('d-m-Y h:i:sA') : '-' }}</td>
                 </tr>
                 <tr>
                     <td class="label">Gender</td>

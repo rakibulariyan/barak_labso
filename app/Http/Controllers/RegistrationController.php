@@ -72,6 +72,10 @@ class RegistrationController extends Controller
             'referral_partner_id' => 'nullable|exists:referral_partners,id',
             'secondary_referral_partner_id' => 'nullable|exists:referral_partners,id',
             'collection_centre_id' => 'required|exists:collection_centres,id',
+            'registered_date' => 'nullable|date',
+            'registered_time' => 'nullable',
+            'sample_collected_date' => 'nullable|date',
+            'sample_collected_time' => 'nullable',
             'test_ids' => 'required|array|min:1',
             'test_ids.*' => 'exists:tests,id',
             'discount_amount' => 'required|numeric|min:0',
@@ -156,6 +160,15 @@ class RegistrationController extends Controller
             $orderNumber = \App\Services\LabOrderService::generateNextOrderNumber();
             $invoiceNumber = DocumentSequence::generateNext('invoice', 'INV');
 
+            $appTimezone = config('app.timezone', 'Asia/Kolkata');
+            $registeredAt = $request->filled('registered_date')
+                ? \Carbon\Carbon::parse($request->registered_date . ' ' . ($request->registered_time ?: '00:00'), $appTimezone)
+                : now($appTimezone);
+
+            $sampleCollectedAt = $request->filled('sample_collected_date')
+                ? \Carbon\Carbon::parse($request->sample_collected_date . ' ' . ($request->sample_collected_time ?: '00:00'), $appTimezone)
+                : null;
+
             // 4. Create Lab Order
             $order = LabOrder::create([
                 'order_number' => $orderNumber,
@@ -163,6 +176,8 @@ class RegistrationController extends Controller
                 'referral_partner_id' => $request->referral_partner_id ?: null,
                 'secondary_referral_partner_id' => $request->secondary_referral_partner_id ?: null,
                 'collection_centre_id' => $request->collection_centre_id,
+                'registered_at' => $registeredAt,
+                'sample_collected_at' => $sampleCollectedAt,
                 'status' => 'pending',
                 'total_amount' => $totalAmount,
                 'discount_amount' => $discountAmount,

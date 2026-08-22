@@ -28,6 +28,10 @@ class LabOrderController extends Controller
             return DataTables::of($orders)
                 ->addColumn('action', function ($row) {
                     $actions = '<a href="' . route('orders.show', $row->id) . '" class="btn btn-xs btn-info mr-1" title="View"><i class="fas fa-eye"></i> Details</a>';
+
+                    if (!in_array($row->status, ['released', 'cancelled']) && (auth()->user()->hasPermission('orders.edit') || auth()->user()->hasRole('admin'))) {
+                        $actions .= '<a href="' . route('orders.edit', $row->id) . '" class="btn btn-xs btn-outline-primary mr-1" title="Edit Request"><i class="fas fa-edit"></i> Edit</a>';
+                    }
                     
                     if ($row->invoice) {
                         $actions .= '<a href="' . route('invoices.patientcopy', $row->invoice->id) . '" class="btn btn-xs btn-success mr-1" title="Print Invoice" target="_blank"><i class="fas fa-file-invoice"></i> Invoice</a>';
@@ -81,6 +85,10 @@ class LabOrderController extends Controller
             'referral_partner_id' => 'nullable|exists:referral_partners,id',
             'secondary_referral_partner_id' => 'nullable|exists:referral_partners,id',
             'collection_centre_id' => 'required|exists:collection_centres,id',
+            'registered_date' => 'nullable|date',
+            'registered_time' => 'nullable',
+            'sample_collected_date' => 'nullable|date',
+            'sample_collected_time' => 'nullable',
             'test_ids' => 'required|array|min:1',
             'test_ids.*' => 'exists:tests,id',
             'discount_amount' => 'required|numeric|min:0',
@@ -107,6 +115,15 @@ class LabOrderController extends Controller
             $orderNumber = \App\Services\LabOrderService::generateNextOrderNumber();
             $invoiceNumber = DocumentSequence::generateNext('invoice', 'INV');
 
+            $appTimezone = config('app.timezone', 'Asia/Kolkata');
+            $registeredAt = $request->filled('registered_date')
+                ? \Carbon\Carbon::parse($request->registered_date . ' ' . ($request->registered_time ?: '00:00'), $appTimezone)
+                : now($appTimezone);
+
+            $sampleCollectedAt = $request->filled('sample_collected_date')
+                ? \Carbon\Carbon::parse($request->sample_collected_date . ' ' . ($request->sample_collected_time ?: '00:00'), $appTimezone)
+                : null;
+
             // 3. Create Lab Order
             $order = LabOrder::create([
                 'order_number' => $orderNumber,
@@ -114,6 +131,8 @@ class LabOrderController extends Controller
                 'referral_partner_id' => $request->referral_partner_id ?: null,
                 'secondary_referral_partner_id' => $request->secondary_referral_partner_id ?: null,
                 'collection_centre_id' => $request->collection_centre_id,
+                'registered_at' => $registeredAt,
+                'sample_collected_at' => $sampleCollectedAt,
                 'status' => 'pending',
                 'total_amount' => $totalAmount,
                 'discount_amount' => $discountAmount,
@@ -182,6 +201,8 @@ class LabOrderController extends Controller
         $order = LabOrder::with([
             'patient',
             'referralPartner',
+            'secondaryReferralPartner',
+            'collectionCentre',
             'creator',
             'orderTests.test.testDepartment',
             'orderTests.results.parameter',
@@ -190,6 +211,211 @@ class LabOrderController extends Controller
         ])->findOrFail($id);
 
         return view('orders.show', compact('order'));
+    }
+
+    public function edit($id)
+    {
+        $this->authorize('orders.edit');
+
+        $order = LabOrder::with([
+            'patient',
+            'referralPartner',
+            'secondaryReferralPartner',
+            'collectionCentre',
+            'orderTests.test.testDepartment',
+            'orderTests.results',
+            'invoice.payments'
+        ])->findOrFail($id);
+
+        if (in_array($order->status, ['released', 'cancelled'])) {
+            return redirect()->route('orders.show', $order->id)
+                ->with('error', "Order {$order->order_number} is in '{$order->status}' status and cannot be edited.");
+        }
+
+        $tests = Test::where('is_active', true)->with('testDepartment')->orderBy('test_name')->get();
+        $partners = ReferralPartner::where('is_active', true)->with('type')->orderBy('name')->get();
+        $centres = \App\Models\CollectionCentre::where('is_active', true)->orderBy('name')->get();
+        $partnerTypes = \App\Models\ReferralPartnerType::where('is_active', true)->get();
+
+        return view('orders.edit', compact('order', 'tests', 'partners', 'centres', 'partnerTypes'));
+    }
+
+    public function update(Request $request, $id)
+    {
+        $this->authorize('orders.edit');
+
+        $order = LabOrder::with([
+            'orderTests.test',
+            'orderTests.results',
+            'invoice.items',
+            'invoice.payments',
+            'referrals'
+        ])->findOrFail($id);
+
+        if (in_array($order->status, ['released', 'cancelled'])) {
+            return redirect()->route('orders.show', $order->id)
+                ->with('error', "Order {$order->order_number} is in '{$order->status}' status and cannot be edited.");
+        }
+
+        $request->validate([
+            'registered_date' => 'required|date',
+            'registered_time' => 'required',
+            'sample_collected_date' => 'nullable|date',
+            'sample_collected_time' => 'nullable',
+            'referral_partner_id' => 'nullable|exists:referral_partners,id',
+            'secondary_referral_partner_id' => 'nullable|exists:referral_partners,id',
+            'collection_centre_id' => 'required|exists:collection_centres,id',
+            'test_ids' => 'required|array|min:1',
+            'test_ids.*' => 'exists:tests,id',
+            'discount_amount' => 'required|numeric|min:0',
+            'discount_type' => 'nullable|in:flat,percentage',
+            'notes' => 'nullable|string',
+        ]);
+
+        return DB::transaction(function () use ($request, $order) {
+            $appTimezone = config('app.timezone', 'Asia/Kolkata');
+            $registeredAt = \Carbon\Carbon::parse($request->registered_date . ' ' . ($request->registered_time ?: '00:00'), $appTimezone);
+            $sampleCollectedAt = $request->filled('sample_collected_date')
+                ? \Carbon\Carbon::parse($request->sample_collected_date . ' ' . ($request->sample_collected_time ?: '00:00'), $appTimezone)
+                : null;
+
+            // Capture old values for audit logging
+            $oldRegisteredAt = $order->registered_at ? $order->registered_at->format('d-M-Y h:i A') : $order->created_at->format('d-M-Y h:i A');
+            $oldSampleCollectedAt = $order->sample_collected_at ? $order->sample_collected_at->format('d-M-Y h:i A') : null;
+            $oldTestIds = $order->orderTests->pluck('test_id')->toArray();
+            $oldTotalAmount = $order->total_amount;
+            $oldNetAmount = $order->net_amount;
+
+            $newTestIds = array_map('intval', $request->test_ids);
+            $toAdd = array_diff($newTestIds, $oldTestIds);
+            $toRemove = array_diff($oldTestIds, $newTestIds);
+
+            // 1. Remove unselected tests
+            if (!empty($toRemove)) {
+                // Safeguard: Check if tests have entered results when order is verified/resulted
+                if (in_array($order->status, ['verified'])) {
+                    $testsWithVerifiedResults = $order->orderTests()
+                        ->whereIn('test_id', $toRemove)
+                        ->where('result_status', 'verified')
+                        ->exists();
+
+                    if ($testsWithVerifiedResults) {
+                        return redirect()->back()->with('error', 'Cannot remove verified tests from an order in verified status. Please use correction workflow.')->withInput();
+                    }
+                }
+
+                OrderTest::where('lab_order_id', $order->id)->whereIn('test_id', $toRemove)->delete();
+            }
+
+            // 2. Add newly selected tests & provision empty result templates
+            if (!empty($toAdd)) {
+                $testsToAdd = Test::whereIn('id', $toAdd)->get();
+                \App\Services\LabOrderService::provisionOrderTestsAndResults($order, $testsToAdd);
+            }
+
+            // 3. Recalculate totals
+            $currentOrderTests = $order->orderTests()->with('test')->get();
+            $totalAmount = $currentOrderTests->sum(function ($ot) {
+                return $ot->test ? (float) $ot->test->price : (float) $ot->price;
+            });
+
+            $discountAmount = (float) $request->discount_amount;
+            if ($request->discount_type === 'percentage') {
+                $discountAmount = ($totalAmount * $discountAmount) / 100;
+            }
+            $netAmount = max(0, $totalAmount - $discountAmount);
+
+            // 4. Update Lab Order
+            $order->update([
+                'referral_partner_id' => $request->referral_partner_id ?: null,
+                'secondary_referral_partner_id' => $request->secondary_referral_partner_id ?: null,
+                'collection_centre_id' => $request->collection_centre_id,
+                'registered_at' => $registeredAt,
+                'sample_collected_at' => $sampleCollectedAt,
+                'total_amount' => $totalAmount,
+                'discount_amount' => $discountAmount,
+                'discount_type' => $request->discount_type,
+                'net_amount' => $netAmount,
+                'notes' => $request->notes,
+            ]);
+
+            // 5. Synchronize Invoice & Invoice Items
+            if ($order->invoice) {
+                $invoice = $order->invoice;
+
+                // Sync items
+                if (!empty($toRemove)) {
+                    $invoice->items()->whereIn('test_id', $toRemove)->delete();
+                }
+
+                if (!empty($toAdd)) {
+                    $testsToAdd = Test::whereIn('id', $toAdd)->get();
+                    foreach ($testsToAdd as $t) {
+                        $invoice->items()->create([
+                            'test_id' => $t->id,
+                            'description' => $t->test_name,
+                            'amount' => $t->price,
+                        ]);
+                    }
+                }
+
+                // Reconcile invoice amounts with existing payments
+                $amountPaid = (float) $invoice->payments()->where('status', 'successful')->sum('amount');
+                $amountDue = max(0, $netAmount - $amountPaid);
+
+                $paymentStatus = 'pending';
+                if ($amountPaid >= $netAmount && $netAmount > 0) {
+                    $paymentStatus = 'paid';
+                } elseif ($amountPaid > 0) {
+                    $paymentStatus = 'partial';
+                }
+
+                $invoice->update([
+                    'subtotal' => $totalAmount,
+                    'discount_amount' => $discountAmount,
+                    'total' => $netAmount,
+                    'amount_paid' => $amountPaid,
+                    'amount_due' => $amountDue,
+                    'payment_status' => $paymentStatus,
+                ]);
+            }
+
+            // 6. Synchronize Referral Incentives
+            $order->referrals()->delete();
+            \App\Services\LabOrderService::createReferralIncentives(
+                $order,
+                $currentOrderTests->pluck('test')->filter(),
+                [$request->referral_partner_id, $request->secondary_referral_partner_id]
+            );
+
+            // 7. Audit Log
+            $addedNames = !empty($toAdd) ? Test::whereIn('id', $toAdd)->pluck('test_name')->toArray() : [];
+            $removedNames = !empty($toRemove) ? Test::whereIn('id', $toRemove)->pluck('test_name')->toArray() : [];
+
+            activity('lab_orders')
+                ->performedOn($order)
+                ->causedBy(auth()->user())
+                ->withProperties([
+                    'old' => [
+                        'registered_at' => $oldRegisteredAt,
+                        'sample_collected_at' => $oldSampleCollectedAt,
+                        'total_amount' => $oldTotalAmount,
+                        'net_amount' => $oldNetAmount,
+                    ],
+                    'new' => [
+                        'registered_at' => $registeredAt->format('d-M-Y h:i A'),
+                        'sample_collected_at' => $sampleCollectedAt ? $sampleCollectedAt->format('d-M-Y h:i A') : null,
+                        'total_amount' => $totalAmount,
+                        'net_amount' => $netAmount,
+                    ],
+                    'tests_added' => $addedNames,
+                    'tests_removed' => $removedNames,
+                ])
+                ->log("Lab Order {$order->order_number} details & test selection updated");
+
+            return redirect()->route('orders.show', $order->id)
+                ->with('success', "Lab Order {$order->order_number} updated successfully.");
+        });
     }
 
     public function cancel($id)

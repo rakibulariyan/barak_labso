@@ -77,6 +77,30 @@
                     </div>
 
                     <div class="form-group">
+                        <label class="font-weight-bold mb-1">Test Registered On <span class="text-danger">*</span></label>
+                        <div class="row no-gutters">
+                            <div class="col-7 pr-1">
+                                <input type="date" name="registered_date" id="registered_date" class="form-control" value="{{ old('registered_date', now()->timezone(config('app.timezone', 'Asia/Kolkata'))->format('Y-m-d')) }}" required>
+                            </div>
+                            <div class="col-5 pl-1">
+                                <input type="time" name="registered_time" id="registered_time" class="form-control" value="{{ old('registered_time', now()->timezone(config('app.timezone', 'Asia/Kolkata'))->format('H:i')) }}" required>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="font-weight-bold mb-1">Sample Collected On</label>
+                        <div class="row no-gutters">
+                            <div class="col-7 pr-1">
+                                <input type="date" name="sample_collected_date" id="sample_collected_date" class="form-control" value="{{ old('sample_collected_date', now()->timezone(config('app.timezone', 'Asia/Kolkata'))->format('Y-m-d')) }}">
+                            </div>
+                            <div class="col-5 pl-1">
+                                <input type="time" name="sample_collected_time" id="sample_collected_time" class="form-control" value="{{ old('sample_collected_time', now()->timezone(config('app.timezone', 'Asia/Kolkata'))->format('H:i')) }}">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
                         <label for="notes">Internal Notes/Patient History</label>
                         <textarea name="notes" id="notes" rows="3" class="form-control" placeholder="Symptoms, fasting state, remarks...">{{ old('notes') }}</textarea>
                     </div>

@@ -15,6 +15,8 @@ class LabOrder extends Model
         'referral_partner_id',
         'secondary_referral_partner_id',
         'collection_centre_id',
+        'registered_at',
+        'sample_collected_at',
         'status',
         'total_amount',
         'discount_amount',
@@ -27,6 +29,8 @@ class LabOrder extends Model
     protected function casts(): array
     {
         return [
+            'registered_at' => 'datetime',
+            'sample_collected_at' => 'datetime',
             'total_amount' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'net_amount' => 'decimal:2',

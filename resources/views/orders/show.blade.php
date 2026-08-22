@@ -22,23 +22,32 @@
                         <span class="info-box-icon bg-light img-circle p-3" style="font-size: 2.2rem;"><i class="fas fa-user-injured text-primary"></i></span>
                     </div>
                     <div class="col">
-                        <h4 class="font-weight-bold mb-1">{{ $order->patient->name }}</h4>
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h4 class="font-weight-bold mb-0">{{ $order->patient->name }}</h4>
+                            @if(!in_array($order->status, ['released', 'cancelled']))
+                                @can('orders.edit')
+                                    <a href="{{ route('orders.edit', $order->id) }}" class="btn btn-sm btn-primary font-weight-bold shadow-sm">
+                                        <i class="fas fa-edit mr-1"></i> Edit Request & Tests
+                                    </a>
+                                @endcan
+                            @endif
+                        </div>
                         <p class="text-muted mb-2">
                             <span class="badge badge-info mr-2">Patient ID: {{ $order->patient->patient_id }}</span>
                             <span>{{ ucfirst($order->patient->gender) }} ({{ $order->patient->getAgeDisplayOn($order->created_at) }})</span> | 
                             <span>Mobile: {{ $order->patient->mobile }}</span>
                         </p>
                         <div class="row text-sm">
-                            <div class="col-sm-3">
+                            <div class="col-sm-3 mb-1">
                                 <strong>Referred By:</strong> {{ $order->referralPartner->name ?? 'Self / Direct' }}
                             </div>
-                            <div class="col-sm-3">
+                            <div class="col-sm-3 mb-1">
                                 <strong>Secondary Referral:</strong> {{ $order->secondaryReferralPartner->name ?? 'None' }}
                             </div>
-                            <div class="col-sm-3">
+                            <div class="col-sm-3 mb-1">
                                 <strong>Sample Collected At:</strong> {{ $order->collectionCentre->name ?? 'N/A' }}
                             </div>
-                            <div class="col-sm-3">
+                            <div class="col-sm-3 mb-1">
                                 <strong>Request Status:</strong> 
                                 @php
                                     $badge = 'secondary';
@@ -50,10 +59,14 @@
                                 @endphp
                                 <span class="badge badge-{{ $badge }}">{{ ucfirst($order->status) }}</span>
                             </div>
-                        </div>
-                        <div class="row text-sm mt-2">
-                            <div class="col-12">
-                                <strong>Created By:</strong> {{ $order->creator->name }} on {{ $order->created_at->format('d-M-Y H:i') }}
+                            <div class="col-sm-3 mt-2">
+                                <strong>Test Registered On:</strong> {{ $order->registered_at ? $order->registered_at->format('d-M-Y h:i A') : $order->created_at->format('d-M-Y h:i A') }}
+                            </div>
+                            <div class="col-sm-3 mt-2">
+                                <strong>Sample Collected On:</strong> {{ $order->sample_collected_at ? $order->sample_collected_at->format('d-M-Y h:i A') : ($order->registered_at ? $order->registered_at->format('d-M-Y h:i A') : $order->created_at->format('d-M-Y h:i A')) }}
+                            </div>
+                            <div class="col-sm-6 mt-2">
+                                <strong>Created By:</strong> {{ $order->creator->name ?? 'System' }} on {{ $order->created_at->format('d-M-Y H:i') }}
                             </div>
                         </div>
                     </div>

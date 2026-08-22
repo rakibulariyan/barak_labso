@@ -244,9 +244,10 @@
                         </div>
                     </div>
 
-                    <!-- Row 2: Collection Centre -->
+                    <!-- Row 2: Collection Centre & Timestamps -->
                     <div class="row">
-                        <div class="col-md-6 mb-3">
+                        <!-- Sample Collected At (Collection Centre / Location) -->
+                        <div class="col-md-4 mb-3">
                             <div class="form-group mb-0">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <label class="font-weight-bold mb-0">Sample Collected At <span class="text-danger">*</span></label>
@@ -260,6 +261,38 @@
                                         <option value="{{ $centre->id }}" {{ $centre->name === 'Barak Pathology Lab — Main Centre' ? 'selected' : '' }}>{{ $centre->name }}</option>
                                     @endforeach
                                 </select>
+                            </div>
+                        </div>
+
+                        <!-- Test Registered On (Date & Time) -->
+                        <div class="col-md-4 mb-3">
+                            <div class="form-group mb-0">
+                                <label class="font-weight-bold mb-1">Test Registered On <span class="text-danger">*</span></label>
+                                <div class="row no-gutters">
+                                    <div class="col-7 pr-1">
+                                        <input type="date" name="registered_date" id="registered_date" class="form-control" value="{{ old('registered_date', now()->timezone(config('app.timezone', 'Asia/Kolkata'))->format('Y-m-d')) }}" required>
+                                    </div>
+                                    <div class="col-5 pl-1">
+                                        <input type="time" name="registered_time" id="registered_time" class="form-control" value="{{ old('registered_time', now()->timezone(config('app.timezone', 'Asia/Kolkata'))->format('H:i')) }}" required>
+                                    </div>
+                                </div>
+                                <small class="text-muted">Registration date & time</small>
+                            </div>
+                        </div>
+
+                        <!-- Sample Collected On (Date & Time) -->
+                        <div class="col-md-4 mb-3">
+                            <div class="form-group mb-0">
+                                <label class="font-weight-bold mb-1">Sample Collected On</label>
+                                <div class="row no-gutters">
+                                    <div class="col-7 pr-1">
+                                        <input type="date" name="sample_collected_date" id="sample_collected_date" class="form-control" value="{{ old('sample_collected_date', now()->timezone(config('app.timezone', 'Asia/Kolkata'))->format('Y-m-d')) }}">
+                                    </div>
+                                    <div class="col-5 pl-1">
+                                        <input type="time" name="sample_collected_time" id="sample_collected_time" class="form-control" value="{{ old('sample_collected_time', now()->timezone(config('app.timezone', 'Asia/Kolkata'))->format('H:i')) }}">
+                                    </div>
+                                </div>
+                                <small class="text-muted">Sample collection date & time</small>
                             </div>
                         </div>
                     </div>
