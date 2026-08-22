@@ -165,12 +165,29 @@
             letter-spacing: 2px;
             margin-top: 20px;
             color: #555555;
-            text-transform: uppercase;
-            page-break-inside: avoid;
+        @if(\App\Models\Setting::get('report_watermark'))
+        .watermark {
+            position: fixed;
+            top: 35%;
+            left: 20%;
+            width: 60%;
+            opacity: 0.07;
+            z-index: -1000;
+            text-align: center;
         }
+        .watermark img {
+            max-width: 100%;
+            height: auto;
+        }
+        @endif
     </style>
 </head>
 <body>
+    @if(\App\Models\Setting::get('report_watermark') && file_exists(public_path('storage/' . \App\Models\Setting::get('report_watermark'))))
+    <div class="watermark">
+        <img src="{{ public_path('storage/' . \App\Models\Setting::get('report_watermark')) }}" alt="Watermark">
+    </div>
+    @endif
 
     @php
         $sampleTypes = [];

@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Dashboard') | {{ \App\Models\Setting::get('lab_name', 'Barak Lab') }}</title>
+    <title>@yield('title', 'Dashboard') | {{ \App\Models\Setting::get('site_title') ?: \App\Models\Setting::get('lab_name', 'Barak Lab') }}</title>
 
     @if(\App\Models\Setting::get('lab_favicon'))
         <link rel="icon" type="image/png" href="{{ asset('storage/' . \App\Models\Setting::get('lab_favicon')) }}">
@@ -113,7 +113,7 @@
     <aside class="main-sidebar sidebar-dark-primary elevation-4">
         <!-- Brand Logo -->
         @php
-            $sidebarBrand = \App\Models\Setting::get('lab_name', 'Barak Pathology Lab');
+            $sidebarBrand = \App\Models\Setting::get('site_title') ?: \App\Models\Setting::get('lab_name', 'Barak Pathology Lab');
             $sidebarInitials = strtoupper(substr(trim($sidebarBrand), 0, 2));
             $sidebarLogo = \App\Models\Setting::get('lab_logo');
         @endphp
@@ -223,7 +223,7 @@
 
     <!-- Main Footer -->
     <footer class="main-footer">
-        <strong>Copyright &copy; {{ date('Y') }} <a href="#">{{ \App\Models\Setting::get('lab_name', 'Barak Lab') }}</a>.</strong>
+        <strong>Copyright &copy; {{ date('Y') }} <a href="#">{{ \App\Models\Setting::get('site_title') ?: \App\Models\Setting::get('lab_name', 'Barak Lab') }}</a>.</strong>
         All rights reserved.
     </footer>
 </div>

@@ -191,13 +191,21 @@
             $testNamesString = implode(', ', $testNames);
         @endphp
 
+        @php
+            $reportLogo = \App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo');
+        @endphp
         <div class="invoice-container">
             <table class="header-table">
                 <tr>
-                    <td class="lab-name">
+                    @if($reportLogo && file_exists(public_path('storage/' . $reportLogo)))
+                        <td style="width: 65px; vertical-align: middle; padding-right: 8px;">
+                            <img src="{{ public_path('storage/' . $reportLogo) }}" alt="Logo" style="max-height: 50px; max-width: 65px; object-fit: contain;">
+                        </td>
+                    @endif
+                    <td class="lab-name" style="vertical-align: middle;">
                         {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
                     </td>
-                    <td class="lab-details">
+                    <td class="lab-details" style="vertical-align: middle;">
                         {{ \App\Models\Setting::get('lab_address', '123 Medical Blvd, Delhi') }}<br>
                         Phone: {{ \App\Models\Setting::get('lab_phone', '+91 98765 43210') }} | Email: {{ \App\Models\Setting::get('lab_email', 'contact@baraklab.com') }}
                     </td>

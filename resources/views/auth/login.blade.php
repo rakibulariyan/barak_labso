@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Log In | {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}</title>
+    <title>Log In | {{ \App\Models\Setting::get('site_title') ?: \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}</title>
     @if(\App\Models\Setting::get('lab_favicon'))
       <link class="favicon" rel="icon" type="image/png" href="{{ asset('storage/' . \App\Models\Setting::get('lab_favicon')) }}">
     @else
@@ -372,7 +372,7 @@
                 <!-- Brand -->
                 @php
                   $authLogoUrl = \App\Models\Setting::get('lab_logo');
-                  $authSiteName = \App\Models\Setting::get('lab_name', 'Barak Pathology Lab');
+                  $authSiteName = \App\Models\Setting::get('site_title') ?: \App\Models\Setting::get('lab_name', 'Barak Pathology Lab');
                 @endphp
                 <div class="brand">
                     @if($authLogoUrl)

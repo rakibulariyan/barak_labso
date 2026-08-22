@@ -108,6 +108,8 @@ Route::middleware('auth')->group(function () {
     // Settings
     Route::get('/settings', [\App\Http\Controllers\SettingController::class, 'index'])->name('settings.index');
     Route::post('/settings', [\App\Http\Controllers\SettingController::class, 'update'])->name('settings.update');
+    Route::get('/settings/test-print', [\App\Http\Controllers\SettingController::class, 'testPrint'])->name('settings.test-print');
+    Route::get('/settings/preview', [\App\Http\Controllers\SettingController::class, 'previewReport'])->name('settings.preview');
 
     // Test Departments
     Route::resource('test-departments', \App\Http\Controllers\TestDepartmentController::class);
