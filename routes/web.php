@@ -103,7 +103,12 @@ Route::middleware('auth')->group(function () {
 
     // User Access (Roles & Permissions)
     Route::get('/roles', [\App\Http\Controllers\RoleController::class, 'index'])->name('roles.index');
+    Route::post('/roles', [\App\Http\Controllers\RoleController::class, 'store'])->name('roles.store');
+    Route::get('/roles/matrix', [\App\Http\Controllers\RoleController::class, 'matrix'])->name('roles.matrix');
+    Route::post('/roles/matrix', [\App\Http\Controllers\RoleController::class, 'updateMatrix'])->name('roles.matrix.update');
+    Route::get('/roles/{id}/edit', [\App\Http\Controllers\RoleController::class, 'edit'])->name('roles.edit');
     Route::put('/roles/{id}', [\App\Http\Controllers\RoleController::class, 'update'])->name('roles.update');
+    Route::delete('/roles/{id}', [\App\Http\Controllers\RoleController::class, 'destroy'])->name('roles.destroy');
 
     // Settings
     Route::get('/settings', [\App\Http\Controllers\SettingController::class, 'index'])->name('settings.index');

@@ -24,18 +24,32 @@ class AppServiceProvider extends ServiceProvider
     {
         \Illuminate\Pagination\Paginator::useBootstrapFour();
 
-        // Dynamically register permissions as Gates
+        // Authoritative Gate::before authorization:
+        // 1. Active users with 'admin' role get full super-admin access
+        // 2. Active users with assigned permissions pass Gate checks dynamically
+        \Illuminate\Support\Facades\Gate::before(function ($user, $ability) {
+            if ($user && $user->status === 'active') {
+                if ($user->hasRole('admin')) {
+                    return true;
+                }
+                if ($user->hasPermission($ability)) {
+                    return true;
+                }
+            }
+        });
+
+        // Register permissions as individual Gates for backward compatibility
         try {
             if (Schema::hasTable('permissions')) {
                 $permissions = Permission::with('roles')->get();
                 foreach ($permissions as $permission) {
-                    Gate::define($permission->slug, function ($user) use ($permission) {
+                    \Illuminate\Support\Facades\Gate::define($permission->slug, function ($user) use ($permission) {
                         return $user->hasPermission($permission->slug);
                     });
                 }
             }
         } catch (\Exception $e) {
-            // Avoid failing during migrations / composer dumps
+            // Avoid failing during migrations
         }
     }
 }
