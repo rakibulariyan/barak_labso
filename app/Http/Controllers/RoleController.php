@@ -150,6 +150,8 @@ class RoleController extends Controller
             $addedSlugs = Permission::whereIn('id', $addedPermIds)->pluck('slug')->toArray();
             $removedSlugs = Permission::whereIn('id', $removedPermIds)->pluck('slug')->toArray();
 
+            $summaryDesc = "{$role->name} role permissions updated: " . count($addedSlugs) . " permission(s) added, " . count($removedSlugs) . " permission(s) removed.";
+
             activity('roles')
                 ->performedOn($role)
                 ->causedBy(auth()->user())
@@ -160,7 +162,7 @@ class RoleController extends Controller
                     'permissions_removed' => $removedSlugs,
                     'total_assigned' => count($newPermIds),
                 ])
-                ->log("Updated permissions for role: {$role->name} (+".count($addedSlugs).", -".count($removedSlugs).")");
+                ->log($summaryDesc);
         }
 
         return redirect()->route('roles.index')->with('success', "Role '{$role->name}' permissions updated successfully.");
