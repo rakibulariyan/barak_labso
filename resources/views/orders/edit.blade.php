@@ -202,7 +202,7 @@
                                 </div>
                                 <div class="card-body p-2" id="selected-tests-container" style="height: 380px; overflow-y: auto;">
                                     <div id="selected-tests-list">
-                                        <!-- Selected test cards dynamically rendered via JavaScript -->
+                                        <!-- Selected test cards dynamically rendered from canonical selectedTestIds -->
                                     </div>
                                     <div id="selected-empty-state" class="text-center text-muted py-5 px-3 small" style="display: none;">
                                         <i class="fas fa-vial fa-2x mb-2 text-muted opacity-5"></i>
@@ -271,34 +271,17 @@
                                     <!-- Available Tests Scroll List -->
                                     <div id="available-tests-container" style="height: 290px; overflow-y: auto;" class="border rounded p-1 bg-light">
                                         <div id="available-tests-list">
-                                            @php
-                                                $selectedTestIds = old('test_ids', $order->orderTests->pluck('test_id')->toArray());
-                                            @endphp
-
                                             @foreach($tests as $test)
                                                 @php
-                                                    $isSelected = in_array($test->id, $selectedTestIds);
                                                     $deptName = $test->testDepartment->name ?? 'General';
                                                     $sampleType = $test->sample_type ?? '';
                                                 @endphp
-                                                <div class="available-test-row p-2 mb-1 border rounded bg-white d-flex justify-content-between align-items-center {{ $isSelected ? 'is-selected' : '' }}"
-                                                     data-id="{{ $test->id }}"
-                                                     data-name="{{ strtolower($test->test_name) }}"
-                                                     data-code="{{ strtolower($test->test_code) }}"
-                                                     data-dept="{{ strtolower($deptName) }}"
-                                                     data-sample="{{ strtolower($sampleType) }}"
-                                                     data-price="{{ (float)$test->price }}"
-                                                     data-display-name="{{ $test->test_name }}"
-                                                     data-display-code="{{ $test->test_code }}"
-                                                     data-display-dept="{{ $deptName }}"
-                                                     data-display-sample="{{ $sampleType }}">
+                                                <div class="available-test-row p-2 mb-1 border rounded bg-white d-flex justify-content-between align-items-center"
+                                                     id="avail-row-{{ $test->id }}"
+                                                     data-test-id="{{ $test->id }}">
                                                     <div class="d-flex align-items-center mr-2 text-truncate flex-grow-1">
-                                                        <span class="select-indicator mr-2">
-                                                            @if($isSelected)
-                                                                <i class="fas fa-check-circle text-success"></i>
-                                                            @else
-                                                                <i class="far fa-circle text-muted"></i>
-                                                            @endif
+                                                        <span class="select-indicator mr-2" id="avail-indicator-{{ $test->id }}">
+                                                            <i class="far fa-circle text-muted"></i>
                                                         </span>
                                                         <div class="text-truncate">
                                                             <strong class="d-block text-dark text-truncate" style="font-size: 0.85rem;">{{ $test->test_name }}</strong>
@@ -312,12 +295,11 @@
                                                     </div>
                                                     <div class="d-flex align-items-center flex-shrink-0">
                                                         <span class="badge badge-light border text-dark font-weight-bold mr-2" style="font-size: 0.82rem;">₹{{ number_format($test->price, 2) }}</span>
-                                                        <button type="button" class="btn btn-xs {{ $isSelected ? 'btn-success disabled' : 'btn-primary' }} font-weight-bold btn-add-test px-2" {{ $isSelected ? 'disabled' : '' }}>
-                                                            @if($isSelected)
-                                                                <i class="fas fa-check mr-1"></i> Selected
-                                                            @else
-                                                                <i class="fas fa-plus mr-1"></i> Add
-                                                            @endif
+                                                        <button type="button" 
+                                                                class="btn btn-xs btn-primary font-weight-bold btn-add-test px-2"
+                                                                id="avail-btn-{{ $test->id }}"
+                                                                data-test-id="{{ $test->id }}">
+                                                            <i class="fas fa-plus mr-1"></i> Add
                                                         </button>
                                                     </div>
                                                 </div>
@@ -334,7 +316,7 @@
 
                     <!-- Hidden Inputs for Form Submission -->
                     <div id="hidden-inputs-container">
-                        <!-- Populated by JavaScript with <input type="hidden" name="test_ids[]" value="..."> -->
+                        <!-- Synchronized with selectedTestIds -->
                     </div>
 
                     <!-- Discount and Financial Summary -->
@@ -433,7 +415,7 @@
     background-color: rgba(40, 167, 69, 0.06) !important;
     border-color: #a5d6a7 !important;
 }
-.btn-remove-item {
+.btn-remove-selected {
     line-height: 1;
 }
 </style>
@@ -447,12 +429,26 @@ $(document).ready(function() {
     let isFormDirty = false;
     const totalPaid = {{ (float)($order->invoice ? $order->invoice->amount_paid : 0) }};
 
-    // Global in-memory selected test IDs Set
-    let selectedSet = new Set([
-        @foreach($selectedTestIds as $sId)
-            {{ (int)$sId }},
+    // 1. MASTER TEST CATALOG (Lookup table indexed by ID)
+    const testsMaster = {
+        @foreach($tests as $t)
+            {{ $t->id }}: {
+                id: {{ $t->id }},
+                name: @json($t->test_name),
+                code: @json($t->test_code),
+                department: @json($t->testDepartment->name ?? 'General'),
+                sample_type: @json($t->sample_type ?? ''),
+                price: {{ (float)$t->price }}
+            },
         @endforeach
-    ]);
+    };
+
+    // 2. CANONICAL SINGLE SOURCE OF TRUTH (Array of integer test IDs)
+    let selectedTestIds = [
+        @foreach(old('test_ids', $order->orderTests->pluck('test_id')->toArray()) as $tid)
+            {{ (int)$tid }},
+        @endforeach
+    ];
 
     function showToast(msg, isSuccess = true) {
         let toast = $('#selection-toast');
@@ -466,71 +462,46 @@ $(document).ready(function() {
         isFormDirty = true;
     });
 
-    // Synchronize Selected Panel, Available Rows & Financial Totals
-    function syncTwoPanelWorkspace(actionMessage = null) {
+    // 3. MASTER RENDER WORKSPACE: Derived strictly from selectedTestIds
+    function renderWorkspace(actionMsg = null) {
+        const count = selectedTestIds.length;
         let grossSubtotal = 0;
-        let selectedCount = selectedSet.size;
         let selectedCardsHtml = '';
         let hiddenInputsHtml = '';
 
-        // Iterate through all available rows to get test metadata
-        $('.available-test-row').each(function() {
-            let row = $(this);
-            let testId = parseInt(row.data('id'), 10);
-            let isSelected = selectedSet.has(testId);
-            let price = parseFloat(row.data('price')) || 0;
-            let name = row.data('display-name');
-            let code = row.data('display-code');
-            let dept = row.data('display-dept');
+        // Render Left Panel (Selected Tests) & Accumulate Totals
+        selectedTestIds.forEach(function(testId) {
+            const test = testsMaster[testId];
+            if (test) {
+                grossSubtotal += test.price;
+                hiddenInputsHtml += `<input type="hidden" name="test_ids[]" value="${test.id}">`;
 
-            if (isSelected) {
-                grossSubtotal += price;
-                hiddenInputsHtml += `<input type="hidden" name="test_ids[]" value="${testId}">`;
-
-                // Build Selected Test Card
                 selectedCardsHtml += `
                     <div class="selected-test-card mb-2 p-2 border border-success rounded bg-white shadow-xs d-flex justify-content-between align-items-center">
                         <div class="d-flex align-items-start mr-2 text-truncate">
                             <span class="text-success font-weight-bold mr-2 mt-1"><i class="fas fa-check-circle"></i></span>
                             <div class="text-truncate">
-                                <strong class="d-block text-dark text-truncate" style="font-size: 0.86rem;">${name}</strong>
-                                <small class="text-muted text-truncate d-block">${code} • ${dept}</small>
+                                <strong class="d-block text-dark text-truncate" style="font-size: 0.86rem;">${test.name}</strong>
+                                <small class="text-muted text-truncate d-block">${test.code} • ${test.department}</small>
                             </div>
                         </div>
                         <div class="text-right flex-shrink-0">
-                            <span class="badge badge-secondary font-weight-bold d-block mb-1">₹${price.toFixed(2)}</span>
-                            <button type="button" class="btn btn-xs btn-outline-danger btn-remove-item px-2 py-0" data-id="${testId}" title="Remove test">
+                            <span class="badge badge-secondary font-weight-bold d-block mb-1">₹${test.price.toFixed(2)}</span>
+                            <button type="button" class="btn btn-xs btn-outline-danger btn-remove-selected px-2 py-0" data-test-id="${test.id}" title="Remove test">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
                     </div>
                 `;
-
-                // Update Available Row state
-                row.addClass('is-selected');
-                row.find('.select-indicator').html('<i class="fas fa-check-circle text-success"></i>');
-                row.find('.btn-add-test')
-                   .removeClass('btn-primary')
-                   .addClass('btn-success disabled')
-                   .prop('disabled', true)
-                   .html('<i class="fas fa-check mr-1"></i> Selected');
-            } else {
-                row.removeClass('is-selected');
-                row.find('.select-indicator').html('<i class="far fa-circle text-muted"></i>');
-                row.find('.btn-add-test')
-                   .removeClass('btn-success disabled')
-                   .addClass('btn-primary')
-                   .prop('disabled', false)
-                   .html('<i class="fas fa-plus mr-1"></i> Add');
             }
         });
 
-        // Update counts
-        $('#summary-selected-count').text(selectedCount);
-        $('#panel-selected-count').text(selectedCount);
+        // Update Left Panel DOM
+        $('#panel-selected-count').text(count);
+        $('#summary-selected-count').text(count);
         $('#hidden-inputs-container').html(hiddenInputsHtml);
 
-        if (selectedCount === 0) {
+        if (count === 0) {
             $('#selected-tests-list').html('');
             $('#selected-empty-state').show();
             $('#btn-save-order').prop('disabled', true);
@@ -539,6 +510,29 @@ $(document).ready(function() {
             $('#selected-tests-list').html(selectedCardsHtml);
             $('#btn-save-order').prop('disabled', false);
         }
+
+        // Update Right Panel (Available Tests) Rows state
+        $('.available-test-row').each(function() {
+            const row = $(this);
+            const testId = parseInt(row.data('test-id'), 10);
+            const isSelected = selectedTestIds.includes(testId);
+            const indicator = $(`#avail-indicator-${testId}`);
+            const btn = $(`#avail-btn-${testId}`);
+
+            if (isSelected) {
+                row.addClass('is-selected');
+                indicator.html('<i class="fas fa-check-circle text-success"></i>');
+                btn.removeClass('btn-primary')
+                   .addClass('btn-success disabled')
+                   .html('<i class="fas fa-check mr-1"></i> Selected');
+            } else {
+                row.removeClass('is-selected');
+                indicator.html('<i class="far fa-circle text-muted"></i>');
+                btn.removeClass('btn-success disabled')
+                   .addClass('btn-primary')
+                   .html('<i class="fas fa-plus mr-1"></i> Add');
+            }
+        });
 
         // Financials calculation
         let discountVal = parseFloat($('#discount_amount').val()) || 0;
@@ -555,7 +549,7 @@ $(document).ready(function() {
         let netTotal = Math.max(0, grossSubtotal - discountCalculated);
         let dueBalance = Math.max(0, netTotal - totalPaid);
 
-        // Update Summary Bar & Billing Block
+        // Update Summary Metric Cards & Billing Block
         $('#summary-gross-subtotal').text('₹' + grossSubtotal.toFixed(2));
         $('#summary-discount').text('-₹' + discountCalculated.toFixed(2));
         $('#summary-net-payable').text('₹' + netTotal.toFixed(2));
@@ -565,75 +559,104 @@ $(document).ready(function() {
         $('#lbl-net-total').text('₹' + netTotal.toFixed(2));
         $('#lbl-due-balance').text('₹' + dueBalance.toFixed(2));
 
-        if (actionMessage) {
-            showToast(actionMessage, true);
+        if (actionMsg) {
+            showToast(actionMsg, true);
         }
     }
 
-    // Add test when clicking available row or its + button
-    $(document).on('click', '.available-test-row', function(e) {
-        let row = $(this);
-        let testId = parseInt(row.data('id'), 10);
-        let name = row.data('display-name');
-
-        if (selectedSet.has(testId)) {
-            // Already selected, user may click to remove
-            selectedSet.delete(testId);
-            isFormDirty = true;
-            syncTwoPanelWorkspace(`${name} removed`);
-        } else {
-            selectedSet.add(testId);
-            isFormDirty = true;
-            syncTwoPanelWorkspace(`✓ ${name} added`);
-        }
-    });
-
-    // Remove test from Left Selected Panel [×] button
-    $(document).on('click', '.btn-remove-item', function(e) {
+    // 4. ADD TEST: Direct Click on [+ Add] Button
+    $(document).on('click', '.btn-add-test', function(e) {
+        e.preventDefault();
         e.stopPropagation();
-        let testId = parseInt($(this).data('id'), 10);
-        let row = $(`.available-test-row[data-id="${testId}"]`);
-        let name = row.data('display-name') || 'Test';
-
-        selectedSet.delete(testId);
-        isFormDirty = true;
-        syncTwoPanelWorkspace(`${name} removed`);
-    });
-
-    // Clear All button
-    $('#btn-clear-all').on('click', function() {
-        if (selectedSet.size === 0) return;
-        if (confirm('Are you sure you want to clear all selected diagnostic tests?')) {
-            selectedSet.clear();
+        const testId = parseInt($(this).data('test-id'), 10);
+        if (!selectedTestIds.includes(testId)) {
+            selectedTestIds.push(testId);
             isFormDirty = true;
-            syncTwoPanelWorkspace('All selected tests cleared');
+            renderWorkspace(`✓ ${testsMaster[testId]?.name || 'Test'} added`);
         }
     });
 
-    // Filtering logic for Available Tests Panel
+    // 5. ROW CLICK TOGGLE on Available Test Row
+    $(document).on('click', '.available-test-row', function(e) {
+        // If the button was clicked directly, let the button handler handle it
+        if ($(e.target).closest('.btn-add-test').length > 0) {
+            return;
+        }
+        const testId = parseInt($(this).data('test-id'), 10);
+        if (selectedTestIds.includes(testId)) {
+            // Remove
+            selectedTestIds = selectedTestIds.filter(id => id !== testId);
+            isFormDirty = true;
+            renderWorkspace(`${testsMaster[testId]?.name || 'Test'} removed`);
+        } else {
+            // Add
+            selectedTestIds.push(testId);
+            isFormDirty = true;
+            renderWorkspace(`✓ ${testsMaster[testId]?.name || 'Test'} added`);
+        }
+    });
+
+    // 6. REMOVE TEST: Click on [×] in Left Panel
+    $(document).on('click', '.btn-remove-selected', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const testId = parseInt($(this).data('test-id'), 10);
+        selectedTestIds = selectedTestIds.filter(id => id !== testId);
+        isFormDirty = true;
+        renderWorkspace(`${testsMaster[testId]?.name || 'Test'} removed`);
+    });
+
+    // 7. CLEAR ALL
+    $('#btn-clear-all').on('click', function() {
+        if (selectedTestIds.length === 0) return;
+        if (confirm('Are you sure you want to clear all selected diagnostic tests?')) {
+            selectedTestIds = [];
+            isFormDirty = true;
+            renderWorkspace('All selected tests cleared');
+        }
+    });
+
+    // 8. SELECT ALL VISIBLE TESTS
+    $('#btn-select-all-visible').on('click', function() {
+        let newlyAdded = 0;
+        $('.available-test-row:visible').each(function() {
+            const testId = parseInt($(this).data('test-id'), 10);
+            if (!selectedTestIds.includes(testId)) {
+                selectedTestIds.push(testId);
+                newlyAdded++;
+            }
+        });
+
+        if (newlyAdded > 0) {
+            isFormDirty = true;
+            renderWorkspace(`Selected ${newlyAdded} visible tests`);
+        } else {
+            showToast('All visible tests are already selected');
+        }
+    });
+
+    // 9. SEARCH & FILTERS (Visibility Only — Never mutates selectedTestIds)
     function applyAvailableFilters() {
-        let searchQ = $('#test-search-input').val().toLowerCase().trim();
-        let deptVal = $('#filter-department').val().toLowerCase().trim();
-        let sampleVal = $('#filter-sample-type').val().toLowerCase().trim();
+        const q = $('#test-search-input').val().toLowerCase().trim();
+        const dept = $('#filter-department').val().toLowerCase().trim();
+        const sample = $('#filter-sample-type').val().toLowerCase().trim();
 
         let visibleCount = 0;
 
         $('.available-test-row').each(function() {
-            let row = $(this);
-            let name = row.data('name') || '';
-            let code = row.data('code') || '';
-            let dept = row.data('dept') || '';
-            let sample = row.data('sample') || '';
+            const testId = parseInt($(this).data('test-id'), 10);
+            const t = testsMaster[testId];
+            if (!t) return;
 
-            let matchSearch = (searchQ === '') || name.includes(searchQ) || code.includes(searchQ) || dept.includes(searchQ);
-            let matchDept = (deptVal === '') || (dept === deptVal);
-            let matchSample = (sampleVal === '') || (sample === sampleVal);
+            const matchQ = !q || t.name.toLowerCase().includes(q) || t.code.toLowerCase().includes(q) || t.department.toLowerCase().includes(q);
+            const matchDept = !dept || t.department.toLowerCase() === dept;
+            const matchSample = !sample || t.sample_type.toLowerCase() === sample;
 
-            if (matchSearch && matchDept && matchSample) {
-                row.show();
+            if (matchQ && matchDept && matchSample) {
+                $(this).show();
                 visibleCount++;
             } else {
-                row.hide();
+                $(this).hide();
             }
         });
 
@@ -645,32 +668,29 @@ $(document).ready(function() {
         }
     }
 
-    // Debounced search
     let searchDebounceTimer = null;
     $('#test-search-input').on('input', function() {
         clearTimeout(searchDebounceTimer);
         searchDebounceTimer = setTimeout(applyAvailableFilters, 150);
     });
 
-    // Department & Sample Type dropdown filters
     $('#filter-department').on('change', function() {
-        let selectedDept = $(this).val();
+        const selectedDept = $(this).val();
         $('.quick-chip').removeClass('active');
         $(`.quick-chip[data-dept="${selectedDept}"]`).addClass('active');
         applyAvailableFilters();
     });
+
     $('#filter-sample-type').on('change', applyAvailableFilters);
 
-    // Quick chip click
     $(document).on('click', '.quick-chip', function() {
-        let dept = $(this).data('dept');
+        const dept = $(this).data('dept');
         $('.quick-chip').removeClass('active');
         $(this).addClass('active');
         $('#filter-department').val(dept);
         applyAvailableFilters();
     });
 
-    // Reset Filters button
     $('#btn-reset-filters').on('click', function() {
         $('#test-search-input').val('');
         $('#filter-department').val('');
@@ -681,33 +701,14 @@ $(document).ready(function() {
         showToast('Filters reset');
     });
 
-    // Select All Visible Tests
-    $('#btn-select-all-visible').on('click', function() {
-        let addedCount = 0;
-        $('.available-test-row:visible').each(function() {
-            let testId = parseInt($(this).data('id'), 10);
-            if (!selectedSet.has(testId)) {
-                selectedSet.add(testId);
-                addedCount++;
-            }
-        });
-
-        if (addedCount > 0) {
-            isFormDirty = true;
-            syncTwoPanelWorkspace(`Selected ${addedCount} visible tests`);
-        } else {
-            showToast('All visible tests are already selected');
-        }
-    });
-
-    // Discount change recalculation
+    // Discount change triggers
     $(document).on('input', '#discount_amount', function() {
         isFormDirty = true;
-        syncTwoPanelWorkspace();
+        renderWorkspace();
     });
     $(document).on('change', '#discount_type', function() {
         isFormDirty = true;
-        syncTwoPanelWorkspace();
+        renderWorkspace();
     });
 
     // Unsaved changes warning
@@ -730,8 +731,8 @@ $(document).ready(function() {
         }
     });
 
-    // Initialize Two-Panel Workspace on page load
-    syncTwoPanelWorkspace();
+    // INITIAL RENDER ON PAGE LOAD
+    renderWorkspace();
     applyAvailableFilters();
 });
 </script>
