@@ -233,11 +233,13 @@ class LabOrderController extends Controller
         }
 
         $tests = Test::where('is_active', true)->with('testDepartment')->orderBy('test_name')->get();
+        $departments = \App\Models\TestDepartment::where('is_active', true)->orderBy('name')->get();
+        $sampleTypes = Test::whereNotNull('sample_type')->where('sample_type', '!=', '')->distinct()->pluck('sample_type')->sort()->values();
         $partners = ReferralPartner::where('is_active', true)->with('type')->orderBy('name')->get();
         $centres = \App\Models\CollectionCentre::where('is_active', true)->orderBy('name')->get();
         $partnerTypes = \App\Models\ReferralPartnerType::where('is_active', true)->get();
 
-        return view('orders.edit', compact('order', 'tests', 'partners', 'centres', 'partnerTypes'));
+        return view('orders.edit', compact('order', 'tests', 'departments', 'sampleTypes', 'partners', 'centres', 'partnerTypes'));
     }
 
     public function update(Request $request, $id)
@@ -290,18 +292,25 @@ class LabOrderController extends Controller
             $toAdd = array_diff($newTestIds, $oldTestIds);
             $toRemove = array_diff($oldTestIds, $newTestIds);
 
-            // 1. Remove unselected tests
+            // 1. Remove unselected tests with safeguard against deleting existing entered results
             if (!empty($toRemove)) {
-                // Safeguard: Check if tests have entered results when order is verified/resulted
-                if (in_array($order->status, ['verified'])) {
-                    $testsWithVerifiedResults = $order->orderTests()
-                        ->whereIn('test_id', $toRemove)
-                        ->where('result_status', 'verified')
-                        ->exists();
+                // Safeguard: Check if any of these order tests have non-empty results entered or verified
+                $testsWithEnteredResults = $order->orderTests()
+                    ->whereIn('test_id', $toRemove)
+                    ->where(function ($q) {
+                        $q->whereIn('result_status', ['entered', 'submitted', 'verified'])
+                          ->orWhereHas('results', function ($rq) {
+                              $rq->whereNotNull('value')->where('value', '!=', '');
+                          });
+                    })
+                    ->with('test')
+                    ->get();
 
-                    if ($testsWithVerifiedResults) {
-                        return redirect()->back()->with('error', 'Cannot remove verified tests from an order in verified status. Please use correction workflow.')->withInput();
-                    }
+                if ($testsWithEnteredResults->isNotEmpty()) {
+                    $testNames = $testsWithEnteredResults->pluck('test.test_name')->filter()->implode(', ');
+                    return redirect()->back()
+                        ->with('error', "Test(s) [{$testNames}] already have diagnostic results entered and cannot be removed directly. Please use the clinical result correction/cancellation workflow.")
+                        ->withInput();
                 }
 
                 OrderTest::where('lab_order_id', $order->id)->whereIn('test_id', $toRemove)->delete();
