@@ -139,6 +139,31 @@ class AuditController extends Controller
         return view('audit.logs', compact('logs', 'users', 'components', 'dateRange'));
     }
 
+    public function destroy($id)
+    {
+        $this->authorize('audit.view');
+
+        $log = Activity::findOrFail($id);
+        $desc = $log->description;
+        $log->delete();
+
+        return redirect()->back()->with('success', "Audit log record #{$id} deleted successfully.");
+    }
+
+    public function bulkDestroy(Request $request)
+    {
+        $this->authorize('audit.view');
+
+        $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'required|integer|exists:activity_log,id',
+        ]);
+
+        $count = Activity::whereIn('id', $request->ids)->delete();
+
+        return redirect()->back()->with('success', "Successfully deleted {$count} selected audit log record(s).");
+    }
+
     /**
      * Map model subject type or log name to friendly display name.
      */

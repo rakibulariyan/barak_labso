@@ -119,11 +119,20 @@
         <!-- Audit Log Table Card -->
         <div class="card card-outline card-danger shadow-sm border-0">
             <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap">
-                <h5 class="m-0 font-weight-bold text-danger">
-                    <i class="fas fa-shield-alt mr-2"></i>System Operations Activity Logs
-                </h5>
-                <div class="d-flex align-items-center text-xs text-muted">
-                    <span class="mr-2">Showing {{ $logs->firstItem() ?? 0 }}–{{ $logs->lastItem() ?? 0 }} of {{ $logs->total() }}</span>
+                <div class="d-flex align-items-center">
+                    <h5 class="m-0 font-weight-bold text-danger mr-3">
+                        <i class="fas fa-shield-alt mr-2"></i>System Operations Activity Logs
+                    </h5>
+                    <span id="bulk-selected-badge" class="badge badge-light border text-muted px-2 py-1" style="display: none;">
+                        <span id="bulk-count">0</span> Selected
+                    </span>
+                </div>
+                <div class="d-flex align-items-center">
+                    <!-- Bulk Delete Button -->
+                    <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold mr-2" id="btn-bulk-delete" style="display: none;">
+                        <i class="fas fa-trash-alt mr-1"></i> Delete Selected (<span id="btn-bulk-count">0</span>)
+                    </button>
+                    <span class="text-xs text-muted">Showing {{ $logs->firstItem() ?? 0 }}–{{ $logs->lastItem() ?? 0 }} of {{ $logs->total() }}</span>
                 </div>
             </div>
 
@@ -132,11 +141,14 @@
                     <table class="table table-hover table-striped align-middle mb-0 text-sm">
                         <thead class="bg-light text-muted small text-uppercase">
                             <tr>
-                                <th style="width: 15%;">Timestamp</th>
-                                <th style="width: 38%;">Activity / Log Description</th>
+                                <th style="width: 3%;" class="text-center">
+                                    <input type="checkbox" id="check-all-logs" title="Select all visible logs" style="cursor: pointer;">
+                                </th>
+                                <th style="width: 14%;">Timestamp</th>
+                                <th style="width: 36%;">Activity / Log Description</th>
                                 <th style="width: 15%;">Component</th>
-                                <th style="width: 22%;">Performed By</th>
-                                <th style="width: 10%;" class="text-right">Actions</th>
+                                <th style="width: 20%;">Performed By</th>
+                                <th style="width: 12%;" class="text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -144,9 +156,11 @@
                                 @php
                                     $componentLabel = \App\Http\Controllers\AuditController::getComponentDisplayName($log->subject_type, $log->log_name);
                                     $payload = $log->properties ? $log->properties->toArray() : [];
-                                    $hasOldNew = isset($payload['old']) || isset($payload['new']);
                                 @endphp
-                                <tr>
+                                <tr id="audit-row-{{ $log->id }}">
+                                    <td class="text-center align-middle">
+                                        <input type="checkbox" class="log-row-check" value="{{ $log->id }}" style="cursor: pointer;">
+                                    </td>
                                     <td>
                                         <strong class="d-block text-dark">{{ $log->created_at->format('d-M-Y') }}</strong>
                                         <small class="text-muted">{{ $log->created_at->format('h:i:s A') }}</small>
@@ -173,23 +187,32 @@
                                         @endif
                                     </td>
                                     <td class="text-right">
-                                        <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold btn-view-audit"
-                                                data-id="{{ $log->id }}"
-                                                data-description="{{ $log->description }}"
-                                                data-timestamp="{{ $log->created_at->format('d-M-Y H:i:s') }}"
-                                                data-component="{{ $componentLabel }}"
-                                                data-model="{{ $log->subject_type ?: 'System Configuration' }}"
-                                                data-subject-id="{{ $log->subject_id ?: '—' }}"
-                                                data-user-name="{{ $log->causer ? $log->causer->name : 'System Scheduler' }}"
-                                                data-employee-id="{{ $log->causer ? $log->causer->employee_id : '—' }}"
-                                                data-payload="{{ json_encode($payload) }}">
-                                            <i class="fas fa-eye mr-1"></i> View
-                                        </button>
+                                        <div class="btn-group btn-group-sm">
+                                            <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold btn-view-audit"
+                                                    data-id="{{ $log->id }}"
+                                                    data-description="{{ $log->description }}"
+                                                    data-timestamp="{{ $log->created_at->format('d-M-Y H:i:s') }}"
+                                                    data-component="{{ $componentLabel }}"
+                                                    data-model="{{ $log->subject_type ?: 'System Configuration' }}"
+                                                    data-subject-id="{{ $log->subject_id ?: '—' }}"
+                                                    data-user-name="{{ $log->causer ? $log->causer->name : 'System Scheduler' }}"
+                                                    data-employee-id="{{ $log->causer ? $log->causer->employee_id : '—' }}"
+                                                    data-payload="{{ json_encode($payload) }}"
+                                                    title="View Details">
+                                                <i class="fas fa-eye"></i> View
+                                            </button>
+                                            <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold btn-delete-single"
+                                                    data-id="{{ $log->id }}"
+                                                    data-desc="{{ $log->description }}"
+                                                    title="Delete Log">
+                                                <i class="fas fa-trash-alt"></i>
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="text-center text-muted py-5">
+                                    <td colspan="6" class="text-center text-muted py-5">
                                         <i class="fas fa-search fa-2x mb-2 text-muted opacity-5"></i>
                                         <p class="mb-0 font-weight-bold">No audit records found matching your filters.</p>
                                         <span class="text-xs">Try changing the date range, user, component, action, or search criteria.</span>
@@ -305,6 +328,18 @@
         </div>
     </div>
 </div>
+
+<!-- Hidden Single Delete Form -->
+<form action="" method="POST" id="singleDeleteForm" style="display: none;">
+    @csrf
+    @method('DELETE')
+</form>
+
+<!-- Hidden Bulk Delete Form -->
+<form action="{{ route('audit.logs.bulk_destroy') }}" method="POST" id="bulkDeleteForm" style="display: none;">
+    @csrf
+    <div id="bulk-inputs-container"></div>
+</form>
 @endsection
 
 @push('styles')
@@ -330,6 +365,64 @@ $(document).ready(function() {
         } else {
             $('#custom-date-row').slideUp(200);
             $('#date_from, #date_to').val('');
+        }
+    });
+
+    function updateBulkState() {
+        const checkedCount = $('.log-row-check:checked').length;
+        const totalRows = $('.log-row-check').length;
+
+        if (checkedCount > 0) {
+            $('#bulk-selected-badge').show();
+            $('#bulk-count').text(checkedCount);
+            $('#btn-bulk-delete').show();
+            $('#btn-bulk-count').text(checkedCount);
+        } else {
+            $('#bulk-selected-badge').hide();
+            $('#btn-bulk-delete').hide();
+        }
+
+        $('#check-all-logs').prop('checked', totalRows > 0 && checkedCount === totalRows);
+    }
+
+    $('#check-all-logs').on('change', function() {
+        $('.log-row-check').prop('checked', $(this).is(':checked'));
+        updateBulkState();
+    });
+
+    $(document).on('change', '.log-row-check', function() {
+        updateBulkState();
+    });
+
+    // Single Delete
+    $('.btn-delete-single').on('click', function(e) {
+        e.preventDefault();
+        const id = $(this).data('id');
+        const desc = $(this).data('desc');
+
+        if (confirm(`Are you sure you want to permanently delete audit log record #${id} ("${desc}")?`)) {
+            const form = $('#singleDeleteForm');
+            form.attr('action', `/audit/logs/${id}`);
+            form.submit();
+        }
+    });
+
+    // Bulk Delete
+    $('#btn-bulk-delete').on('click', function(e) {
+        e.preventDefault();
+        const checkedBoxes = $('.log-row-check:checked');
+        const count = checkedBoxes.length;
+
+        if (count === 0) return;
+
+        if (confirm(`Are you sure you want to permanently delete the ${count} selected audit log record(s)? This action cannot be undone.`)) {
+            let inputsHtml = '';
+            checkedBoxes.each(function() {
+                inputsHtml += `<input type="hidden" name="ids[]" value="${$(this).val()}">`;
+            });
+
+            $('#bulk-inputs-container').html(inputsHtml);
+            $('#bulkDeleteForm').submit();
         }
     });
 

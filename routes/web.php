@@ -146,6 +146,8 @@ Route::middleware('auth')->group(function () {
 
     // Audit Logs
     Route::get('/audit/logs', [\App\Http\Controllers\AuditController::class, 'index'])->name('audit.logs');
+    Route::delete('/audit/logs/{id}', [\App\Http\Controllers\AuditController::class, 'destroy'])->name('audit.logs.destroy');
+    Route::post('/audit/logs/bulk-delete', [\App\Http\Controllers\AuditController::class, 'bulkDestroy'])->name('audit.logs.bulk_destroy');
 
     // --- My Portal (Default available for all logged-in employees) ---
     Route::get('/portal', function() {
