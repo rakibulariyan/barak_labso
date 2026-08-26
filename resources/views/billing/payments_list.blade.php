@@ -206,10 +206,8 @@
                             <th class="border-top-0 py-3">Test Request ID</th>
                             <th class="border-top-0 py-3">Patient ID</th>
                             <th class="border-top-0 py-3">Patient Name</th>
-                            <th class="border-top-0 py-3">Invoice</th>
                             <th class="border-top-0 py-3 text-right">Amount Collected</th>
                             <th class="border-top-0 py-3 text-center">Payment Method</th>
-                            <th class="border-top-0 py-3">Reference</th>
                             <th class="border-top-0 py-3">Collected By</th>
                             <th class="border-top-0 py-3 text-center">Status</th>
                             <th class="border-top-0 pr-4 py-3 text-center">Actions</th>
@@ -239,14 +237,12 @@
                                 <td class="font-weight-bold text-dark">{{ $pay->invoice->labOrder->order_number ?? '—' }}</td>
                                 <td><span class="text-monospace text-xs bg-light border px-2 py-1 rounded">{{ $pay->invoice->patient->patient_id ?? '—' }}</span></td>
                                 <td class="font-weight-bold text-dark">{{ $pay->invoice->patient->name ?? '—' }}</td>
-                                <td><a href="#" class="font-weight-bold">{{ $pay->invoice->invoice_number ?? '—' }}</a></td>
                                 <td class="text-right text-success font-weight-bold">₹{{ number_format($pay->amount, 2) }}</td>
                                 <td class="text-center">
                                     <span class="badge badge-pill badge-{{ $methodBadge }} px-3 py-1 font-weight-bold text-xs" style="min-width: 70px;">
                                         {{ strtoupper($pay->payment_method) }}
                                     </span>
                                 </td>
-                                <td class="text-muted">{{ $pay->reference_number ?? '—' }}</td>
                                 <td>{{ $pay->receiver->name ?? 'System' }}</td>
                                 <td class="text-center">
                                     <span class="badge badge-{{ $statusBadge }} px-2 py-1 font-weight-bold text-xs" style="min-width: 60px;">
@@ -275,7 +271,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="11" class="text-center text-muted py-5">
+                                <td colspan="9" class="text-center text-muted py-5">
                                     <i class="fas fa-search-minus fa-3x mb-3 text-muted opacity-5"></i>
                                     <p class="mb-0 font-weight-bold">No collections found matching the selected filters.</p>
                                 </td>
