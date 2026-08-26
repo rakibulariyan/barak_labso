@@ -133,7 +133,6 @@
                             <th style="width: 250px;">Entered Value</th>
                             <th style="width: 100px;">Unit</th>
                             <th>Reference Range (Age/Gender Configured)</th>
-                            <th>Parameter Remarks / Comments</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -155,7 +154,7 @@
                         @foreach($groupedResults as $secName => $results)
                             @if($secName)
                                 <tr class="bg-light">
-                                    <td colspan="5" class="font-weight-bold text-dark py-2" style="font-size: 1.05rem; border-top: 2px solid #ccc; background-color: #f4f6f9 !important;">
+                                    <td colspan="4" class="font-weight-bold text-dark py-2" style="font-size: 1.05rem; border-top: 2px solid #ccc; background-color: #f4f6f9 !important;">
                                         <i class="fas fa-folder-open text-primary mr-1"></i> {{ $secName }}
                                     </td>
                                 </tr>
@@ -175,16 +174,20 @@
                                     </td>
                                     <td class="align-middle text-muted">{{ $res->display_unit }}</td>
                                     <td class="align-middle font-weight-bold text-info">{{ $guide }}</td>
-                                    <td>
-                                        <input type="text" name="results[{{ $res->id }}][comment]" class="form-control"
-                                               value="{{ $res->comment }}" placeholder="Add parameter comment">
-                                    </td>
                                 </tr>
                             @endforeach
                         @endforeach
                     </tbody>
                 </table>
             @endif
+
+                {{-- ===== CENTRALIZED TEST-LEVEL COMMENTS / REMARKS ===== --}}
+                <div class="p-3 bg-light border-top">
+                    <label class="font-weight-bold text-xs text-uppercase text-muted mb-1" for="test_comment_{{ $ot->id }}">
+                        <i class="fas fa-comment-medical mr-1 text-primary"></i> Test Comments / Remarks
+                    </label>
+                    <textarea name="test_comments[{{ $ot->id }}]" id="test_comment_{{ $ot->id }}" class="form-control text-sm bg-white" rows="2" placeholder="Enter clinical notes, diagnostic impressions, or remarks for {{ $ot->test->test_name }}...">{{ old('test_comments.'.$ot->id, $ot->comments ?? '') }}</textarea>
+                </div>
 
             </div>
         </div>

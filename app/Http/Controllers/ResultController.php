@@ -109,6 +109,8 @@ class ResultController extends Controller
             'results' => 'required|array',
             'results.*.value' => 'nullable|string|max:100',
             'results.*.comment' => 'nullable|string|max:255',
+            'test_comments' => 'nullable|array',
+            'test_comments.*' => 'nullable|string|max:2000',
         ]);
 
         $order = LabOrder::findOrFail($orderId);
@@ -171,13 +173,16 @@ class ResultController extends Controller
                 }
 
                 // Update result row
-                $result->update([
+                $resultUpdateData = [
                     'value' => $newValue,
                     'flag' => $flag,
-                    'comment' => $data['comment'],
                     'entered_by' => Auth::id(),
                     'entered_at' => now()
-                ]);
+                ];
+                if (isset($data['comment'])) {
+                    $resultUpdateData['comment'] = $data['comment'];
+                }
+                $result->update($resultUpdateData);
 
                 // Record correction audit version log if value is changed
                 if ($oldValue !== null && $oldValue !== $newValue) {
@@ -191,9 +196,14 @@ class ResultController extends Controller
                 }
             }
 
-            // Update status of all orderTests matching this order to 'submitted' for verifications
+            // Update status & test-level comments of all orderTests matching this order
+            $submittedComments = $request->input('test_comments', []);
             foreach ($order->orderTests as $ot) {
-                $ot->update(['result_status' => 'submitted']);
+                $updatePayload = ['result_status' => 'submitted'];
+                if (array_key_exists($ot->id, $submittedComments)) {
+                    $updatePayload['comments'] = $submittedComments[$ot->id];
+                }
+                $ot->update($updatePayload);
             }
 
             // Transition main order state to 'processing'

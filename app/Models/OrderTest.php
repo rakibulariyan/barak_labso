@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OrderTest extends Model
 {
-    protected $fillable = ['lab_order_id', 'test_id', 'price', 'result_status'];
+    protected $fillable = ['lab_order_id', 'test_id', 'price', 'result_status', 'comments'];
 
     protected function casts(): array
     {

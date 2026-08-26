@@ -48,7 +48,6 @@
                         <th style="width: 100px;">Unit</th>
                         <th>Reference Range</th>
                         <th>Flag Status</th>
-                        <th>Remarks / Comments</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -79,7 +78,7 @@
                     @foreach($groupedResults as $secName => $results)
                         @if($secName)
                             <tr class="bg-light">
-                                <td colspan="6" class="font-weight-bold text-dark py-2" style="font-size: 1.05rem; border-top: 2px solid #ccc; background-color: #f4f6f9 !important;">
+                                <td colspan="5" class="font-weight-bold text-dark py-2" style="font-size: 1.05rem; border-top: 2px solid #ccc; background-color: #f4f6f9 !important;">
                                     <i class="fas fa-folder-open text-primary mr-1"></i> {{ $secName }}
                                 </td>
                             </tr>
@@ -100,12 +99,20 @@
                                         {{ strtoupper(str_replace('_', ' ', $res->flag)) }}
                                     </span>
                                 </td>
-                                <td class="align-middle text-muted">{{ $res->comment ?? '-' }}</td>
                             </tr>
                         @endforeach
                     @endforeach
                 </tbody>
             </table>
+
+            @if(!empty($ot->comments))
+                <div class="p-3 bg-light border-top">
+                    <strong class="text-xs text-uppercase text-muted d-block mb-1">
+                        <i class="fas fa-comment-medical text-primary mr-1"></i> Test Comments / Remarks
+                    </strong>
+                    <p class="text-sm mb-0 text-dark font-italic">{{ $ot->comments }}</p>
+                </div>
+            @endif
         </div>
     </div>
 @endforeach

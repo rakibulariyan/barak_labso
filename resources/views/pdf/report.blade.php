@@ -381,6 +381,14 @@
                         @endforeach
                     </tbody>
                 </table>
+                @foreach($block['tests'] as $ot)
+                    @if(!empty($ot->comments))
+                        <div class="test-comments-block" style="margin-top: 3px; padding: 2px 4px; font-size: 8.5px; color: #222;">
+                            <span style="font-weight: bold; color: #444;">{{ $ot->test->test_name }} — Comments / Remarks:</span>
+                            <span>{{ $ot->comments }}</span>
+                        </div>
+                    @endif
+                @endforeach
             </div>
 
         @elseif($block['type'] === 'profile_test')
@@ -453,8 +461,11 @@
                         $resultsSorted = $ot->results->sortBy(function($res) {
                             $secOrder = 999999; $paramOrder = 999999;
                             if ($res->parameter) {
-                                $secOrder   = $res->parameter->reportSection ? (int)$res->parameter->reportSection->display_order : 999998;
-                                $paramOrder = (int)$res->parameter->sort_order;
+                                if ($res->parameter->reportSection) {
+                                    $secOrder   = $res->parameter->reportSection ? (int)$res->parameter->reportSection->display_order : 999998;
+                                    $paramOrder = (int)$res->parameter->sort_order;
+                                }
+                                return $secOrder * 100000 + $paramOrder;
                             }
                             return $secOrder * 100000 + $paramOrder;
                         });
@@ -511,6 +522,13 @@
                             </tbody>
                         @endif
                     </table>
+                @endif
+
+                @if(!empty($ot->comments))
+                    <div class="test-comments-block" style="margin-top: 4px; padding: 3px 4px; font-size: 8.5px; color: #222; border-left: 2px solid #555;">
+                        <span style="font-weight: bold; color: #444;">Comments / Remarks:</span>
+                        <span>{{ $ot->comments }}</span>
+                    </div>
                 @endif
             </div>
         @endif
