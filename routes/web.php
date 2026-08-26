@@ -86,17 +86,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/expenses/create', [\App\Http\Controllers\ExpenseController::class, 'create'])->name('expenses.create');
     Route::post('/expenses', [\App\Http\Controllers\ExpenseController::class, 'store'])->name('expenses.store');
 
-    // Employees
-    Route::resource('employees', \App\Http\Controllers\EmployeeController::class);
-    Route::post('/employees/{id}/salary', [\App\Http\Controllers\EmployeeController::class, 'updateSalary'])->name('employees.salary.update');
-    Route::post('/employees/{id}/document', [\App\Http\Controllers\EmployeeController::class, 'uploadDocument'])->name('employees.document.upload');
-    Route::get('/employees/{id}/idcard', [\App\Http\Controllers\EmployeeController::class, 'generateIdCard'])->name('employees.idcard.download');
-    
+    // Employees & HR Management
     Route::get('/employees/attendance', [\App\Http\Controllers\AttendanceController::class, 'manage'])->name('attendance.manage');
     Route::post('/employees/attendance', [\App\Http\Controllers\AttendanceController::class, 'store'])->name('attendance.store');
     Route::get('/employees/leaves', [\App\Http\Controllers\LeaveController::class, 'manage'])->name('leaves.manage');
     Route::post('/employees/leaves/{id}/approve', [\App\Http\Controllers\LeaveController::class, 'approve'])->name('leaves.approve');
     Route::post('/employees/leaves/{id}/reject', [\App\Http\Controllers\LeaveController::class, 'reject'])->name('leaves.reject');
+    Route::post('/employees/{id}/salary', [\App\Http\Controllers\EmployeeController::class, 'updateSalary'])->name('employees.salary.update');
+    Route::post('/employees/{id}/document', [\App\Http\Controllers\EmployeeController::class, 'uploadDocument'])->name('employees.document.upload');
+    Route::get('/employees/{id}/idcard', [\App\Http\Controllers\EmployeeController::class, 'generateIdCard'])->name('employees.idcard.download');
+    Route::resource('employees', \App\Http\Controllers\EmployeeController::class);
 
     // Reports & Analytics
     Route::get('/reports/analytics/lab', [\App\Http\Controllers\ReportAnalyticsController::class, 'lab'])->name('reports.analytics.lab');
