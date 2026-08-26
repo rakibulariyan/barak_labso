@@ -33,10 +33,16 @@
 </div>
 
 @foreach($order->orderTests as $ot)
+    @php
+        $testName = $ot->test->test_name;
+        $testCode = $ot->test->test_code;
+        $hasCodeInName = !empty($testCode) && stripos($testName, $testCode) !== false;
+        $displayHeading = $hasCodeInName || empty($testCode) ? $testName : "{$testName} ({$testCode})";
+    @endphp
     <div class="card card-outline card-success mb-4">
         <div class="card-header bg-light">
             <h5 class="m-0 font-weight-bold text-success">
-                <i class="fas fa-flask mr-2"></i> {{ $ot->test->test_name }} ({{ $ot->test->test_code }})
+                <i class="fas fa-flask mr-2"></i> {{ $displayHeading }}
             </h5>
         </div>
         <div class="card-body p-0">

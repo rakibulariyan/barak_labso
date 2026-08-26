@@ -37,11 +37,17 @@
     <input type="hidden" name="correction_reason" id="correction_reason_field" value="">
 
     @foreach($order->orderTests as $ot)
-        @php $reportType = $ot->test->report_type ?? 'standard'; @endphp
+        @php
+            $reportType = $ot->test->report_type ?? 'standard';
+            $testName = $ot->test->test_name;
+            $testCode = $ot->test->test_code;
+            $hasCodeInName = !empty($testCode) && stripos($testName, $testCode) !== false;
+            $displayHeading = $hasCodeInName || empty($testCode) ? $testName : "{$testName} ({$testCode})";
+        @endphp
         <div class="card card-outline card-success mb-4">
             <div class="card-header bg-light">
                 <h5 class="m-0 font-weight-bold text-success">
-                    <i class="fas fa-flask mr-2"></i> {{ $ot->test->test_name }} ({{ $ot->test->test_code }})
+                    <i class="fas fa-flask mr-2"></i> {{ $displayHeading }}
                     @if($reportType === 'matrix')
                         <span class="badge badge-primary ml-2" style="font-size:0.75rem;">Slide Method / Matrix</span>
                     @endif
@@ -186,7 +192,7 @@
                     <label class="font-weight-bold text-xs text-uppercase text-muted mb-1" for="test_comment_{{ $ot->id }}">
                         <i class="fas fa-comment-medical mr-1 text-primary"></i> Test Comments / Remarks
                     </label>
-                    <textarea name="test_comments[{{ $ot->id }}]" id="test_comment_{{ $ot->id }}" class="form-control text-sm bg-white" rows="2" placeholder="Enter clinical notes, diagnostic impressions, or remarks for {{ $ot->test->test_name }}...">{{ old('test_comments.'.$ot->id, $ot->comments ?? '') }}</textarea>
+                    <textarea name="test_comments[{{ $ot->id }}]" id="test_comment_{{ $ot->id }}" class="form-control text-sm bg-white" rows="3" style="min-height: 80px; resize: vertical;" placeholder="Enter test-specific comments, findings, or laboratory remarks...">{{ old('test_comments.'.$ot->id, $ot->comments ?? '') }}</textarea>
                 </div>
 
             </div>

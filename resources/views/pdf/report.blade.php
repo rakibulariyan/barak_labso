@@ -392,10 +392,17 @@
             </div>
 
         @elseif($block['type'] === 'profile_test')
-            @php $ot = $block['order_test']; $reportType = $block['report_type']; @endphp
+            @php
+                $ot = $block['order_test'];
+                $reportType = $block['report_type'];
+                $testName = $ot->test->test_name;
+                $testCode = $ot->test->test_code;
+                $hasCodeInName = !empty($testCode) && stripos($testName, $testCode) !== false;
+                $displayHeading = $hasCodeInName || empty($testCode) ? $testName : "{$testName} ({$testCode})";
+            @endphp
             <div class="page-block {{ $block['page_break_before'] ? 'force-break' : '' }} {{ $block['is_large'] ? 'large-profile' : '' }}">
                 <div class="test-header">
-                    {{ $ot->test->test_name }}
+                    {{ $displayHeading }}
                     @if(!empty($ot->test->method))
                         <span style="font-size: 9.5px; font-weight: normal; margin-left: 6px; color: #000000;">({{ $ot->test->method }})</span>
                     @endif
