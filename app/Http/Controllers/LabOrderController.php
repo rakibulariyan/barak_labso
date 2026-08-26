@@ -442,4 +442,10 @@ class LabOrderController extends Controller
 
         return redirect()->back()->with('success', 'Order cancelled successfully.');
     }
+
+    public function destroy($id)
+    {
+        $this->authorize('orders.cancel');
+        return $this->cancel($id);
+    }
 }

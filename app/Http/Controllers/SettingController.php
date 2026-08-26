@@ -139,6 +139,7 @@ class SettingController extends Controller
      */
     public function previewReport(Request $request)
     {
+        $this->authorize('settings.view');
         return $this->testPrint($request);
     }
 

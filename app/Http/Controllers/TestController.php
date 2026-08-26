@@ -174,6 +174,21 @@ class TestController extends Controller
         return redirect()->route('tests.show', $test->id)->with('success', 'Test details updated successfully.');
     }
 
+    public function edit($id)
+    {
+        $this->authorize('settings.edit');
+        $test = Test::findOrFail($id);
+        return redirect()->route('tests.show', $test->id);
+    }
+
+    public function destroy($id)
+    {
+        $this->authorize('settings.edit');
+        $test = Test::findOrFail($id);
+        $test->update(['is_active' => false]);
+        return redirect()->route('tests.index')->with('success', 'Test deactivated successfully.');
+    }
+
     public function changePrice(Request $request, $id)
     {
         $this->authorize('settings.edit');

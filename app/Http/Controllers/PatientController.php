@@ -251,4 +251,19 @@ class PatientController extends Controller
 
         return response()->json(['found' => false, 'patients' => []]);
     }
+
+    public function destroy($id)
+    {
+        $this->authorize('patients.edit');
+
+        $patient = Patient::findOrFail($id);
+
+        if ($patient->labOrders()->exists() || $patient->invoices()->exists()) {
+            return redirect()->route('patients.index')->with('error', 'Cannot delete patient record with existing orders or invoices.');
+        }
+
+        $patient->delete();
+
+        return redirect()->route('patients.index')->with('success', 'Patient record deleted successfully.');
+    }
 }

@@ -336,11 +336,26 @@ class EmployeeController extends Controller
 
     public function generateIdCard($id)
     {
+        $this->authorize('employees.view');
+
         $employee = Employee::with(['user', 'department', 'designation'])->findOrFail($id);
         
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.idcard', compact('employee'))
             ->setPaper([0, 0, 240, 380], 'portrait');
             
         return $pdf->download($employee->user->employee_id . '_idcard.pdf');
+    }
+
+    public function destroy($id)
+    {
+        $this->authorize('employees.delete');
+
+        $employee = Employee::findOrFail($id);
+        $employee->update(['status' => 'inactive']);
+        if ($employee->user) {
+            $employee->user->update(['status' => 'inactive']);
+        }
+
+        return redirect()->route('employees.index')->with('success', 'Employee deactivated successfully.');
     }
 }

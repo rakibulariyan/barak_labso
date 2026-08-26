@@ -76,6 +76,34 @@ class TestDepartmentController extends Controller
         return redirect()->route('test-departments.index')->with('success', 'Test Department updated successfully.');
     }
 
+    public function create()
+    {
+        $this->authorize('settings.edit');
+        return redirect()->route('test-departments.index');
+    }
+
+    public function show($id)
+    {
+        $this->authorize('settings.view');
+        $department = TestDepartment::findOrFail($id);
+        return redirect()->route('test-departments.index');
+    }
+
+    public function edit($id)
+    {
+        $this->authorize('settings.edit');
+        $department = TestDepartment::findOrFail($id);
+        return redirect()->route('test-departments.index');
+    }
+
+    public function destroy($id)
+    {
+        $this->authorize('settings.edit');
+        $dept = TestDepartment::findOrFail($id);
+        $dept->update(['is_active' => false]);
+        return redirect()->route('test-departments.index')->with('success', 'Test Department deactivated successfully.');
+    }
+
     public function toggle($id)
     {
         $this->authorize('settings.edit');
