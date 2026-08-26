@@ -52,9 +52,9 @@
     @method('PUT')
 
     <div class="row">
-        <!-- Left Column: Referral & Collection Details -->
-        <div class="col-lg-5">
-            <div class="card shadow-sm border-0 mb-4">
+        <!-- Left Column: Referral & Collection Details (col-lg-4) -->
+        <div class="col-lg-4 mb-4">
+            <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white border-bottom py-3">
                     <h6 class="font-weight-bold m-0 text-primary">
                         <i class="fas fa-calendar-alt mr-2"></i>Referral & Collection Information
@@ -63,7 +63,7 @@
                 <div class="card-body">
                     <!-- Referred By -->
                     <div class="form-group mb-3">
-                        <label class="font-weight-bold">Referred By (Doctor / Direct)</label>
+                        <label class="font-weight-bold small text-uppercase text-muted">Referred By (Doctor / Direct)</label>
                         <select name="referral_partner_id" id="referral_partner_id" class="form-control select2 track-change">
                             <option value="">Direct Patient / Self</option>
                             @foreach($partners->filter(fn($p) => strtolower($p->type->name) === 'doctor') as $partner)
@@ -76,7 +76,7 @@
 
                     <!-- Secondary Referral Partner -->
                     <div class="form-group mb-3">
-                        <label class="font-weight-bold">Secondary Referral Partner</label>
+                        <label class="font-weight-bold small text-uppercase text-muted">Secondary Referral Partner</label>
                         <select name="secondary_referral_partner_id" id="secondary_referral_partner_id" class="form-control select2 track-change">
                             <option value="">None</option>
                             @foreach($partners->filter(fn($p) => strtolower($p->type->name) !== 'doctor') as $partner)
@@ -89,7 +89,7 @@
 
                     <!-- Collection Centre (Sample Collected At) -->
                     <div class="form-group mb-3">
-                        <label class="font-weight-bold">Sample Collected At <span class="text-danger">*</span></label>
+                        <label class="font-weight-bold small text-uppercase text-muted">Sample Collected At <span class="text-danger">*</span></label>
                         <select name="collection_centre_id" id="collection_centre_id" class="form-control select2 track-change" required>
                             <option value="">Select Collection Centre</option>
                             @foreach($centres as $centre)
@@ -111,7 +111,7 @@
                     @endphp
 
                     <div class="form-group mb-3">
-                        <label class="font-weight-bold">Test Registered On <span class="text-danger">*</span></label>
+                        <label class="font-weight-bold small text-uppercase text-muted">Test Registered On <span class="text-danger">*</span></label>
                         <div class="row no-gutters">
                             <div class="col-7 pr-1">
                                 <input type="date" name="registered_date" id="registered_date" class="form-control track-change" value="{{ old('registered_date', $regDate) }}" required>
@@ -125,7 +125,7 @@
 
                     <!-- Sample Collected On (Date & Time) -->
                     <div class="form-group mb-3">
-                        <label class="font-weight-bold">Sample Collected On</label>
+                        <label class="font-weight-bold small text-uppercase text-muted">Sample Collected On</label>
                         <div class="row no-gutters">
                             <div class="col-7 pr-1">
                                 <input type="date" name="sample_collected_date" id="sample_collected_date" class="form-control track-change" value="{{ old('sample_collected_date', $colDate) }}">
@@ -139,134 +139,210 @@
 
                     <!-- Notes -->
                     <div class="form-group mb-0">
-                        <label class="font-weight-bold">Clinical Notes / History</label>
+                        <label class="font-weight-bold small text-uppercase text-muted">Clinical Notes / History</label>
                         <textarea name="notes" id="notes" rows="3" class="form-control track-change" placeholder="Symptoms, clinical notes, fasting state...">{{ old('notes', $order->notes) }}</textarea>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Right Column: Diagnostic Test Selection & Financial Summary -->
-        <div class="col-lg-7">
+        <!-- Right Column: Two-Panel Test Selection Workspace & Billing (col-lg-8) -->
+        <div class="col-lg-8 mb-4">
             <div class="card shadow-sm border-0 mb-4">
+                <!-- Header -->
                 <div class="card-header bg-white border-bottom py-3">
-                    <h6 class="font-weight-bold m-0 text-success">
-                        <i class="fas fa-flask mr-2"></i>Ordered Diagnostic Tests
-                    </h6>
+                    <h5 class="font-weight-bold m-0 text-dark">
+                        <i class="fas fa-flask mr-2 text-primary"></i>Test Selection
+                    </h5>
                 </div>
-                <div class="card-body">
-                    <!-- Search & Filter Controls -->
-                    <div class="row mb-3">
-                        <div class="col-md-6 mb-2 mb-md-0">
-                            <div class="input-group">
-                                <div class="input-group-prepend">
-                                    <span class="input-group-text bg-light"><i class="fas fa-search"></i></span>
+
+                <!-- Dynamic Metric Summary Bar -->
+                <div class="card-body p-3 bg-light border-bottom">
+                    <div class="row text-center no-gutters">
+                        <div class="col-6 col-md-3 p-1">
+                            <div class="bg-white border rounded p-2 shadow-xs">
+                                <span class="text-muted d-block text-xs text-uppercase font-weight-bold">Selected Tests</span>
+                                <span class="h5 font-weight-bold text-primary mb-0" id="summary-selected-count">0</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3 p-1">
+                            <div class="bg-white border rounded p-2 shadow-xs">
+                                <span class="text-muted d-block text-xs text-uppercase font-weight-bold">Gross Subtotal</span>
+                                <span class="h5 font-weight-bold text-dark mb-0" id="summary-gross-subtotal">₹0.00</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3 p-1">
+                            <div class="bg-white border rounded p-2 shadow-xs">
+                                <span class="text-muted d-block text-xs text-uppercase font-weight-bold">Discount</span>
+                                <span class="h5 font-weight-bold text-danger mb-0" id="summary-discount">-₹0.00</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3 p-1">
+                            <div class="bg-white border rounded p-2 shadow-xs">
+                                <span class="text-muted d-block text-xs text-uppercase font-weight-bold">Net Payable</span>
+                                <span class="h5 font-weight-bold text-success mb-0" id="summary-net-payable">₹0.00</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Two-Panel Test Workspace -->
+                <div class="card-body p-3">
+                    <div class="row">
+                        <!-- PANEL 1: SELECTED TESTS (LEFT) -->
+                        <div class="col-md-5 mb-3 mb-md-0">
+                            <div class="card border border-success h-100 shadow-none bg-white">
+                                <div class="card-header bg-success-soft py-2 px-3 d-flex justify-content-between align-items-center">
+                                    <span class="font-weight-bold text-success" style="font-size: 0.85rem;">
+                                        <span class="badge badge-success mr-1">1</span> SELECTED TESTS (<span id="panel-selected-count">0</span>)
+                                    </span>
+                                    <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold" id="btn-clear-all">
+                                        <i class="fas fa-trash-alt mr-1"></i> Clear All
+                                    </button>
                                 </div>
-                                <input type="text" id="test-search-input" class="form-control" placeholder="Search by test name, test code or department..." autocomplete="off">
+                                <div class="card-body p-2" id="selected-tests-container" style="height: 380px; overflow-y: auto;">
+                                    <div id="selected-tests-list">
+                                        <!-- Selected test cards dynamically rendered via JavaScript -->
+                                    </div>
+                                    <div id="selected-empty-state" class="text-center text-muted py-5 px-3 small" style="display: none;">
+                                        <i class="fas fa-vial fa-2x mb-2 text-muted opacity-5"></i>
+                                        <p class="mb-0 font-weight-bold">No diagnostic tests currently selected.</p>
+                                        <span class="text-xs">Browse and add tests from the right panel.</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                        <div class="col-md-3 col-6">
-                            <select id="filter-department" class="form-control">
-                                <option value="">All Departments</option>
-                                @foreach($departments as $dept)
-                                    <option value="{{ strtolower($dept->name) }}">{{ $dept->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-3 col-6">
-                            <select id="filter-sample-type" class="form-control">
-                                <option value="">All Sample Types</option>
-                                @foreach($sampleTypes as $st)
-                                    <option value="{{ strtolower($st) }}">{{ $st }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
 
-                    @php
-                        $selectedTestIds = old('test_ids', $order->orderTests->pluck('test_id')->toArray());
-                    @endphp
-
-                    <!-- 1. Dedicated SELECTED TESTS Panel -->
-                    <div class="card border border-success bg-white mb-3 shadow-none">
-                        <div class="card-header bg-success-soft py-2 px-3 d-flex justify-content-between align-items-center">
-                            <span class="font-weight-bold text-success" style="font-size: 0.9rem;">
-                                <i class="fas fa-check-double mr-1"></i> SELECTED TESTS (<span id="selected-count-badge">0</span>)
-                            </span>
-                            <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold" id="btn-clear-selection">
-                                <i class="fas fa-trash-alt mr-1"></i> Clear Selection
-                            </button>
-                        </div>
-                        <div class="card-body p-2" style="max-height: 180px; overflow-y: auto;">
-                            <div id="selected-tests-list" class="d-flex flex-column">
-                                <!-- Dynamic selected test items rendered via JS -->
-                            </div>
-                            <div id="selected-empty-placeholder" class="text-center text-muted py-3 small" style="display: none;">
-                                <i class="fas fa-info-circle mr-1"></i> No diagnostic tests currently selected. Select tests below.
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- 2. AVAILABLE TESTS Panel -->
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="font-weight-bold text-dark small text-uppercase" style="letter-spacing: 0.5px;">
-                            Available Tests (<span id="visible-count-badge">{{ count($tests) }}</span>)
-                        </span>
-                        <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold" id="btn-select-all-visible">
-                            <i class="fas fa-check-square mr-1"></i> Select All Visible
-                        </button>
-                    </div>
-
-                    <div style="max-height: 280px; overflow-y: auto;" class="border rounded p-2 bg-light mb-3" id="available-tests-container">
-                        <div class="row" id="available-tests-grid">
-                            @foreach($tests as $test)
-                                @php
-                                    $isSelected = in_array($test->id, $selectedTestIds);
-                                    $deptName = $test->testDepartment->name ?? 'General';
-                                    $sampleType = $test->sample_type ?? '';
-                                @endphp
-                                <div class="col-md-6 mb-2 test-item-col" 
-                                     data-id="{{ $test->id }}"
-                                     data-name="{{ strtolower($test->test_name) }}" 
-                                     data-code="{{ strtolower($test->test_code) }}" 
-                                     data-dept="{{ strtolower($deptName) }}"
-                                     data-sample="{{ strtolower($sampleType) }}"
-                                     data-price="{{ (float)$test->price }}"
-                                     data-display-name="{{ $test->test_name }}"
-                                     data-display-code="{{ $test->test_code }}"
-                                     data-display-dept="{{ $deptName }}">
-                                    <div class="test-card p-2 bg-white rounded border cursor-pointer h-100 d-flex align-items-center justify-content-between {{ $isSelected ? 'border-success bg-success-soft' : '' }}" style="transition: all 0.15s ease;">
-                                        <div class="custom-control custom-checkbox mr-2 pointer-events-none">
-                                            <input type="checkbox" name="test_ids[]" id="test_checkbox_{{ $test->id }}" value="{{ $test->id }}" class="custom-control-input test-checkbox" data-price="{{ $test->price }}" {{ $isSelected ? 'checked' : '' }}>
-                                            <label class="custom-control-label" for="test_checkbox_{{ $test->id }}"></label>
+                        <!-- PANEL 2: ADD TESTS (RIGHT) -->
+                        <div class="col-md-7">
+                            <div class="card border border-primary h-100 shadow-none bg-white">
+                                <div class="card-header bg-primary-soft py-2 px-3 d-flex justify-content-between align-items-center">
+                                    <span class="font-weight-bold text-primary" style="font-size: 0.85rem;">
+                                        <span class="badge badge-primary mr-1">2</span> ADD TESTS (<span id="panel-available-count">{{ count($tests) }}</span> Available)
+                                    </span>
+                                    <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold" id="btn-select-all-visible">
+                                        <i class="fas fa-check-square mr-1"></i> Select All Visible
+                                    </button>
+                                </div>
+                                <div class="card-body p-2">
+                                    <!-- Search Box -->
+                                    <div class="input-group input-group-sm mb-2">
+                                        <input type="text" id="test-search-input" class="form-control" placeholder="Search by test name, test code or department..." autocomplete="off">
+                                        <div class="input-group-append">
+                                            <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
                                         </div>
-                                        <div class="flex-grow-1 mr-2" style="overflow: hidden;">
-                                            <strong class="d-block text-dark text-truncate" style="font-size: 0.88rem;">{{ $test->test_name }}</strong>
-                                            <small class="text-muted d-block text-truncate">
-                                                <span class="badge badge-light border">{{ $test->test_code }}</span> {{ $deptName }}
-                                                @if(!empty($sampleType))
-                                                    • <span class="text-secondary">{{ $sampleType }}</span>
-                                                @endif
-                                            </small>
+                                    </div>
+
+                                    <!-- Dropdown Filters & Reset -->
+                                    <div class="row no-gutters mb-2">
+                                        <div class="col-6 pr-1">
+                                            <select id="filter-department" class="form-control form-control-sm">
+                                                <option value="">All Departments</option>
+                                                @foreach($departments as $dept)
+                                                    <option value="{{ strtolower($dept->name) }}">{{ $dept->name }}</option>
+                                                @endforeach
+                                            </select>
                                         </div>
-                                        <div class="text-right flex-shrink-0">
-                                            <span class="badge badge-secondary font-weight-bold py-1 px-2" style="font-size: 0.85rem;">₹{{ number_format($test->price, 2) }}</span>
+                                        <div class="col-4 px-1">
+                                            <select id="filter-sample-type" class="form-control form-control-sm">
+                                                <option value="">All Sample Types</option>
+                                                @foreach($sampleTypes as $st)
+                                                    <option value="{{ strtolower($st) }}">{{ $st }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="col-2 pl-1">
+                                            <button type="button" class="btn btn-sm btn-light border btn-block text-xs" id="btn-reset-filters">
+                                                Reset
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Quick Department Chips -->
+                                    <div class="quick-filter-chips mb-2 d-flex flex-wrap" style="gap: 4px;">
+                                        <span class="badge badge-light border cursor-pointer quick-chip active" data-dept="">All</span>
+                                        @foreach($departments as $dept)
+                                            <span class="badge badge-light border cursor-pointer quick-chip" data-dept="{{ strtolower($dept->name) }}">
+                                                {{ $dept->name }}
+                                            </span>
+                                        @endforeach
+                                    </div>
+
+                                    <!-- Available Tests Scroll List -->
+                                    <div id="available-tests-container" style="height: 290px; overflow-y: auto;" class="border rounded p-1 bg-light">
+                                        <div id="available-tests-list">
+                                            @php
+                                                $selectedTestIds = old('test_ids', $order->orderTests->pluck('test_id')->toArray());
+                                            @endphp
+
+                                            @foreach($tests as $test)
+                                                @php
+                                                    $isSelected = in_array($test->id, $selectedTestIds);
+                                                    $deptName = $test->testDepartment->name ?? 'General';
+                                                    $sampleType = $test->sample_type ?? '';
+                                                @endphp
+                                                <div class="available-test-row p-2 mb-1 border rounded bg-white d-flex justify-content-between align-items-center {{ $isSelected ? 'is-selected' : '' }}"
+                                                     data-id="{{ $test->id }}"
+                                                     data-name="{{ strtolower($test->test_name) }}"
+                                                     data-code="{{ strtolower($test->test_code) }}"
+                                                     data-dept="{{ strtolower($deptName) }}"
+                                                     data-sample="{{ strtolower($sampleType) }}"
+                                                     data-price="{{ (float)$test->price }}"
+                                                     data-display-name="{{ $test->test_name }}"
+                                                     data-display-code="{{ $test->test_code }}"
+                                                     data-display-dept="{{ $deptName }}"
+                                                     data-display-sample="{{ $sampleType }}">
+                                                    <div class="d-flex align-items-center mr-2 text-truncate flex-grow-1">
+                                                        <span class="select-indicator mr-2">
+                                                            @if($isSelected)
+                                                                <i class="fas fa-check-circle text-success"></i>
+                                                            @else
+                                                                <i class="far fa-circle text-muted"></i>
+                                                            @endif
+                                                        </span>
+                                                        <div class="text-truncate">
+                                                            <strong class="d-block text-dark text-truncate" style="font-size: 0.85rem;">{{ $test->test_name }}</strong>
+                                                            <small class="text-muted d-block text-truncate">
+                                                                <span class="badge badge-light border">{{ $test->test_code }}</span> {{ $deptName }}
+                                                                @if(!empty($sampleType))
+                                                                    • <span class="text-secondary">{{ $sampleType }}</span>
+                                                                @endif
+                                                            </small>
+                                                        </div>
+                                                    </div>
+                                                    <div class="d-flex align-items-center flex-shrink-0">
+                                                        <span class="badge badge-light border text-dark font-weight-bold mr-2" style="font-size: 0.82rem;">₹{{ number_format($test->price, 2) }}</span>
+                                                        <button type="button" class="btn btn-xs {{ $isSelected ? 'btn-success disabled' : 'btn-primary' }} font-weight-bold btn-add-test px-2" {{ $isSelected ? 'disabled' : '' }}>
+                                                            @if($isSelected)
+                                                                <i class="fas fa-check mr-1"></i> Selected
+                                                            @else
+                                                                <i class="fas fa-plus mr-1"></i> Add
+                                                            @endif
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                        <div id="no-matching-available" class="text-center text-muted py-4 small" style="display: none;">
+                                            <i class="fas fa-search mr-1"></i> No available diagnostic tests match your filters.
                                         </div>
                                     </div>
                                 </div>
-                            @endforeach
-                        </div>
-                        <div id="no-matching-tests" class="text-center text-muted py-4" style="display: none;">
-                            <i class="fas fa-search mr-1"></i> No diagnostic tests match your search and filter criteria.
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Discount and Financials -->
-                    <div class="card bg-light border-0 mb-3">
+                    <!-- Hidden Inputs for Form Submission -->
+                    <div id="hidden-inputs-container">
+                        <!-- Populated by JavaScript with <input type="hidden" name="test_ids[]" value="..."> -->
+                    </div>
+
+                    <!-- Discount and Financial Summary -->
+                    <div class="card bg-light border-0 mt-3 mb-0">
                         <div class="card-body p-3">
                             <div class="row align-items-center">
                                 <div class="col-md-6 mb-2 mb-md-0">
-                                    <label class="font-weight-bold mb-1">Discount Amount</label>
+                                    <label class="font-weight-bold mb-1 small text-uppercase text-muted">Discount Adjustment</label>
                                     <div class="input-group">
                                         <input type="number" step="0.01" min="0" name="discount_amount" id="discount_amount" class="form-control track-change" value="{{ old('discount_amount', $order->discount_type === 'percentage' ? (($order->total_amount > 0 ? ($order->discount_amount / $order->total_amount) * 100 : 0)) : $order->discount_amount) }}">
                                         <div class="input-group-append">
@@ -296,6 +372,7 @@
                     </div>
                 </div>
 
+                <!-- Footer Actions -->
                 <div class="card-footer bg-white border-top py-3 d-flex justify-content-between align-items-center">
                     <a href="{{ route('orders.show', $order->id) }}" class="btn btn-light border px-4 font-weight-bold" id="btn-cancel-edit">
                         <i class="fas fa-times mr-1"></i> Cancel
@@ -316,40 +393,48 @@
     background-color: rgba(40, 167, 69, 0.08) !important;
 }
 .bg-primary-soft {
-    background-color: rgba(0, 123, 255, 0.1) !important;
-}
-.pointer-events-none {
-    pointer-events: none;
+    background-color: rgba(0, 123, 255, 0.08) !important;
 }
 .cursor-pointer {
     cursor: pointer;
 }
-.selected-test-row {
-    background-color: #f8f9fa;
-    border: 1px solid #e9ecef;
-    border-radius: 4px;
-    padding: 6px 10px;
-    margin-bottom: 4px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.quick-chip {
+    font-size: 0.75rem;
+    padding: 4px 8px;
+    transition: all 0.15s ease;
 }
-.selected-test-row:hover {
-    background-color: #f1f3f5;
+.quick-chip:hover {
+    background-color: #007bff !important;
+    color: #fff !important;
+    border-color: #007bff !important;
 }
-.selected-test-row .btn-remove-test {
-    color: #dc3545;
+.quick-chip.active {
+    background-color: #007bff !important;
+    color: #fff !important;
+    border-color: #007bff !important;
+}
+.selected-test-card {
+    transition: all 0.15s ease;
+    border-left: 3px solid #28a745 !important;
+}
+.selected-test-card:hover {
+    background-color: #f8f9fa !important;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+.available-test-row {
+    transition: all 0.15s ease;
     cursor: pointer;
-    padding: 2px 6px;
-    font-size: 0.9rem;
-    line-height: 1;
-    border: none;
-    background: transparent;
 }
-.selected-test-row .btn-remove-test:hover {
-    color: #a71d2a;
-    background: rgba(220, 53, 69, 0.1);
-    border-radius: 3px;
+.available-test-row:hover {
+    background-color: #f1f3f5 !important;
+    border-color: #b0bec5 !important;
+}
+.available-test-row.is-selected {
+    background-color: rgba(40, 167, 69, 0.06) !important;
+    border-color: #a5d6a7 !important;
+}
+.btn-remove-item {
+    line-height: 1;
 }
 </style>
 @endpush
@@ -362,70 +447,96 @@ $(document).ready(function() {
     let isFormDirty = false;
     const totalPaid = {{ (float)($order->invoice ? $order->invoice->amount_paid : 0) }};
 
+    // Global in-memory selected test IDs Set
+    let selectedSet = new Set([
+        @foreach($selectedTestIds as $sId)
+            {{ (int)$sId }},
+        @endforeach
+    ]);
+
     function showToast(msg, isSuccess = true) {
         let toast = $('#selection-toast');
         toast.removeClass('alert-success alert-danger')
              .addClass(isSuccess ? 'alert-success' : 'alert-danger');
         $('#toast-message').text(msg);
-        toast.stop(true, true).fadeIn(200).delay(1400).fadeOut(300);
+        toast.stop(true, true).fadeIn(200).delay(1300).fadeOut(300);
     }
 
-    // Mark form as dirty when changes occur
     $(document).on('change input', '.track-change', function() {
         isFormDirty = true;
     });
 
-    // Render Selected Tests Panel & Synchronize Financials
-    function syncSelectedPanelAndFinancials(lastActionMsg = null) {
+    // Synchronize Selected Panel, Available Rows & Financial Totals
+    function syncTwoPanelWorkspace(actionMessage = null) {
         let grossSubtotal = 0;
-        let selectedCount = 0;
-        let selectedListHtml = '';
+        let selectedCount = selectedSet.size;
+        let selectedCardsHtml = '';
+        let hiddenInputsHtml = '';
 
-        $('.test-item-col').each(function() {
-            let col = $(this);
-            let checkbox = col.find('.test-checkbox');
-            let testCard = col.find('.test-card');
+        // Iterate through all available rows to get test metadata
+        $('.available-test-row').each(function() {
+            let row = $(this);
+            let testId = parseInt(row.data('id'), 10);
+            let isSelected = selectedSet.has(testId);
+            let price = parseFloat(row.data('price')) || 0;
+            let name = row.data('display-name');
+            let code = row.data('display-code');
+            let dept = row.data('display-dept');
 
-            if (checkbox.is(':checked')) {
-                selectedCount++;
-                let price = parseFloat(col.data('price')) || 0;
+            if (isSelected) {
                 grossSubtotal += price;
-                let testId = col.data('id');
-                let name = col.data('display-name');
-                let code = col.data('display-code');
-                let dept = col.data('display-dept');
+                hiddenInputsHtml += `<input type="hidden" name="test_ids[]" value="${testId}">`;
 
-                testCard.addClass('border-success bg-success-soft');
-
-                selectedListHtml += `
-                    <div class="selected-test-row" data-id="${testId}">
-                        <div class="d-flex align-items-center text-truncate mr-2">
-                            <span class="text-success font-weight-bold mr-2"><i class="fas fa-check"></i></span>
-                            <span class="text-dark font-weight-bold text-truncate" style="font-size: 0.88rem;">${name}</span>
-                            <small class="text-muted ml-2 text-truncate">(${code} • ${dept})</small>
+                // Build Selected Test Card
+                selectedCardsHtml += `
+                    <div class="selected-test-card mb-2 p-2 border border-success rounded bg-white shadow-xs d-flex justify-content-between align-items-center">
+                        <div class="d-flex align-items-start mr-2 text-truncate">
+                            <span class="text-success font-weight-bold mr-2 mt-1"><i class="fas fa-check-circle"></i></span>
+                            <div class="text-truncate">
+                                <strong class="d-block text-dark text-truncate" style="font-size: 0.86rem;">${name}</strong>
+                                <small class="text-muted text-truncate d-block">${code} • ${dept}</small>
+                            </div>
                         </div>
-                        <div class="d-flex align-items-center flex-shrink-0">
-                            <span class="badge badge-light border text-dark font-weight-bold mr-2">₹${price.toFixed(2)}</span>
-                            <button type="button" class="btn-remove-test" data-id="${testId}" title="Remove test">
+                        <div class="text-right flex-shrink-0">
+                            <span class="badge badge-secondary font-weight-bold d-block mb-1">₹${price.toFixed(2)}</span>
+                            <button type="button" class="btn btn-xs btn-outline-danger btn-remove-item px-2 py-0" data-id="${testId}" title="Remove test">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
                     </div>
                 `;
+
+                // Update Available Row state
+                row.addClass('is-selected');
+                row.find('.select-indicator').html('<i class="fas fa-check-circle text-success"></i>');
+                row.find('.btn-add-test')
+                   .removeClass('btn-primary')
+                   .addClass('btn-success disabled')
+                   .prop('disabled', true)
+                   .html('<i class="fas fa-check mr-1"></i> Selected');
             } else {
-                testCard.removeClass('border-success bg-success-soft');
+                row.removeClass('is-selected');
+                row.find('.select-indicator').html('<i class="far fa-circle text-muted"></i>');
+                row.find('.btn-add-test')
+                   .removeClass('btn-success disabled')
+                   .addClass('btn-primary')
+                   .prop('disabled', false)
+                   .html('<i class="fas fa-plus mr-1"></i> Add');
             }
         });
 
-        $('#selected-count-badge').text(selectedCount);
+        // Update counts
+        $('#summary-selected-count').text(selectedCount);
+        $('#panel-selected-count').text(selectedCount);
+        $('#hidden-inputs-container').html(hiddenInputsHtml);
 
         if (selectedCount === 0) {
             $('#selected-tests-list').html('');
-            $('#selected-empty-placeholder').show();
+            $('#selected-empty-state').show();
             $('#btn-save-order').prop('disabled', true);
         } else {
-            $('#selected-empty-placeholder').hide();
-            $('#selected-tests-list').html(selectedListHtml);
+            $('#selected-empty-state').hide();
+            $('#selected-tests-list').html(selectedCardsHtml);
             $('#btn-save-order').prop('disabled', false);
         }
 
@@ -444,122 +555,159 @@ $(document).ready(function() {
         let netTotal = Math.max(0, grossSubtotal - discountCalculated);
         let dueBalance = Math.max(0, netTotal - totalPaid);
 
+        // Update Summary Bar & Billing Block
+        $('#summary-gross-subtotal').text('₹' + grossSubtotal.toFixed(2));
+        $('#summary-discount').text('-₹' + discountCalculated.toFixed(2));
+        $('#summary-net-payable').text('₹' + netTotal.toFixed(2));
+
         $('#lbl-subtotal').text('₹' + grossSubtotal.toFixed(2));
         $('#lbl-discount').text('-₹' + discountCalculated.toFixed(2));
         $('#lbl-net-total').text('₹' + netTotal.toFixed(2));
         $('#lbl-due-balance').text('₹' + dueBalance.toFixed(2));
 
-        if (lastActionMsg) {
-            showToast(lastActionMsg, true);
+        if (actionMessage) {
+            showToast(actionMessage, true);
         }
     }
 
-    // Toggle test on entire card click
-    $(document).on('click', '.test-card', function(e) {
-        let col = $(this).closest('.test-item-col');
-        let checkbox = col.find('.test-checkbox');
-        let isNowChecked = !checkbox.is(':checked');
-        checkbox.prop('checked', isNowChecked);
-        isFormDirty = true;
+    // Add test when clicking available row or its + button
+    $(document).on('click', '.available-test-row', function(e) {
+        let row = $(this);
+        let testId = parseInt(row.data('id'), 10);
+        let name = row.data('display-name');
 
-        let name = col.data('display-name');
-        let msg = isNowChecked ? `✓ ${name} added` : `${name} removed`;
-        syncSelectedPanelAndFinancials(msg);
-    });
-
-    // Remove single test via Selected Panel [×] button
-    $(document).on('click', '.btn-remove-test', function(e) {
-        e.stopPropagation();
-        let testId = $(this).data('id');
-        let col = $(`.test-item-col[data-id="${testId}"]`);
-        let checkbox = col.find('.test-checkbox');
-        let name = col.data('display-name') || 'Test';
-
-        checkbox.prop('checked', false);
-        isFormDirty = true;
-        syncSelectedPanelAndFinancials(`${name} removed`);
-    });
-
-    // Clear All Selection
-    $('#btn-clear-selection').on('click', function() {
-        if ($('.test-checkbox:checked').length === 0) return;
-        if (confirm('Clear all selected diagnostic tests?')) {
-            $('.test-checkbox').prop('checked', false);
+        if (selectedSet.has(testId)) {
+            // Already selected, user may click to remove
+            selectedSet.delete(testId);
             isFormDirty = true;
-            syncSelectedPanelAndFinancials('All tests cleared');
+            syncTwoPanelWorkspace(`${name} removed`);
+        } else {
+            selectedSet.add(testId);
+            isFormDirty = true;
+            syncTwoPanelWorkspace(`✓ ${name} added`);
         }
     });
 
-    // Filter Logic (Search + Department + Category)
-    function applyFilters() {
+    // Remove test from Left Selected Panel [×] button
+    $(document).on('click', '.btn-remove-item', function(e) {
+        e.stopPropagation();
+        let testId = parseInt($(this).data('id'), 10);
+        let row = $(`.available-test-row[data-id="${testId}"]`);
+        let name = row.data('display-name') || 'Test';
+
+        selectedSet.delete(testId);
+        isFormDirty = true;
+        syncTwoPanelWorkspace(`${name} removed`);
+    });
+
+    // Clear All button
+    $('#btn-clear-all').on('click', function() {
+        if (selectedSet.size === 0) return;
+        if (confirm('Are you sure you want to clear all selected diagnostic tests?')) {
+            selectedSet.clear();
+            isFormDirty = true;
+            syncTwoPanelWorkspace('All selected tests cleared');
+        }
+    });
+
+    // Filtering logic for Available Tests Panel
+    function applyAvailableFilters() {
         let searchQ = $('#test-search-input').val().toLowerCase().trim();
         let deptVal = $('#filter-department').val().toLowerCase().trim();
         let sampleVal = $('#filter-sample-type').val().toLowerCase().trim();
 
         let visibleCount = 0;
 
-        $('.test-item-col').each(function() {
-            let col = $(this);
-            let name = col.data('name') || '';
-            let code = col.data('code') || '';
-            let dept = col.data('dept') || '';
-            let sample = col.data('sample') || '';
+        $('.available-test-row').each(function() {
+            let row = $(this);
+            let name = row.data('name') || '';
+            let code = row.data('code') || '';
+            let dept = row.data('dept') || '';
+            let sample = row.data('sample') || '';
 
             let matchSearch = (searchQ === '') || name.includes(searchQ) || code.includes(searchQ) || dept.includes(searchQ);
             let matchDept = (deptVal === '') || (dept === deptVal);
             let matchSample = (sampleVal === '') || (sample === sampleVal);
 
             if (matchSearch && matchDept && matchSample) {
-                col.show();
+                row.show();
                 visibleCount++;
             } else {
-                col.hide();
+                row.hide();
             }
         });
 
-        $('#visible-count-badge').text(visibleCount);
+        $('#panel-available-count').text(visibleCount);
         if (visibleCount === 0) {
-            $('#no-matching-tests').show();
+            $('#no-matching-available').show();
         } else {
-            $('#no-matching-tests').hide();
+            $('#no-matching-available').hide();
         }
     }
 
-    // Debounced search & instant dropdown filter
-    let searchTimer = null;
+    // Debounced search
+    let searchDebounceTimer = null;
     $('#test-search-input').on('input', function() {
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(applyFilters, 150);
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(applyAvailableFilters, 150);
     });
-    $('#filter-department, #filter-sample-type').on('change', applyFilters);
+
+    // Department & Sample Type dropdown filters
+    $('#filter-department').on('change', function() {
+        let selectedDept = $(this).val();
+        $('.quick-chip').removeClass('active');
+        $(`.quick-chip[data-dept="${selectedDept}"]`).addClass('active');
+        applyAvailableFilters();
+    });
+    $('#filter-sample-type').on('change', applyAvailableFilters);
+
+    // Quick chip click
+    $(document).on('click', '.quick-chip', function() {
+        let dept = $(this).data('dept');
+        $('.quick-chip').removeClass('active');
+        $(this).addClass('active');
+        $('#filter-department').val(dept);
+        applyAvailableFilters();
+    });
+
+    // Reset Filters button
+    $('#btn-reset-filters').on('click', function() {
+        $('#test-search-input').val('');
+        $('#filter-department').val('');
+        $('#filter-sample-type').val('');
+        $('.quick-chip').removeClass('active');
+        $('.quick-chip[data-dept=""]').addClass('active');
+        applyAvailableFilters();
+        showToast('Filters reset');
+    });
 
     // Select All Visible Tests
     $('#btn-select-all-visible').on('click', function() {
-        let newlySelected = 0;
-        $('.test-item-col:visible').each(function() {
-            let checkbox = $(this).find('.test-checkbox');
-            if (!checkbox.is(':checked')) {
-                checkbox.prop('checked', true);
-                newlySelected++;
+        let addedCount = 0;
+        $('.available-test-row:visible').each(function() {
+            let testId = parseInt($(this).data('id'), 10);
+            if (!selectedSet.has(testId)) {
+                selectedSet.add(testId);
+                addedCount++;
             }
         });
 
-        if (newlySelected > 0) {
+        if (addedCount > 0) {
             isFormDirty = true;
-            syncSelectedPanelAndFinancials(`Selected ${newlySelected} visible tests`);
+            syncTwoPanelWorkspace(`Selected ${addedCount} visible tests`);
         } else {
             showToast('All visible tests are already selected');
         }
     });
 
-    // Discount change triggers
+    // Discount change recalculation
     $(document).on('input', '#discount_amount', function() {
         isFormDirty = true;
-        syncSelectedPanelAndFinancials();
+        syncTwoPanelWorkspace();
     });
     $(document).on('change', '#discount_type', function() {
         isFormDirty = true;
-        syncSelectedPanelAndFinancials();
+        syncTwoPanelWorkspace();
     });
 
     // Unsaved changes warning
@@ -582,9 +730,9 @@ $(document).ready(function() {
         }
     });
 
-    // Initial Synchronization
-    syncSelectedPanelAndFinancials();
-    applyFilters();
+    // Initialize Two-Panel Workspace on page load
+    syncTwoPanelWorkspace();
+    applyAvailableFilters();
 });
 </script>
 @endpush
