@@ -31,12 +31,7 @@ class Patient extends Model
 
     public static function generateUniquePatientId(): string
     {
-        do {
-            $digits = sprintf('%09d', mt_rand(0, 999999999));
-            $patientId = 'BLS' . $digits;
-        } while (self::where('patient_id', $patientId)->exists());
-
-        return $patientId;
+        return \App\Services\PrefixIdService::generate('patient');
     }
 
     protected function casts(): array

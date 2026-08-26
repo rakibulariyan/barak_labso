@@ -111,6 +111,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/settings/test-print', [\App\Http\Controllers\SettingController::class, 'testPrint'])->name('settings.test-print');
     Route::get('/settings/preview', [\App\Http\Controllers\SettingController::class, 'previewReport'])->name('settings.preview');
 
+    // Prefix ID Configuration
+    Route::get('/settings/prefix-config', [\App\Http\Controllers\PrefixIdConfigController::class, 'index'])->name('settings.prefix_config.index');
+    Route::get('/settings/prefix-config/{id}/edit', [\App\Http\Controllers\PrefixIdConfigController::class, 'edit'])->name('settings.prefix_config.edit');
+    Route::put('/settings/prefix-config/{id}', [\App\Http\Controllers\PrefixIdConfigController::class, 'update'])->name('settings.prefix_config.update');
+    Route::post('/settings/prefix-config/{id}/reset', [\App\Http\Controllers\PrefixIdConfigController::class, 'resetSequence'])->name('settings.prefix_config.reset');
+    Route::post('/settings/prefix-config/preview', [\App\Http\Controllers\PrefixIdConfigController::class, 'previewAjax'])->name('settings.prefix_config.preview');
+
     // Test Departments
     Route::resource('test-departments', \App\Http\Controllers\TestDepartmentController::class);
     Route::post('/test-departments/{id}/toggle', [\App\Http\Controllers\TestDepartmentController::class, 'toggle'])->name('test-departments.toggle');
