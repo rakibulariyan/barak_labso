@@ -60,7 +60,22 @@ class VerificationController extends Controller
             'orderTests.results.parameter.reportSection',
             'orderTests.results.matrixColumn',
         ])
-            ->findOrFail($orderId);
+        ->find($orderId);
+
+        if (!$order) {
+            return redirect()->route('reports.verification')->with('error', 'Test Request not found.');
+        }
+
+        if ($order->status === 'cancelled') {
+            return redirect()->route('orders.show', $order->id)->with('error', 'This Test Request has been cancelled.');
+        }
+
+        if ($order->status === 'released') {
+            if (auth()->user()->hasPermission('reports.view') || auth()->user()->hasRole('admin')) {
+                return redirect()->route('reports.pdf', $order->id);
+            }
+            return redirect()->route('orders.show', $order->id)->with('info', 'This Test Request has already been verified and released.');
+        }
 
         return view('laboratory.verification_review', compact('order'));
     }

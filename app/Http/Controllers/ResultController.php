@@ -68,11 +68,33 @@ class ResultController extends Controller
             'orderTests.results.matrixColumn',
             'orderTests.results.orderTest.test'
         ])
-        ->whereIn('status', ['pending', 'sample_collected', 'processing', 'resulted'])
-        ->findOrFail($orderId);
+        ->find($orderId);
+
+        if (!$order) {
+            return redirect()->route('results.entry')->with('error', 'Test Request not found.');
+        }
+
+        if ($order->status === 'cancelled') {
+            return redirect()->route('orders.show', $order->id)->with('error', 'This Test Request has been cancelled.');
+        }
+
+        if (in_array($order->status, ['released', 'verified'])) {
+            if (auth()->user()->hasPermission('reports.view') || auth()->user()->hasRole('admin')) {
+                return redirect()->route('reports.pdf', $order->id);
+            }
+            return redirect()->route('orders.show', $order->id)->with('info', 'This Test Request has already been verified and released.');
+        }
+
+        $activeTests = $order->orderTests->where('result_status', '!=', 'cancelled');
+        if ($activeTests->isEmpty()) {
+            return redirect()->route('orders.show', $order->id)->with('error', 'All tests in this request have been cancelled.');
+        }
 
         // For matrix tests: auto-initialize missing antigen×column result rows
         foreach ($order->orderTests as $ot) {
+            if ($ot->result_status === 'cancelled') {
+                continue;
+            }
             if (($ot->test->report_type ?? 'standard') === 'matrix') {
                 $matrixCols  = $ot->test->matrixColumns;
                 $parameters  = $ot->test->parameters()->where('is_active', true)->get();
@@ -105,6 +127,15 @@ class ResultController extends Controller
     public function storeResult(Request $request, $orderId)
     {
         $this->authorize('results.enter');
+
+        $order = LabOrder::find($orderId);
+        if (!$order) {
+            return redirect()->route('results.entry')->with('error', 'Test Request not found.');
+        }
+
+        if (in_array($order->status, ['released', 'cancelled'])) {
+            return redirect()->route('orders.show', $order->id)->with('error', 'Results cannot be entered for a ' . $order->status . ' request.');
+        }
 
         $request->validate([
             'results' => 'required|array',

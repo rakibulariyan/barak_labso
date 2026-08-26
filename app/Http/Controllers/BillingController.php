@@ -120,6 +120,10 @@ class BillingController extends Controller
         $this->authorize('billing.view');
         $invoice = Invoice::with(['patient', 'labOrder.orderTests.test'])->findOrFail($id);
 
+        if ($invoice->labOrder && $invoice->labOrder->status === 'cancelled') {
+            return redirect()->back()->with('error', 'Lab Copy is not available for a cancelled test request.');
+        }
+
         $pdf = Pdf::loadView('pdf.lab_copy', compact('invoice'))
             ->setPaper([0, 0, 595.28, 420.95]);
 

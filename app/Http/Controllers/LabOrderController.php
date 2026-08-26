@@ -23,27 +23,61 @@ class LabOrderController extends Controller
         $this->authorize('orders.view');
 
         if ($request->ajax()) {
-            $orders = LabOrder::with(['patient', 'referralPartner', 'creator', 'invoice']);
+            $orders = LabOrder::with(['patient', 'referralPartner', 'creator', 'invoice', 'orderTests.test']);
             
             return DataTables::of($orders)
                 ->addColumn('action', function ($row) {
-                    $actions = '<a href="' . route('orders.show', $row->id) . '" class="btn btn-xs btn-info mr-1" title="View"><i class="fas fa-eye"></i> Details</a>';
+                    $user = auth()->user();
+                    $isAdmin = $user->hasRole('admin');
+                    $actions = '';
 
-                    if (!in_array($row->status, ['released', 'cancelled']) && (auth()->user()->hasPermission('orders.edit') || auth()->user()->hasRole('admin'))) {
+                    // 1. Details [Always available]
+                    $actions .= '<a href="' . route('orders.show', $row->id) . '" class="btn btn-xs btn-info mr-1" title="View Details"><i class="fas fa-eye"></i> Details</a>';
+
+                    // 2. Edit Request [Only if not released and not fully cancelled]
+                    if (!in_array($row->status, ['released', 'cancelled']) && ($user->hasPermission('orders.edit') || $isAdmin)) {
                         $actions .= '<a href="' . route('orders.edit', $row->id) . '" class="btn btn-xs btn-outline-primary mr-1" title="Edit Request"><i class="fas fa-edit"></i> Edit</a>';
                     }
                     
-                    if ($row->invoice) {
+                    // 3. Invoice [Available if invoice exists and user has billing permission]
+                    if ($row->invoice && ($user->hasPermission('billing.view') || $isAdmin)) {
                         $actions .= '<a href="' . route('invoices.patientcopy', $row->invoice->id) . '" class="btn btn-xs btn-success mr-1" title="Print Invoice" target="_blank"><i class="fas fa-file-invoice"></i> Invoice</a>';
-                        $actions .= '<a href="' . route('invoices.labcopy', $row->invoice->id) . '" class="btn btn-xs btn-warning mr-1" title="Print Lab Copy" target="_blank"><i class="fas fa-vial"></i> Lab Copy</a>';
                     }
 
-                    if (auth()->user()->hasPermission('results.enter') || auth()->user()->hasRole('admin')) {
-                        $actions .= '<a href="' . route('results.edit', $row->id) . '" class="btn btn-xs btn-primary mr-1" title="Result Entry"><i class="fas fa-keyboard"></i> Results</a>';
+                    // 4. Lab Copy [Only for non-cancelled orders with active tests]
+                    if ($row->status !== 'cancelled' && $row->invoice && ($user->hasPermission('billing.view') || $isAdmin)) {
+                        $hasActiveTests = $row->orderTests->where('result_status', '!=', 'cancelled')->isNotEmpty();
+                        if ($hasActiveTests) {
+                            $actions .= '<a href="' . route('invoices.labcopy', $row->invoice->id) . '" class="btn btn-xs btn-warning mr-1" title="Print Lab Copy" target="_blank"><i class="fas fa-vial"></i> Lab Copy</a>';
+                        }
                     }
 
-                    if (!in_array($row->status, ['released', 'cancelled']) && auth()->user()->hasPermission('orders.cancel')) {
-                        $actions .= '<button type="button" class="btn btn-xs btn-danger btn-cancel-order mr-1" data-id="' . $row->id . '" title="Cancel Test(s)"><i class="fas fa-times"></i> Cancel</button>';
+                    // 5. Results / Report [Status-aware intelligent routing]
+                    if (in_array($row->status, ['released', 'verified'])) {
+                        // Released or Verified: View diagnostic report PDF
+                        if ($user->hasPermission('reports.view') || $isAdmin) {
+                            $actions .= '<a href="' . route('reports.pdf', $row->id) . '" target="_blank" class="btn btn-xs btn-success mr-1" title="View Diagnostic Report"><i class="fas fa-file-medical"></i> Report</a>';
+                        }
+                    } elseif ($row->status !== 'cancelled') {
+                        // Active / In-progress: Result Entry or Verification Review
+                        $activeTests = $row->orderTests->where('result_status', '!=', 'cancelled');
+                        if ($activeTests->isNotEmpty()) {
+                            $hasSubmitted = $activeTests->where('result_status', 'submitted')->isNotEmpty();
+                            if ($hasSubmitted && ($user->hasPermission('reports.verify') || $isAdmin)) {
+                                $actions .= '<a href="' . route('reports.review', $row->id) . '" class="btn btn-xs btn-warning mr-1" title="Verification Review"><i class="fas fa-check-double"></i> Review</a>';
+                            } elseif ($user->hasPermission('results.enter') || $isAdmin) {
+                                $actions .= '<a href="' . route('results.edit', $row->id) . '" class="btn btn-xs btn-primary mr-1" title="Result Entry"><i class="fas fa-keyboard"></i> Results</a>';
+                            }
+                        }
+                    }
+                    // For cancelled requests: NEVER generate Results or Report URL
+
+                    // 6. Cancel Test(s) [Only if not released and not fully cancelled, and has cancellable tests]
+                    if (!in_array($row->status, ['released', 'cancelled']) && ($user->hasPermission('orders.cancel') || $isAdmin)) {
+                        $hasCancellableTests = $row->orderTests->whereNotIn('result_status', ['cancelled', 'verified'])->isNotEmpty();
+                        if ($hasCancellableTests) {
+                            $actions .= '<button type="button" class="btn btn-xs btn-danger btn-cancel-order mr-1" data-id="' . $row->id . '" title="Cancel Test(s)"><i class="fas fa-times"></i> Cancel</button>';
+                        }
                     }
 
                     return $actions;

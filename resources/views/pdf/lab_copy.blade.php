@@ -101,11 +101,16 @@
     @php
         $currencySymbol = \App\Models\Setting::get('currency_symbol', '₹');
         $sampleTypes = [];
+        $testNames = [];
         if ($invoice->labOrder) {
             foreach ($invoice->labOrder->orderTests as $ot) {
+                if ($ot->result_status === 'cancelled') {
+                    continue;
+                }
                 if ($ot->test->sample_type) {
                     $sampleTypes[] = $ot->test->sample_type;
                 }
+                $testNames[] = $ot->test->test_name;
             }
         }
         $sampleTypes = array_unique($sampleTypes);
@@ -114,9 +119,10 @@
         }
         $sampleTypeString = implode(', ', $sampleTypes);
 
-        $testNames = [];
-        foreach ($invoice->items as $item) {
-            $testNames[] = $item->description;
+        if (empty($testNames)) {
+            foreach ($invoice->items as $item) {
+                $testNames[] = $item->description;
+            }
         }
         $testNamesString = implode(', ', $testNames);
     @endphp
