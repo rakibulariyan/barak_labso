@@ -259,9 +259,11 @@
 
     <div class="row mb-5">
         <div class="col-12 text-right">
-            <a href="{{ route('results.entry') }}" class="btn btn-secondary mr-2">Cancel</a>
-            <button type="button" class="btn btn-success px-5 font-weight-bold" id="saveResultBtn">
-                <i class="fas fa-save mr-1"></i> Save & Submit Results
+            <a href="{{ route('results.entry') }}" class="btn btn-secondary mr-2 px-4 font-weight-bold">
+                <i class="fas fa-arrow-left mr-1"></i> Back
+            </a>
+            <button type="button" class="btn btn-success px-4 font-weight-bold" id="saveResultBtn">
+                <i class="fas fa-check mr-1"></i> Submit Results
             </button>
         </div>
     </div>
