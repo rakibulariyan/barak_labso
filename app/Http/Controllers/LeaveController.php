@@ -16,12 +16,12 @@ class LeaveController extends Controller
     {
         $this->authorize('employees.leave.approve');
 
-        $pending = LeaveApplication::with(['employee', 'leaveType'])
+        $pending = LeaveApplication::with(['employee.user', 'leaveType'])
             ->where('status', 'pending')
             ->orderBy('from_date')
             ->get();
 
-        $processed = LeaveApplication::with(['employee', 'leaveType', 'reviewer'])
+        $processed = LeaveApplication::with(['employee.user', 'leaveType', 'reviewer'])
             ->whereIn('status', ['approved', 'rejected', 'cancelled'])
             ->orderByDesc('updated_at')
             ->take(100)

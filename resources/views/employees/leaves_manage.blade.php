@@ -34,8 +34,8 @@
                     <tbody>
                         @forelse($pending as $appl)
                             <tr>
-                                <td class="align-middle font-weight-bold">{{ $appl->employee->user->employee_id }}</td>
-                                <td class="align-middle">{{ $appl->employee->full_name }}</td>
+                                <td class="align-middle font-weight-bold">{{ $appl->employee->user->employee_id ?? ($appl->employee->id ?? 'N/A') }}</td>
+                                <td class="align-middle">{{ $appl->employee->full_name ?? 'N/A' }}</td>
                                 <td class="align-middle"><span class="badge badge-info">{{ $appl->leaveType->name }}</span></td>
                                 <td class="align-middle font-weight-bold">
                                     {{ $appl->from_date->format('d-M-Y') }} to {{ $appl->to_date->format('d-M-Y') }}
