@@ -14,8 +14,8 @@
 
 @section('content')
 <div class="row">
-    <!-- Patient Info Banner -->
-    <div class="col-12 mb-3">
+    <!-- 1. Patient Info Banner (Full Width) -->
+    <div class="col-12 mb-4">
         <div class="card shadow-sm border-0 bg-white">
             <div class="card-body py-3">
                 <div class="d-flex justify-content-between align-items-center flex-wrap">
@@ -51,58 +51,44 @@
     @csrf
     @method('PUT')
 
+    <!-- 2. Referral & Collection Information (Full Width Card Above Test Selection) -->
     <div class="row">
-        <!-- Left Column: Referral & Collection Details (col-lg-4) -->
-        <div class="col-lg-4 mb-4">
-            <div class="card shadow-sm border-0 h-100">
+        <div class="col-12 mb-4">
+            <div class="card shadow-sm border-0">
                 <div class="card-header bg-white border-bottom py-3">
                     <h6 class="font-weight-bold m-0 text-primary">
                         <i class="fas fa-calendar-alt mr-2"></i>Referral & Collection Information
                     </h6>
                 </div>
                 <div class="card-body">
-                    <!-- Referred By -->
-                    <div class="form-group mb-3">
-                        <label class="font-weight-bold small text-uppercase text-muted">Referred By (Doctor / Direct)</label>
-                        <select name="referral_partner_id" id="referral_partner_id" class="form-control select2 track-change">
-                            <option value="">Direct Patient / Self</option>
-                            @foreach($partners->filter(fn($p) => strtolower($p->type->name) === 'doctor') as $partner)
-                                <option value="{{ $partner->id }}" {{ (old('referral_partner_id', $order->referral_partner_id) == $partner->id) ? 'selected' : '' }}>
-                                    {{ $partner->name }}
-                                </option>
-                            @endforeach
-                        </select>
+                    <!-- Row 1: Partners -->
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="font-weight-bold small text-uppercase text-muted">Referred By (Doctor / Direct)</label>
+                            <select name="referral_partner_id" id="referral_partner_id" class="form-control select2 track-change">
+                                <option value="">Direct Patient / Self</option>
+                                @foreach($partners->filter(fn($p) => strtolower($p->type->name) === 'doctor') as $partner)
+                                    <option value="{{ $partner->id }}" {{ (old('referral_partner_id', $order->referral_partner_id) == $partner->id) ? 'selected' : '' }}>
+                                        {{ $partner->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="font-weight-bold small text-uppercase text-muted">Secondary Referral Partner</label>
+                            <select name="secondary_referral_partner_id" id="secondary_referral_partner_id" class="form-control select2 track-change">
+                                <option value="">None</option>
+                                @foreach($partners->filter(fn($p) => strtolower($p->type->name) !== 'doctor') as $partner)
+                                    <option value="{{ $partner->id }}" {{ (old('secondary_referral_partner_id', $order->secondary_referral_partner_id) == $partner->id) ? 'selected' : '' }}>
+                                        {{ $partner->name }} ({{ $partner->type->name }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
                     </div>
 
-                    <!-- Secondary Referral Partner -->
-                    <div class="form-group mb-3">
-                        <label class="font-weight-bold small text-uppercase text-muted">Secondary Referral Partner</label>
-                        <select name="secondary_referral_partner_id" id="secondary_referral_partner_id" class="form-control select2 track-change">
-                            <option value="">None</option>
-                            @foreach($partners->filter(fn($p) => strtolower($p->type->name) !== 'doctor') as $partner)
-                                <option value="{{ $partner->id }}" {{ (old('secondary_referral_partner_id', $order->secondary_referral_partner_id) == $partner->id) ? 'selected' : '' }}>
-                                    {{ $partner->name }} ({{ $partner->type->name }})
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <!-- Collection Centre (Sample Collected At) -->
-                    <div class="form-group mb-3">
-                        <label class="font-weight-bold small text-uppercase text-muted">Sample Collected At <span class="text-danger">*</span></label>
-                        <select name="collection_centre_id" id="collection_centre_id" class="form-control select2 track-change" required>
-                            <option value="">Select Collection Centre</option>
-                            @foreach($centres as $centre)
-                                <option value="{{ $centre->id }}" {{ (old('collection_centre_id', $order->collection_centre_id) == $centre->id) ? 'selected' : '' }}>
-                                    {{ $centre->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <hr class="my-3">
-
-                    <!-- Test Registered On (Date & Time) -->
+                    <!-- Row 2: Collection Centre & Timestamps -->
                     @php
                         $regDate = $order->registered_at ? $order->registered_at->format('Y-m-d') : $order->created_at->format('Y-m-d');
                         $regTime = $order->registered_at ? $order->registered_at->format('H:i') : $order->created_at->format('H:i');
@@ -110,45 +96,65 @@
                         $colTime = $order->sample_collected_at ? $order->sample_collected_at->format('H:i') : '';
                     @endphp
 
-                    <div class="form-group mb-3">
-                        <label class="font-weight-bold small text-uppercase text-muted">Test Registered On <span class="text-danger">*</span></label>
-                        <div class="row no-gutters">
-                            <div class="col-7 pr-1">
-                                <input type="date" name="registered_date" id="registered_date" class="form-control track-change" value="{{ old('registered_date', $regDate) }}" required>
-                            </div>
-                            <div class="col-5 pl-1">
-                                <input type="time" name="registered_time" id="registered_time" class="form-control track-change" value="{{ old('registered_time', $regTime) }}" required>
-                            </div>
+                    <div class="row">
+                        <!-- Sample Collected At -->
+                        <div class="col-md-4 mb-3">
+                            <label class="font-weight-bold small text-uppercase text-muted">Sample Collected At <span class="text-danger">*</span></label>
+                            <select name="collection_centre_id" id="collection_centre_id" class="form-control select2 track-change" required>
+                                <option value="">Select Collection Centre</option>
+                                @foreach($centres as $centre)
+                                    <option value="{{ $centre->id }}" {{ (old('collection_centre_id', $order->collection_centre_id) == $centre->id) ? 'selected' : '' }}>
+                                        {{ $centre->name }}
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
-                        <small class="text-muted">Original registration timestamp for this order</small>
+
+                        <!-- Test Registered On -->
+                        <div class="col-md-4 mb-3">
+                            <label class="font-weight-bold small text-uppercase text-muted">Test Registered On <span class="text-danger">*</span></label>
+                            <div class="row no-gutters">
+                                <div class="col-7 pr-1">
+                                    <input type="date" name="registered_date" id="registered_date" class="form-control track-change" value="{{ old('registered_date', $regDate) }}" required>
+                                </div>
+                                <div class="col-5 pl-1">
+                                    <input type="time" name="registered_time" id="registered_time" class="form-control track-change" value="{{ old('registered_time', $regTime) }}" required>
+                                </div>
+                            </div>
+                            <small class="text-muted">Original registration timestamp</small>
+                        </div>
+
+                        <!-- Sample Collected On -->
+                        <div class="col-md-4 mb-3">
+                            <label class="font-weight-bold small text-uppercase text-muted">Sample Collected On</label>
+                            <div class="row no-gutters">
+                                <div class="col-7 pr-1">
+                                    <input type="date" name="sample_collected_date" id="sample_collected_date" class="form-control track-change" value="{{ old('sample_collected_date', $colDate) }}">
+                                </div>
+                                <div class="col-5 pl-1">
+                                    <input type="time" name="sample_collected_time" id="sample_collected_time" class="form-control track-change" value="{{ old('sample_collected_time', $colTime) }}">
+                                </div>
+                            </div>
+                            <small class="text-muted">Specimen draw timestamp (optional)</small>
+                        </div>
                     </div>
 
-                    <!-- Sample Collected On (Date & Time) -->
-                    <div class="form-group mb-3">
-                        <label class="font-weight-bold small text-uppercase text-muted">Sample Collected On</label>
-                        <div class="row no-gutters">
-                            <div class="col-7 pr-1">
-                                <input type="date" name="sample_collected_date" id="sample_collected_date" class="form-control track-change" value="{{ old('sample_collected_date', $colDate) }}">
-                            </div>
-                            <div class="col-5 pl-1">
-                                <input type="time" name="sample_collected_time" id="sample_collected_time" class="form-control track-change" value="{{ old('sample_collected_time', $colTime) }}">
-                            </div>
+                    <!-- Row 3: Clinical Notes -->
+                    <div class="row">
+                        <div class="col-12">
+                            <label class="font-weight-bold small text-uppercase text-muted">Clinical Notes / History</label>
+                            <textarea name="notes" id="notes" rows="2" class="form-control track-change" placeholder="Symptoms, clinical notes, fasting state, provisional diagnosis...">{{ old('notes', $order->notes) }}</textarea>
                         </div>
-                        <small class="text-muted">Exact specimen draw/collection timestamp (optional)</small>
-                    </div>
-
-                    <!-- Notes -->
-                    <div class="form-group mb-0">
-                        <label class="font-weight-bold small text-uppercase text-muted">Clinical Notes / History</label>
-                        <textarea name="notes" id="notes" rows="3" class="form-control track-change" placeholder="Symptoms, clinical notes, fasting state...">{{ old('notes', $order->notes) }}</textarea>
                     </div>
                 </div>
             </div>
         </div>
+    </div>
 
-        <!-- Right Column: Two-Panel Test Selection Workspace & Billing (col-lg-8) -->
-        <div class="col-lg-8 mb-4">
-            <div class="card shadow-sm border-0 mb-4">
+    <!-- 3. Test Selection (Full Width Two-Panel Workspace Below Referral Card) -->
+    <div class="row">
+        <div class="col-12 mb-4">
+            <div class="card shadow-sm border-0">
                 <!-- Header -->
                 <div class="card-header bg-white border-bottom py-3">
                     <h5 class="font-weight-bold m-0 text-dark">
@@ -186,21 +192,21 @@
                     </div>
                 </div>
 
-                <!-- Two-Panel Test Workspace -->
+                <!-- Two-Panel Test Workspace (col-lg-5 Left / col-lg-7 Right) -->
                 <div class="card-body p-3">
                     <div class="row">
                         <!-- PANEL 1: SELECTED TESTS (LEFT) -->
-                        <div class="col-md-5 mb-3 mb-md-0">
+                        <div class="col-lg-5 mb-3 mb-lg-0">
                             <div class="card border border-success h-100 shadow-none bg-white">
                                 <div class="card-header bg-success-soft py-2 px-3 d-flex justify-content-between align-items-center">
-                                    <span class="font-weight-bold text-success" style="font-size: 0.85rem;">
+                                    <span class="font-weight-bold text-success" style="font-size: 0.88rem;">
                                         <span class="badge badge-success mr-1">1</span> SELECTED TESTS (<span id="panel-selected-count">0</span>)
                                     </span>
                                     <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold" id="btn-clear-all">
                                         <i class="fas fa-trash-alt mr-1"></i> Clear All
                                     </button>
                                 </div>
-                                <div class="card-body p-2" id="selected-tests-container" style="height: 380px; overflow-y: auto;">
+                                <div class="card-body p-2" id="selected-tests-container" style="height: 350px; overflow-y: auto;">
                                     <div id="selected-tests-list">
                                         <!-- Selected test cards dynamically rendered from canonical selectedTestIds -->
                                     </div>
@@ -214,10 +220,10 @@
                         </div>
 
                         <!-- PANEL 2: ADD TESTS (RIGHT) -->
-                        <div class="col-md-7">
+                        <div class="col-lg-7">
                             <div class="card border border-primary h-100 shadow-none bg-white">
                                 <div class="card-header bg-primary-soft py-2 px-3 d-flex justify-content-between align-items-center">
-                                    <span class="font-weight-bold text-primary" style="font-size: 0.85rem;">
+                                    <span class="font-weight-bold text-primary" style="font-size: 0.88rem;">
                                         <span class="badge badge-primary mr-1">2</span> ADD TESTS (<span id="panel-available-count">{{ count($tests) }}</span> Available)
                                     </span>
                                     <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold" id="btn-select-all-visible">
@@ -269,7 +275,7 @@
                                     </div>
 
                                     <!-- Available Tests Scroll List -->
-                                    <div id="available-tests-container" style="height: 290px; overflow-y: auto;" class="border rounded p-1 bg-light">
+                                    <div id="available-tests-container" style="height: 250px; overflow-y: auto;" class="border rounded p-1 bg-light">
                                         <div id="available-tests-list">
                                             @foreach($tests as $test)
                                                 @php
@@ -318,38 +324,48 @@
                     <div id="hidden-inputs-container">
                         <!-- Synchronized with selectedTestIds -->
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
-                    <!-- Discount and Financial Summary -->
-                    <div class="card bg-light border-0 mt-3 mb-0">
-                        <div class="card-body p-3">
-                            <div class="row align-items-center">
-                                <div class="col-md-6 mb-2 mb-md-0">
-                                    <label class="font-weight-bold mb-1 small text-uppercase text-muted">Discount Adjustment</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" min="0" name="discount_amount" id="discount_amount" class="form-control track-change" value="{{ old('discount_amount', $order->discount_type === 'percentage' ? (($order->total_amount > 0 ? ($order->discount_amount / $order->total_amount) * 100 : 0)) : $order->discount_amount) }}">
-                                        <div class="input-group-append">
-                                            <select name="discount_type" id="discount_type" class="form-control bg-white font-weight-bold track-change" style="max-width: 90px;">
-                                                <option value="flat" {{ old('discount_type', $order->discount_type) !== 'percentage' ? 'selected' : '' }}>₹ Flat</option>
-                                                <option value="percentage" {{ old('discount_type', $order->discount_type) === 'percentage' ? 'selected' : '' }}>% Pct</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="col-md-6 text-md-right">
-                                    <div class="text-muted small">Gross Subtotal: <strong id="lbl-subtotal" class="text-dark">₹0.00</strong></div>
-                                    <div class="text-muted small">Discount: <strong id="lbl-discount" class="text-danger">-₹0.00</strong></div>
-                                    <div class="h5 font-weight-bold mb-0 text-success mt-1">
-                                        Net Payable: <span id="lbl-net-total">₹0.00</span>
-                                    </div>
-                                    @if($order->invoice)
-                                        <div class="text-muted small mt-1">
-                                            Paid: ₹{{ number_format($order->invoice->amount_paid, 2) }} | 
-                                            Due: <strong id="lbl-due-balance" class="text-danger">₹0.00</strong>
-                                        </div>
-                                    @endif
+    <!-- 4. Billing Summary & Actions (Full Width Card Below Test Selection) -->
+    <div class="row">
+        <div class="col-12 mb-4">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white border-bottom py-3">
+                    <h6 class="font-weight-bold m-0 text-dark">
+                        <i class="fas fa-receipt mr-2 text-success"></i>Billing & Discount Summary
+                    </h6>
+                </div>
+                <div class="card-body p-4 bg-light-50">
+                    <div class="row align-items-center">
+                        <div class="col-md-6 mb-3 mb-md-0">
+                            <label class="font-weight-bold small text-uppercase text-muted mb-2">Discount Adjustment</label>
+                            <div class="input-group" style="max-width: 320px;">
+                                <input type="number" step="0.01" min="0" name="discount_amount" id="discount_amount" class="form-control form-control-lg track-change" value="{{ old('discount_amount', $order->discount_type === 'percentage' ? (($order->total_amount > 0 ? ($order->discount_amount / $order->total_amount) * 100 : 0)) : $order->discount_amount) }}">
+                                <div class="input-group-append">
+                                    <select name="discount_type" id="discount_type" class="form-control form-control-lg bg-white font-weight-bold track-change" style="max-width: 100px;">
+                                        <option value="flat" {{ old('discount_type', $order->discount_type) !== 'percentage' ? 'selected' : '' }}>₹ Flat</option>
+                                        <option value="percentage" {{ old('discount_type', $order->discount_type) === 'percentage' ? 'selected' : '' }}>% Pct</option>
+                                    </select>
                                 </div>
                             </div>
+                            <small class="text-muted d-block mt-1">Adjust flat discount in rupees or percentage</small>
+                        </div>
+
+                        <div class="col-md-6 text-md-right">
+                            <div class="text-muted">Gross Subtotal: <strong id="lbl-subtotal" class="text-dark font-weight-bold">₹0.00</strong></div>
+                            <div class="text-muted">Discount: <strong id="lbl-discount" class="text-danger font-weight-bold">-₹0.00</strong></div>
+                            <div class="h4 font-weight-bold mb-0 text-success mt-2">
+                                Net Payable: <span id="lbl-net-total">₹0.00</span>
+                            </div>
+                            @if($order->invoice)
+                                <div class="text-muted small mt-2">
+                                    Already Paid: <span class="badge badge-light border">₹{{ number_format($order->invoice->amount_paid, 2) }}</span> | 
+                                    Balance Due: <strong id="lbl-due-balance" class="text-danger">₹0.00</strong>
+                                </div>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -359,7 +375,7 @@
                     <a href="{{ route('orders.show', $order->id) }}" class="btn btn-light border px-4 font-weight-bold" id="btn-cancel-edit">
                         <i class="fas fa-times mr-1"></i> Cancel
                     </a>
-                    <button type="submit" class="btn btn-primary px-4 font-weight-bold shadow-sm" id="btn-save-order">
+                    <button type="submit" class="btn btn-primary px-5 font-weight-bold shadow-sm" id="btn-save-order">
                         <i class="fas fa-save mr-2"></i> Save Changes
                     </button>
                 </div>
@@ -371,6 +387,9 @@
 
 @push('styles')
 <style>
+.bg-light-50 {
+    background-color: #fbfcfd !important;
+}
 .bg-success-soft {
     background-color: rgba(40, 167, 69, 0.08) !important;
 }
@@ -578,7 +597,6 @@ $(document).ready(function() {
 
     // 5. ROW CLICK TOGGLE on Available Test Row
     $(document).on('click', '.available-test-row', function(e) {
-        // If the button was clicked directly, let the button handler handle it
         if ($(e.target).closest('.btn-add-test').length > 0) {
             return;
         }
