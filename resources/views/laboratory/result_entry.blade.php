@@ -12,21 +12,79 @@
 @endsection
 
 @section('content')
-<!-- Patient Header Card -->
-<div class="card card-primary card-outline bg-white mb-4">
-    <div class="card-body">
-        <div class="row align-items-center">
-            <div class="col-auto">
-                <span class="info-box-icon bg-light img-circle p-2" style="font-size: 1.8rem;"><i class="fas fa-user-injured text-primary"></i></span>
+<!-- Compact LIS Patient Information Strip -->
+<div class="card shadow-sm border mb-4 bg-white" style="border-radius: 6px;">
+    <div class="card-body p-3">
+        <!-- Row 1: Patient Identity & Status -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-1">
+            <div class="d-flex align-items-center">
+                <span class="mr-2 text-primary" style="font-size: 1.25rem;">
+                    <i class="fas fa-user-circle"></i>
+                </span>
+                <span class="font-weight-bold text-dark text-uppercase" style="font-size: 1.12rem; letter-spacing: 0.3px;">
+                    {{ $order->patient->name }}
+                </span>
             </div>
-            <div class="col">
-                <h5 class="font-weight-bold mb-1">{{ $order->patient->name }}</h5>
-                <p class="text-muted text-sm mb-0">
-                    <span class="badge badge-info mr-2">Patient ID: {{ $order->patient->patient_id }}</span>
-                    <span>{{ ucfirst($order->patient->gender) }} ({{ $order->patient->getAgeDisplayOn($order->created_at) }})</span> |
-                    <span>Mobile: {{ $order->patient->mobile }}</span> |
-                    <span>Referral Doctor: {{ $order->referralPartner->name ?? 'Direct' }}</span>
-                </p>
+            <div class="mt-1 mt-md-0">
+                @php
+                    $statusBadgeClass = match($order->status) {
+                        'pending' => 'badge-warning text-dark',
+                        'sample_collected' => 'badge-info',
+                        'processing' => 'badge-primary',
+                        'resulted' => 'badge-purple text-white',
+                        'verified', 'released' => 'badge-success',
+                        'cancelled' => 'badge-danger',
+                        default => 'badge-secondary'
+                    };
+                @endphp
+                <span class="badge {{ $statusBadgeClass }} px-2 py-1 font-weight-bold text-uppercase" style="font-size: 0.78rem; letter-spacing: 0.5px;">
+                    <i class="fas fa-circle mr-1" style="font-size: 0.55rem; vertical-align: middle;"></i> {{ str_replace('_', ' ', $order->status) }}
+                </span>
+            </div>
+        </div>
+
+        <!-- Row 2: Patient Summary -->
+        <div class="text-muted text-sm mb-3 pl-md-4 ml-md-1">
+            <span>Patient ID: <strong class="text-dark font-weight-600">{{ $order->patient->patient_id }}</strong></span>
+            <span class="mx-2 text-black-50">•</span>
+            <span>{{ ucfirst($order->patient->gender ?: 'N/A') }}</span>
+            <span class="mx-2 text-black-50">•</span>
+            <span>{{ $order->patient->getAgeDisplayOn($order->created_at) }}</span>
+            <span class="mx-2 text-black-50">•</span>
+            <span>{{ $order->patient->mobile ?: 'N/A' }}</span>
+        </div>
+
+        <hr class="my-2" style="border-top: 1px solid #eef0f3;">
+
+        <!-- Row 3: Order Metadata (4 Columns) -->
+        <div class="row pt-1 text-sm">
+            <div class="col-6 col-md-3 mb-2 mb-md-0">
+                <div class="text-xs font-weight-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">REQUEST</div>
+                <div class="font-weight-bold text-dark mt-1">{{ $order->order_number }}</div>
+            </div>
+            <div class="col-6 col-md-3 mb-2 mb-md-0">
+                <div class="text-xs font-weight-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">REGISTERED</div>
+                <div class="text-dark mt-1">
+                    {{ ($order->registered_at ?? $order->created_at)->format('d M, h:i A') }}
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="text-xs font-weight-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">COLLECTED</div>
+                <div class="text-dark mt-1">
+                    @if($order->sample_collected_at)
+                        {{ $order->sample_collected_at->format('d M, h:i A') }}
+                    @elseif($order->registered_at ?? $order->created_at)
+                        {{ ($order->registered_at ?? $order->created_at)->format('d M, h:i A') }}
+                    @else
+                        —
+                    @endif
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="text-xs font-weight-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">REFERRAL</div>
+                <div class="text-dark mt-1 text-truncate" title="{{ $order->referralPartner->name ?? 'Self' }}">
+                    {{ $order->referralPartner->name ?? 'Self' }}
+                </div>
             </div>
         </div>
     </div>

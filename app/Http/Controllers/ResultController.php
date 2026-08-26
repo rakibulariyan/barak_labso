@@ -59,6 +59,7 @@ class ResultController extends Controller
 
         $order = LabOrder::with([
             'patient',
+            'referralPartner',
             'orderTests.test.testDepartment',
             'orderTests.test.matrixColumns',
             'orderTests.test.parameters.parameterTest.referenceRanges',
