@@ -33,6 +33,9 @@
 </div>
 
 @foreach($order->orderTests as $ot)
+    @if($ot->result_status === 'cancelled')
+        @continue
+    @endif
     @php
         $testName = $ot->test->test_name;
         $testCode = $ot->test->test_code;

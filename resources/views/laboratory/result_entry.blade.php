@@ -95,6 +95,9 @@
     <input type="hidden" name="correction_reason" id="correction_reason_field" value="">
 
     @foreach($order->orderTests as $ot)
+        @if($ot->result_status === 'cancelled')
+            @continue
+        @endif
         @php
             $reportType = $ot->test->report_type ?? 'standard';
             $testName = $ot->test->test_name;

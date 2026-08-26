@@ -8,12 +8,23 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OrderTest extends Model
 {
-    protected $fillable = ['lab_order_id', 'test_id', 'price', 'result_status', 'comments'];
+    protected $fillable = [
+        'lab_order_id',
+        'test_id',
+        'price',
+        'result_status',
+        'comments',
+        'cancellation_reason',
+        'cancellation_details',
+        'cancelled_at',
+        'cancelled_by',
+    ];
 
     protected function casts(): array
     {
         return [
             'price' => 'decimal:2',
+            'cancelled_at' => 'datetime',
         ];
     }
 
@@ -30,5 +41,10 @@ class OrderTest extends Model
     public function results(): HasMany
     {
         return $this->hasMany(Result::class);
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 }

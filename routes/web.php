@@ -31,6 +31,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/tests/search', [\App\Http\Controllers\RegistrationController::class, 'searchTests'])->name('tests.search');
 
     // Lab Orders
+    Route::get('/orders/{id}/cancellation-info', [\App\Http\Controllers\LabOrderController::class, 'cancellationInfo'])->name('orders.cancellation-info');
     Route::post('/orders/{id}/cancel', [\App\Http\Controllers\LabOrderController::class, 'cancel'])->name('orders.cancel');
     Route::resource('orders', \App\Http\Controllers\LabOrderController::class);
 

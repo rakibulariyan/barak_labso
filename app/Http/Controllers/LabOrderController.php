@@ -43,10 +43,7 @@ class LabOrderController extends Controller
                     }
 
                     if (!in_array($row->status, ['released', 'cancelled']) && auth()->user()->hasPermission('orders.cancel')) {
-                        $actions .= '<form action="' . route('orders.cancel', $row->id) . '" method="POST" class="d-inline-block" onsubmit="return confirm(\'Are you sure you want to cancel this order?\')">' 
-                                 . csrf_field() 
-                                 . '<button type="submit" class="btn btn-xs btn-danger"><i class="fas fa-times"></i> Cancel</button>'
-                                 . '</form>';
+                        $actions .= '<button type="button" class="btn btn-xs btn-danger btn-cancel-order mr-1" data-id="' . $row->id . '" title="Cancel Test(s)"><i class="fas fa-times"></i> Cancel</button>';
                     }
 
                     return $actions;
@@ -427,25 +424,218 @@ class LabOrderController extends Controller
         });
     }
 
-    public function cancel($id)
+    public function cancellationInfo($id)
     {
         $this->authorize('orders.cancel');
-        $order = LabOrder::findOrFail($id);
+        $order = LabOrder::with(['patient', 'orderTests.test'])->findOrFail($id);
 
-        if (in_array($order->status, ['released', 'cancelled'])) {
-            return redirect()->back()->with('error', 'Order cannot be cancelled in its current status.');
+        return response()->json([
+            'id' => $order->id,
+            'order_number' => $order->order_number,
+            'patient_name' => $order->patient->name,
+            'patient_id' => $order->patient->patient_id,
+            'status' => $order->status,
+            'is_cancelled' => $order->status === 'cancelled',
+            'is_released' => in_array($order->status, ['released', 'cancelled']),
+            'tests' => $order->orderTests->map(function ($ot) {
+                $isCancelled = $ot->result_status === 'cancelled';
+                $isVerified = $ot->result_status === 'verified';
+                return [
+                    'id' => $ot->id,
+                    'test_id' => $ot->test_id,
+                    'test_code' => $ot->test->test_code,
+                    'test_name' => $ot->test->test_name,
+                    'price' => (float) $ot->price,
+                    'result_status' => $ot->result_status,
+                    'is_cancelled' => $isCancelled,
+                    'is_verified' => $isVerified,
+                    'can_cancel' => !$isCancelled && !$isVerified,
+                ];
+            }),
+        ]);
+    }
+
+    public function cancel(Request $request, $id)
+    {
+        $this->authorize('orders.cancel');
+        $order = LabOrder::with(['patient', 'orderTests.test', 'invoice'])->findOrFail($id);
+
+        if ($order->status === 'cancelled') {
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => 'This order is already cancelled.'], 422);
+            }
+            return redirect()->back()->with('error', 'This order is already cancelled.');
         }
 
-        DB::transaction(function () use ($order) {
-            $order->update(['status' => 'cancelled']);
-        });
+        // If order_test_ids is not sent (e.g. legacy direct cancel), default to all active tests
+        $rules = [
+            'cancellation_reason' => 'required|string|max:191',
+            'cancellation_details' => 'nullable|string|max:1000',
+        ];
+        if ($request->has('order_test_ids')) {
+            $rules['order_test_ids'] = 'required|array|min:1';
+            $rules['order_test_ids.*'] = 'integer|exists:order_tests,id';
+        }
 
-        return redirect()->back()->with('success', 'Order cancelled successfully.');
+        $request->validate($rules);
+
+        if ($request->cancellation_reason === 'Other' && empty(trim($request->cancellation_details ?? ''))) {
+            if ($request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Please provide specific reason details when selecting "Other".',
+                    'errors' => ['cancellation_details' => ['Reason details are required when "Other" is selected.']]
+                ], 422);
+            }
+            return redirect()->back()->withErrors(['cancellation_details' => 'Reason details are required when "Other" is selected.'])->withInput();
+        }
+
+        return DB::transaction(function () use ($request, $order) {
+            $now = now();
+            $user = auth()->user();
+            $reason = $request->cancellation_reason;
+            $details = $request->cancellation_details;
+
+            // Target test IDs (if array provided, otherwise all active order_tests)
+            $targetTestIds = $request->input('order_test_ids');
+            $query = $order->orderTests()->where('result_status', '!=', 'cancelled');
+            if (!empty($targetTestIds)) {
+                $query->whereIn('id', $targetTestIds);
+            }
+            $testsToCancel = $query->with('test')->get();
+
+            if ($testsToCancel->isEmpty()) {
+                if ($request->ajax()) {
+                    return response()->json(['success' => false, 'message' => 'No active tests selected for cancellation.'], 422);
+                }
+                return redirect()->back()->with('error', 'No active tests selected for cancellation.');
+            }
+
+            // Safeguard: do not allow cancelling verified tests
+            $verifiedTests = $testsToCancel->where('result_status', 'verified');
+            if ($verifiedTests->isNotEmpty()) {
+                $verifiedNames = $verifiedTests->pluck('test.test_name')->implode(', ');
+                if ($request->ajax()) {
+                    return response()->json(['success' => false, 'message' => "Test(s) [{$verifiedNames}] have already been verified and cannot be cancelled."], 422);
+                }
+                return redirect()->back()->with('error', "Test(s) [{$verifiedNames}] have already been verified and cannot be cancelled.");
+            }
+
+            // 1. Mark selected order_tests as cancelled
+            foreach ($testsToCancel as $ot) {
+                $ot->update([
+                    'result_status' => 'cancelled',
+                    'cancellation_reason' => $reason,
+                    'cancellation_details' => $details,
+                    'cancelled_at' => $now,
+                    'cancelled_by' => $user ? $user->id : null,
+                ]);
+            }
+
+            // 2. Determine active vs cancelled tests
+            $allOrderTests = $order->orderTests()->with('test')->get();
+            $activeOrderTests = $allOrderTests->where('result_status', '!=', 'cancelled');
+            $isAllCancelled = $activeOrderTests->isEmpty();
+
+            // 3. Recalculate billing totals
+            $newTotalAmount = (float) $activeOrderTests->sum('price');
+            $discountAmount = (float) $order->discount_amount;
+            if ($order->discount_type === 'percentage') {
+                $initialTotal = (float) $allOrderTests->sum('price');
+                $percent = $initialTotal > 0 ? (($order->discount_amount / $initialTotal) * 100) : 0;
+                $discountAmount = ($newTotalAmount * $percent) / 100;
+            } else {
+                $discountAmount = min($discountAmount, $newTotalAmount);
+            }
+            $newNetAmount = max(0, $newTotalAmount - $discountAmount);
+
+            // 4. Update Lab Order
+            $orderUpdatePayload = [
+                'total_amount' => $newTotalAmount,
+                'discount_amount' => $discountAmount,
+                'net_amount' => $newNetAmount,
+            ];
+
+            if ($isAllCancelled) {
+                $orderUpdatePayload['status'] = 'cancelled';
+            } else {
+                $activeStatuses = $activeOrderTests->pluck('result_status')->unique()->toArray();
+                if (count($activeStatuses) === 1 && in_array('verified', $activeStatuses)) {
+                    $orderUpdatePayload['status'] = 'verified';
+                } elseif (in_array('submitted', $activeStatuses) || in_array('entered', $activeStatuses)) {
+                    $orderUpdatePayload['status'] = 'resulted';
+                }
+            }
+
+            $order->update($orderUpdatePayload);
+
+            // 5. Update Invoice & reconcile balances
+            if ($order->invoice) {
+                $invoice = $order->invoice;
+                $invoice->update([
+                    'subtotal' => $newTotalAmount,
+                    'discount_amount' => $discountAmount,
+                    'total' => $newNetAmount,
+                ]);
+
+                \App\Services\PaymentService::reconcileInvoice($invoice);
+            }
+
+            // 6. Synchronize Referral Commission for active tests
+            $order->referrals()->delete();
+            if ($activeOrderTests->isNotEmpty()) {
+                \App\Services\LabOrderService::createReferralIncentives(
+                    $order,
+                    $activeOrderTests->pluck('test')->filter(),
+                    [$order->referral_partner_id, $order->secondary_referral_partner_id]
+                );
+            }
+
+            // 7. Audit Log Entry
+            $cancelledTestNames = $testsToCancel->pluck('test.test_name')->filter()->values()->toArray();
+            $cancelledCodes = $testsToCancel->pluck('test.test_code')->filter()->values()->toArray();
+
+            activity('lab_orders')
+                ->performedOn($order)
+                ->causedBy($user)
+                ->withProperties([
+                    'order_number' => $order->order_number,
+                    'patient_id' => $order->patient ? $order->patient->patient_id : null,
+                    'patient_name' => $order->patient ? $order->patient->name : null,
+                    'cancelled_tests' => $cancelledTestNames,
+                    'cancelled_test_codes' => $cancelledCodes,
+                    'cancellation_reason' => $reason,
+                    'cancellation_details' => $details,
+                    'is_all_cancelled' => $isAllCancelled,
+                    'cancelled_at' => $now->toDateTimeString(),
+                    'cancelled_by' => $user ? $user->name : 'System',
+                ])
+                ->log("Cancelled test(s): " . implode(', ', $cancelledTestNames) . " for Lab Order {$order->order_number}. Reason: {$reason}");
+
+            $successMsg = $isAllCancelled 
+                ? "Lab Order {$order->order_number} and all tests have been cancelled." 
+                : "Selected test(s) (" . implode(', ', $cancelledTestNames) . ") cancelled successfully. Remaining tests remain active.";
+
+            if ($request->ajax()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $successMsg,
+                    'is_all_cancelled' => $isAllCancelled,
+                    'redirect' => route('orders.index'),
+                ]);
+            }
+
+            return redirect()->back()->with('success', $successMsg);
+        });
     }
 
     public function destroy($id)
     {
         $this->authorize('orders.cancel');
-        return $this->cancel($id);
+        $request = request();
+        if (!$request->filled('cancellation_reason')) {
+            $request->merge(['cancellation_reason' => 'Administrative cancellation']);
+        }
+        return $this->cancel($request, $id);
     }
 }

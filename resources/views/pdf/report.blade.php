@@ -192,6 +192,9 @@
     @php
         $sampleTypes = [];
         foreach ($order->orderTests as $ot) {
+            if ($ot->result_status === 'cancelled') {
+                continue;
+            }
             if ($ot->test->sample_type) {
                 $sampleTypes[] = $ot->test->sample_type;
             }
@@ -261,6 +264,9 @@
         // 1. Group ordered tests by department
         $departmentGroups = [];
         foreach ($order->orderTests as $ot) {
+            if ($ot->result_status === 'cancelled') {
+                continue;
+            }
             $deptName = $ot->test->testDepartment->name ?? 'GENERAL PATHOLOGY';
             $deptId = $ot->test->testDepartment->id ?? 0;
             $deptKey = $deptId . '_' . $deptName;
