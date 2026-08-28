@@ -779,6 +779,7 @@
                                     <div class="card-p-footer">
                                         <div class="footer-line1">{{ \App\Models\Setting::get('lab_address', 'Silchar, Assam') }}</div>
                                         <div class="footer-line2">{{ \App\Models\Setting::get('lab_phone', '+91 3842 222333') }} • www.barakpathlab.com</div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1621,18 +1622,21 @@
 
 @push('scripts')
 <script>
-function showAdminCardSide(side) {
+function toggleAdminCardSide(side) {
     if (side === 'front') {
         $('#adminCardFront').fadeIn(150);
         $('#adminCardBack').hide();
-        $('#btnAdminCardFront').addClass('btn-primary active').removeClass('btn-outline-primary');
-        $('#btnAdminCardBack').addClass('btn-outline-primary').removeClass('btn-primary active');
+        $('#adminBtnCardFront').addClass('btn-primary active').removeClass('btn-outline-primary');
+        $('#adminBtnCardBack').addClass('btn-outline-primary').removeClass('btn-primary active');
     } else {
         $('#adminCardBack').fadeIn(150);
         $('#adminCardFront').hide();
-        $('#btnAdminCardBack').addClass('btn-primary active').removeClass('btn-outline-primary');
-        $('#btnAdminCardFront').addClass('btn-outline-primary').removeClass('btn-primary active');
+        $('#adminBtnCardBack').addClass('btn-primary active').removeClass('btn-outline-primary');
+        $('#adminBtnCardFront').addClass('btn-outline-primary').removeClass('btn-primary active');
     }
+}
+function showAdminCardSide(side) {
+    toggleAdminCardSide(side);
 }
 
 function printEmployeeIdCard() {
