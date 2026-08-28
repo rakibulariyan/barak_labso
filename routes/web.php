@@ -87,8 +87,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/expenses', [\App\Http\Controllers\ExpenseController::class, 'store'])->name('expenses.store');
 
     // Employees & HR Management
+    Route::get('/employees/attendance/settings', [\App\Http\Controllers\AttendanceController::class, 'settings'])->name('attendance.settings');
+    Route::post('/employees/attendance/settings', [\App\Http\Controllers\AttendanceController::class, 'updateSettings'])->name('attendance.settings.update');
     Route::get('/employees/attendance', [\App\Http\Controllers\AttendanceController::class, 'manage'])->name('attendance.manage');
     Route::post('/employees/attendance', [\App\Http\Controllers\AttendanceController::class, 'store'])->name('attendance.store');
+    Route::post('/employees/attendance/{id}/correct', [\App\Http\Controllers\AttendanceController::class, 'correct'])->name('attendance.correct');
     Route::get('/employees/leaves', [\App\Http\Controllers\LeaveController::class, 'manage'])->name('leaves.manage');
     Route::post('/employees/leaves/{id}/approve', [\App\Http\Controllers\LeaveController::class, 'approve'])->name('leaves.approve');
     Route::post('/employees/leaves/{id}/reject', [\App\Http\Controllers\LeaveController::class, 'reject'])->name('leaves.reject');
@@ -166,6 +169,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/portal/profile', [\App\Http\Controllers\PortalController::class, 'updateProfile'])->name('portal.profile.update');
     Route::post('/portal/password', [\App\Http\Controllers\PortalController::class, 'changePassword'])->name('portal.password.change');
     Route::get('/portal/attendance', [\App\Http\Controllers\AttendanceController::class, 'myAttendance'])->name('portal.attendance');
+    Route::post('/portal/attendance/check-in', [\App\Http\Controllers\AttendanceController::class, 'checkIn'])->name('portal.attendance.checkin');
+    Route::post('/portal/attendance/check-out', [\App\Http\Controllers\AttendanceController::class, 'checkOut'])->name('portal.attendance.checkout');
     Route::get('/portal/leave', [\App\Http\Controllers\LeaveController::class, 'myLeavePortal'])->name('portal.leave');
     Route::post('/portal/leave', [\App\Http\Controllers\LeaveController::class, 'apply'])->name('portal.leave.apply');
     Route::get('/portal/idcard', [\App\Http\Controllers\PortalController::class, 'downloadIdCard'])->name('portal.idcard');
