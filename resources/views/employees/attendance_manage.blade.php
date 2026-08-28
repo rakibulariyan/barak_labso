@@ -3,11 +3,7 @@
 @section('title', 'Attendance Management')
 @section('page-title', 'Daily Attendance Management')
 
-@section('breadcrumbs')
-    <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
-    <li class="breadcrumb-item"><a href="{{ route('employees.index') }}">Employees</a></li>
-    <li class="breadcrumb-item active">Attendance Management</li>
-@endsection
+{{-- Breadcrumbs skipped per project conventions --}}
 
 @section('content')
 <!-- 1. Real-Time Summary Metric Cards -->
@@ -126,9 +122,11 @@
                 <i class="fas fa-calendar-check mr-2 text-success"></i> Daily Log for {{ date('d-M-Y', strtotime($date)) }}
             </h5>
             <div>
-                <a href="{{ route('attendance.settings') }}" class="btn btn-outline-info btn-xs px-2 py-1 font-weight-bold mr-2">
-                    <i class="fas fa-cog mr-1"></i> Settings
-                </a>
+                @can('employees.attendance.mark')
+                    <a href="{{ route('attendance.settings') }}" class="btn btn-outline-info btn-xs px-2 py-1 font-weight-bold mr-2">
+                        <i class="fas fa-cog mr-1"></i> Settings
+                    </a>
+                @endcan
                 <button type="submit" class="btn btn-success btn-xs px-3 py-1 font-weight-bold shadow-sm">
                     <i class="fas fa-save mr-1"></i> Quick Save Changes
                 </button>

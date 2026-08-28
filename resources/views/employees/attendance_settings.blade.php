@@ -3,12 +3,7 @@
 @section('title', 'Attendance Settings')
 @section('page-title', 'Attendance Rules & Geofence Settings')
 
-@section('breadcrumbs')
-    <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
-    <li class="breadcrumb-item"><a href="{{ route('employees.index') }}">Employees</a></li>
-    <li class="breadcrumb-item"><a href="{{ route('attendance.manage') }}">Attendance</a></li>
-    <li class="breadcrumb-item active">Settings</li>
-@endsection
+{{-- Breadcrumbs skipped per project conventions --}}
 
 @section('content')
 <form action="{{ route('attendance.settings.update') }}" method="POST">
