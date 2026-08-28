@@ -807,7 +807,7 @@
                                 <a href="{{ route('employees.idcard.download', $employee->id) }}" class="btn btn-success btn-sm font-weight-bold px-3 shadow-sm mr-1 mb-2">
                                     <i class="fas fa-file-pdf mr-1"></i> Download PDF
                                 </a>
-                                <button type="button" class="btn btn-outline-secondary btn-sm font-weight-bold px-3 mr-1 mb-2" onclick="window.print()">
+                                <button type="button" class="btn btn-outline-secondary btn-sm font-weight-bold px-3 mr-1 mb-2" onclick="printEmployeeIdCard()">
                                     <i class="fas fa-print mr-1"></i> Print Card
                                 </button>
                                 @can('employees.edit')
@@ -1553,16 +1553,31 @@
 }
 
 @media print {
+    body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
     body * {
         visibility: hidden;
     }
-    #adminCardFront, #adminCardBack {
+    .admin-id-card-preview,
+    .admin-id-card-preview * {
         visibility: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    #adminCardFront {
         display: block !important;
-        position: absolute;
-        left: 0;
-        top: 0;
+        position: relative !important;
+        margin: 0 auto 10mm auto !important;
         page-break-after: always;
+    }
+    #adminCardBack {
+        display: block !important;
+        position: relative !important;
+        margin: 0 auto !important;
+        page-break-after: avoid;
     }
 }
 </style>
@@ -1582,6 +1597,187 @@ function toggleAdminCardSide(side) {
         $('#adminBtnCardBack').addClass('btn-primary active').removeClass('btn-outline-primary');
         $('#adminBtnCardFront').addClass('btn-outline-primary').removeClass('btn-primary active');
     }
+}
+
+function printEmployeeIdCard() {
+    var frontHtml = $('#adminCardFront').html();
+    var backHtml = $('#adminCardBack').html();
+    
+    var printWindow = window.open('', '_blank', 'width=700,height=900');
+    if (!printWindow) {
+        window.print();
+        return;
+    }
+    
+    printWindow.document.open();
+    printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <title>{{ $employee->user->employee_id }} - ID Card Print</title>
+            <style>
+                @page {
+                    size: 53.98mm 85.60mm portrait;
+                    margin: 0;
+                }
+                * {
+                    box-sizing: border-box;
+                    -webkit-print-color-adjust: exact !important;
+                    print-color-adjust: exact !important;
+                }
+                body {
+                    margin: 0;
+                    padding: 0;
+                    background: #ffffff;
+                    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                }
+                .print-card {
+                    width: 53.98mm;
+                    height: 85.60mm;
+                    border: 1.5px solid #0f2942;
+                    border-radius: 4px;
+                    background: #ffffff;
+                    position: relative;
+                    overflow: hidden;
+                    margin: 0 auto;
+                    page-break-after: always;
+                }
+                .print-card:last-child {
+                    page-break-after: avoid;
+                }
+                .card-p-header {
+                    background: #0f2942 !important;
+                    color: #ffffff !important;
+                    text-align: center;
+                    padding: 3.5mm 2mm 2.2mm 2mm;
+                }
+                .card-p-header .card-p-title {
+                    font-size: 8.2pt;
+                    font-weight: 800;
+                    text-transform: uppercase;
+                    letter-spacing: 0.8px;
+                    margin: 0;
+                    line-height: 1.1;
+                    color: #ffffff !important;
+                }
+                .card-p-header .card-p-sub {
+                    font-size: 5.2pt;
+                    color: #38bdf8 !important;
+                    text-transform: uppercase;
+                    letter-spacing: 0.5px;
+                    font-weight: 600;
+                    margin-top: 1px;
+                }
+                .card-p-header-curve {
+                    height: 2.2mm;
+                    background-color: #0ea5e9 !important;
+                    border-bottom-left-radius: 50% 1.8mm;
+                    border-bottom-right-radius: 50% 1.8mm;
+                    margin-bottom: 2mm;
+                }
+                .card-p-photo {
+                    width: 23mm;
+                    height: 27mm;
+                    margin: 0 auto 1.5mm auto;
+                    border: 1.5px solid #0f2942;
+                    border-radius: 3px;
+                    overflow: hidden;
+                    background: #f1f5f9;
+                }
+                .card-p-photo img {
+                    width: 100%;
+                    height: 100%;
+                    object-fit: cover;
+                }
+                .card-p-name {
+                    font-size: 8.8pt;
+                    font-weight: 800;
+                    color: #0f2942 !important;
+                    text-transform: uppercase;
+                    line-height: 1.1;
+                    margin-bottom: 1px;
+                    text-align: center;
+                }
+                .card-p-desig {
+                    font-size: 6.2pt;
+                    font-weight: 700;
+                    color: #0284c7 !important;
+                    text-transform: uppercase;
+                    margin-bottom: 2mm;
+                    letter-spacing: 0.4px;
+                    text-align: center;
+                }
+                .card-p-grid {
+                    font-size: 5.8pt;
+                    padding: 0 3.5mm;
+                    width: 100%;
+                }
+                .d-flex {
+                    display: flex;
+                    justify-content: space-between;
+                }
+                .border-bottom {
+                    border-bottom: 0.6px solid #e2e8f0;
+                }
+                .py-1 {
+                    padding-top: 0.8px;
+                    padding-bottom: 0.8px;
+                }
+                .text-muted { color: #64748b !important; font-weight: 600; }
+                .text-dark { color: #0f172a !important; font-weight: 700; }
+                .text-success { color: #16a34a !important; font-weight: 700; }
+                .text-primary { color: #0284c7 !important; font-weight: 700; }
+                .text-center { text-align: center; }
+                .text-right { text-align: right; }
+                .text-uppercase { text-transform: uppercase; }
+                .font-monospace { font-family: monospace; }
+                
+                .card-p-footer-curve {
+                    position: absolute;
+                    bottom: 6mm;
+                    left: 0;
+                    right: 0;
+                    height: 2.2mm;
+                    background-color: #0ea5e9 !important;
+                    border-top-left-radius: 50% 1.8mm;
+                    border-top-right-radius: 50% 1.8mm;
+                }
+                .card-p-footer {
+                    position: absolute;
+                    bottom: 0;
+                    left: 0;
+                    right: 0;
+                    height: 6mm;
+                    background: #0f2942 !important;
+                    color: #ffffff !important;
+                    text-align: center;
+                    padding: 1.2mm 2mm;
+                    font-size: 4.6pt;
+                    line-height: 1.2;
+                }
+                .card-p-footer .footer-line1 {
+                    color: #e2e8f0 !important;
+                    font-weight: 500;
+                }
+                .card-p-footer .footer-line2 {
+                    color: #38bdf8 !important;
+                    font-weight: 700;
+                }
+            </style>
+        </head>
+        <body>
+            <div class="print-card">${frontHtml}</div>
+            <div class="print-card">${backHtml}</div>
+        </body>
+        </html>
+    `);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(function() {
+        printWindow.print();
+        printWindow.close();
+    }, 400);
 }
 
 $(document).ready(function() {
