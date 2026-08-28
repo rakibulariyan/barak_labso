@@ -256,7 +256,8 @@ class EmployeeController extends Controller
             'currentLeavePolicy.policy.rules.leaveType',
             'leaveBalances.leaveType',
             'leaveApplications.leaveType',
-            'documents.uploader'
+            'documents.uploader',
+            'activeIdCard'
         ])->findOrFail($id);
 
         if ($employee->currentLeavePolicy) {
@@ -264,10 +265,12 @@ class EmployeeController extends Controller
             $employee->load('leaveBalances.leaveType');
         }
 
+        $activeCard = $employee->activeIdCard;
+        $qrCodeDataUri = $activeCard ? \App\Services\EmployeeIdCardService::getCardQrSvgDataUri($activeCard, 140) : null;
         $leaveTypes = LeaveType::where('is_active', true)->get();
         $availablePolicies = \App\Models\LeavePolicy::where('is_active', true)->get();
 
-        return view('employees.show', compact('employee', 'leaveTypes', 'availablePolicies'));
+        return view('employees.show', compact('employee', 'leaveTypes', 'availablePolicies', 'activeCard', 'qrCodeDataUri'));
     }
 
     public function edit($id)

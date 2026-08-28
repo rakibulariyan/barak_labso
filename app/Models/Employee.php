@@ -100,6 +100,16 @@ class Employee extends Model
         return $this->hasOne(EmployeeLeavePolicy::class)->where('is_current', true);
     }
 
+    public function idCards(): HasMany
+    {
+        return $this->hasMany(EmployeeIdCard::class)->orderByDesc('version');
+    }
+
+    public function activeIdCard(): HasOne
+    {
+        return $this->hasOne(EmployeeIdCard::class)->where('status', 'active');
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(EmployeeDocument::class);

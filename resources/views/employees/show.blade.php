@@ -602,44 +602,194 @@
             <div class="tab-pane fade" id="idcard" role="tabpanel">
                 <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
                     <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-0" style="letter-spacing: 0.5px;">
-                        <i class="fas fa-address-card mr-1"></i> Employee ID Card Preview
+                        <i class="fas fa-address-card mr-1"></i> Official Employee ID Card (CR80 Standard PVC)
                     </h6>
+                    @if($activeCard)
+                        <div class="btn-group btn-group-xs" role="group">
+                            <button type="button" class="btn btn-primary active font-weight-bold px-3 py-1" id="adminBtnCardFront" onclick="toggleAdminCardSide('front')">
+                                <i class="fas fa-id-badge mr-1"></i> Front Side
+                            </button>
+                            <button type="button" class="btn btn-outline-primary font-weight-bold px-3 py-1" id="adminBtnCardBack" onclick="toggleAdminCardSide('back')">
+                                <i class="fas fa-qrcode mr-1"></i> Back Side (QR)
+                            </button>
+                        </div>
+                    @endif
                 </div>
                 
-                <div class="d-flex flex-column align-items-center py-3">
-                    <!-- Card Preview Block -->
-                    <div class="card shadow-sm p-4 text-center mb-3" style="width: 260px; border: 2px solid #2c3e50; border-radius: 12px; background: #ffffff;">
-                        <h6 class="font-weight-bold mb-3 text-uppercase text-primary" style="letter-spacing: 0.8px; font-size: 0.85rem;">
-                            {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
-                        </h6>
-                        <div class="text-center mb-3">
-                            <img src="{{ $employee->photo ? asset('storage/' . $employee->photo) : 'https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/img/avatar5.png' }}" 
-                                 class="img-thumbnail rounded-circle" 
-                                 style="width: 90px; height: 90px; object-fit: cover;">
+                @if(!$activeCard)
+                    <!-- No Active Card State -->
+                    <div class="text-center py-5 bg-light rounded border mb-3">
+                        <i class="fas fa-id-card fa-4x text-secondary mb-3 d-block"></i>
+                        <h5 class="font-weight-bold text-dark mb-1">No ID Card Generated</h5>
+                        <p class="text-sm text-muted mb-3">
+                            A physical PVC employee ID card has not been issued for this staff member yet.
+                        </p>
+                        @can('employees.edit')
+                            <button type="button" class="btn btn-primary btn-sm font-weight-bold px-4 shadow-sm" data-toggle="modal" data-target="#generateIdCardModal">
+                                <i class="fas fa-plus-circle mr-1"></i> Issue Employee ID Card
+                            </button>
+                        @endcan
+                    </div>
+                @else
+                    <div class="row align-items-center">
+                        <!-- Left: Interactive Card Preview (CR80 Portrait 53.98 x 85.60 mm) -->
+                        <div class="col-lg-5 text-center mb-4 mb-lg-0">
+                            <div class="d-flex justify-content-center">
+                                <!-- FRONT SIDE PREVIEW -->
+                                <div id="adminCardFront" class="admin-id-card-preview shadow-lg text-left" style="display: block;">
+                                    <div class="card-p-header">
+                                        <div class="card-p-title">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
+                                        <div class="card-p-sub">Diagnostic Centre</div>
+                                    </div>
+                                    <div class="card-p-body text-center">
+                                        <div class="card-p-photo">
+                                            <img src="{{ $employee->photo ? asset('storage/' . $employee->photo) : 'https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/img/avatar5.png' }}" alt="Photo">
+                                        </div>
+                                        <div class="card-p-name">{{ $employee->full_name }}</div>
+                                        <div class="card-p-desig">{{ $employee->designation->name ?? 'Staff Member' }}</div>
+
+                                        <div class="card-p-grid text-left">
+                                            <div class="d-flex justify-content-between mb-1">
+                                                <span class="text-muted">Employee ID:</span>
+                                                <strong class="text-dark font-monospace">{{ $employee->user->employee_id }}</strong>
+                                            </div>
+                                            <div class="d-flex justify-content-between mb-1">
+                                                <span class="text-muted">Department:</span>
+                                                <strong class="text-dark">{{ $employee->department->name ?? 'Laboratory' }}</strong>
+                                            </div>
+                                            <div class="d-flex justify-content-between">
+                                                <span class="text-muted">Joining Date:</span>
+                                                <strong class="text-dark">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</strong>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="card-p-footer d-flex justify-content-between align-items-center">
+                                        <span class="badge badge-success px-2 py-0 text-uppercase" style="font-size: 0.65rem;">
+                                            <i class="fas fa-circle mr-1" style="font-size: 0.45rem;"></i> {{ $employee->user->status ?? 'Active' }}
+                                        </span>
+                                        <span class="text-muted text-xs font-weight-bold">CR80 PVC</span>
+                                    </div>
+                                </div>
+
+                                <!-- BACK SIDE PREVIEW -->
+                                <div id="adminCardBack" class="admin-id-card-preview shadow-lg text-left" style="display: none;">
+                                    <div class="card-p-header py-2">
+                                        <div class="card-p-title" style="font-size: 0.85rem;">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
+                                    </div>
+                                    <div class="card-p-body text-left" style="padding: 10px 14px;">
+                                        <div class="text-xs font-weight-bold text-uppercase text-primary border-bottom pb-1 mb-1">
+                                            Contact Information
+                                        </div>
+                                        <div class="text-xs text-muted mb-2">
+                                            @if($employee->mobile)
+                                                <div><strong>Phone:</strong> {{ $employee->mobile }}</div>
+                                            @endif
+                                            @if($employee->user->email)
+                                                <div><strong>Email:</strong> {{ $employee->user->email }}</div>
+                                            @endif
+                                        </div>
+
+                                        @if($employee->emergency_contact_name || $employee->emergency_contact_mobile)
+                                            <div class="text-xs font-weight-bold text-uppercase text-primary border-bottom pb-1 mb-1">
+                                                Emergency Contact
+                                            </div>
+                                            <div class="text-xs text-muted mb-2">
+                                                @if($employee->emergency_contact_name)
+                                                    <div><strong>Name:</strong> {{ $employee->emergency_contact_name }}</div>
+                                                @endif
+                                                @if($employee->emergency_contact_mobile)
+                                                    <div><strong>Phone:</strong> {{ $employee->emergency_contact_mobile }}</div>
+                                                @endif
+                                            </div>
+                                        @endif
+
+                                        <!-- QR Code on Back Side -->
+                                        <div class="text-center my-2">
+                                            @if($qrCodeDataUri)
+                                                <img src="{{ $qrCodeDataUri }}" style="width: 75px; height: 75px;" alt="QR Code">
+                                            @endif
+                                            <div class="text-primary font-weight-bold text-uppercase mt-1" style="font-size: 0.65rem; letter-spacing: 0.5px;">
+                                                Scan to Verify
+                                            </div>
+                                        </div>
+
+                                        <div class="p-1 bg-light rounded border text-center text-xs text-muted mb-1">
+                                            Card: <strong>{{ $activeCard->card_number }}</strong> | Exp: <strong>{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
+                                        </div>
+
+                                        <div class="text-muted text-center" style="font-size: 0.55rem; line-height: 1.15;">
+                                            This card remains the property of Barak PathLab. If found, please return to Barak PathLab.
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <h5 class="font-weight-bold mb-0 text-dark" style="font-size: 1.1rem;">{{ $employee->full_name }}</h5>
-                        <p class="text-xs text-muted mb-3">{{ $employee->designation->name ?? 'Staff' }}</p>
-                        
-                        <div class="text-left text-xs mb-3 border-top pt-2">
-                            <p class="mb-1 d-flex justify-content-between">
-                                <strong class="text-muted">ID:</strong> <span class="font-weight-bold text-dark">{{ $employee->user->employee_id }}</span>
-                            </p>
-                            <p class="mb-1 d-flex justify-content-between">
-                                <strong class="text-muted">Dept:</strong> <span class="font-weight-bold text-dark">{{ $employee->department->name ?? 'N/A' }}</span>
-                            </p>
-                            <p class="mb-1 d-flex justify-content-between">
-                                <strong class="text-muted">Joined:</strong> <span class="font-weight-bold text-dark">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</span>
-                            </p>
-                        </div>
-                        <div class="border-top pt-2 text-center">
-                            <i class="fas fa-qrcode fa-3x text-muted"></i>
+
+                        <!-- Right: Card Metadata & Admin Controls -->
+                        <div class="col-lg-7">
+                            <div class="card shadow-none border bg-light mb-3">
+                                <div class="card-header bg-white py-2">
+                                    <h6 class="font-weight-bold text-dark mb-0 text-sm">
+                                        <i class="fas fa-info-circle text-primary mr-1"></i> Issued Card Metadata
+                                    </h6>
+                                </div>
+                                <div class="card-body p-3">
+                                    <div class="row text-sm">
+                                        <div class="col-sm-6 mb-2">
+                                            <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Card Number</span>
+                                            <strong class="text-primary font-monospace" style="font-size: 1.05rem;">{{ $activeCard->card_number }}</strong>
+                                        </div>
+                                        <div class="col-sm-6 mb-2">
+                                            <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Card Status</span>
+                                            <span class="badge {{ $activeCard->status_badge }} px-2 py-1 font-weight-bold text-uppercase">
+                                                {{ ucfirst($activeCard->status) }}
+                                            </span>
+                                        </div>
+                                        <div class="col-sm-6 mb-2">
+                                            <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Issue Date</span>
+                                            <strong class="text-dark">{{ $activeCard->issue_date->format('d-M-Y') }}</strong>
+                                        </div>
+                                        <div class="col-sm-6 mb-2">
+                                            <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Expiry Date</span>
+                                            <strong class="text-dark">{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Card Version</span>
+                                            <strong class="text-dark">v{{ $activeCard->version }}</strong>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Verification Link</span>
+                                            <a href="{{ url('/verify/employee/' . $activeCard->verification_token) }}" target="_blank" class="text-xs font-weight-bold">
+                                                <i class="fas fa-external-link-alt mr-1"></i> Public QR Target
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Actions Bar -->
+                            <div class="d-flex flex-wrap gap-2">
+                                <a href="{{ route('employees.idcard.download', $employee->id) }}" class="btn btn-success btn-sm font-weight-bold px-3 shadow-sm mr-1 mb-2">
+                                    <i class="fas fa-file-pdf mr-1"></i> Download PDF
+                                </a>
+                                <button type="button" class="btn btn-outline-secondary btn-sm font-weight-bold px-3 mr-1 mb-2" onclick="window.print()">
+                                    <i class="fas fa-print mr-1"></i> Print Card
+                                </button>
+                                @can('employees.edit')
+                                    <button type="button" class="btn btn-outline-warning btn-sm font-weight-bold px-3 mr-1 mb-2" data-toggle="modal" data-target="#regenQrModal">
+                                        <i class="fas fa-sync-alt mr-1"></i> Regenerate QR
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary btn-sm font-weight-bold px-3 mr-1 mb-2" data-toggle="modal" data-target="#generateIdCardModal">
+                                        <i class="fas fa-redo mr-1"></i> Reissue / Replace
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm font-weight-bold px-3 mb-2" data-toggle="modal" data-target="#revokeIdCardModal">
+                                        <i class="fas fa-ban mr-1"></i> Revoke
+                                    </button>
+                                @endcan
+                            </div>
                         </div>
                     </div>
-
-                    <a href="{{ route('employees.idcard.download', $employee->id) }}" class="btn btn-success btn-sm font-weight-bold shadow-sm px-4">
-                        <i class="fas fa-file-pdf mr-2"></i> Download PDF ID Card
-                    </a>
-                </div>
+                @endif
             </div>
         </div>
     </div>
@@ -1108,6 +1258,134 @@
 </div>
 @endif
 
+<!-- Modal: Issue / Replace ID Card -->
+@can('employees.edit')
+<div class="modal fade" id="generateIdCardModal" tabindex="-1" role="dialog" aria-labelledby="generateIdCardModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form action="{{ route('employees.idcard.generate', $employee->id) }}" method="POST">
+            @csrf
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="generateIdCardModalLabel">
+                        <i class="fas fa-id-card mr-2"></i> {{ $activeCard ? 'Reissue / Replace Employee ID Card' : 'Issue Employee ID Card' }}
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="p-3 bg-light rounded border mb-3">
+                        <h6 class="font-weight-bold text-dark mb-1">{{ $employee->full_name }}</h6>
+                        <div class="text-xs text-muted">
+                            <span><strong>Employee ID:</strong> {{ $employee->user->employee_id }}</span> • 
+                            <span><strong>Department:</strong> {{ $employee->department->name ?? 'Laboratory' }}</span>
+                        </div>
+                    </div>
+
+                    @if($activeCard)
+                        <div class="alert alert-warning text-xs mb-3">
+                            <i class="fas fa-exclamation-triangle mr-1"></i>
+                            <strong>Card Replacement:</strong> Generating a new ID card will mark the existing card (<strong>{{ $activeCard->card_number }}</strong>) as <em>Replaced</em>, generate version <strong>v{{ $activeCard->version + 1 }}</strong>, and issue a fresh secure verification token.
+                        </div>
+                    @endif
+
+                    <div class="form-row">
+                        <div class="col-6">
+                            <div class="form-group mb-3">
+                                <label for="card_issue_date" class="font-weight-bold text-sm">Issue Date</label>
+                                <input type="date" name="issue_date" id="card_issue_date" class="form-control" value="{{ date('Y-m-d') }}">
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="form-group mb-3">
+                                <label for="card_expiry_date" class="font-weight-bold text-sm">Expiry Date</label>
+                                <input type="date" name="expiry_date" id="card_expiry_date" class="form-control" value="{{ date('Y-m-d', strtotime('+3 years -1 day')) }}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary px-4 font-weight-bold shadow-sm">
+                        <i class="fas fa-check-circle mr-1"></i> {{ $activeCard ? 'Generate Replacement Card' : 'Generate ID Card' }}
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Regenerate QR Token -->
+@if($activeCard)
+<div class="modal fade" id="regenQrModal" tabindex="-1" role="dialog" aria-labelledby="regenQrModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form action="{{ route('employees.idcard.regenerate_qr', $activeCard->id) }}" method="POST">
+            @csrf
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-warning text-dark py-3">
+                    <h5 class="modal-title font-weight-bold" id="regenQrModalLabel">
+                        <i class="fas fa-sync-alt mr-2"></i> Regenerate QR Verification Token
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-sm text-dark mb-2">
+                        Are you sure you want to regenerate the QR verification token for ID Card <strong>{{ $activeCard->card_number }}</strong>?
+                    </p>
+                    <div class="alert alert-info text-xs mb-0">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        The previous public verification token will be invalidated immediately. Any scanned copies of the older QR code will no longer validate as active.
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning px-4 font-weight-bold">
+                        <i class="fas fa-sync-alt mr-1"></i> Regenerate Token
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Revoke ID Card -->
+<div class="modal fade" id="revokeIdCardModal" tabindex="-1" role="dialog" aria-labelledby="revokeIdCardModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form action="{{ route('employees.idcard.revoke', $activeCard->id) }}" method="POST">
+            @csrf
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-danger text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="revokeIdCardModalLabel">
+                        <i class="fas fa-ban mr-2"></i> Revoke Employee ID Card
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-sm text-dark mb-3">
+                        Are you sure you want to revoke ID Card <strong>{{ $activeCard->card_number }}</strong>?
+                    </p>
+                    <div class="form-group mb-0">
+                        <label for="revoke_reason" class="font-weight-bold text-sm">Reason for Revocation <span class="text-danger">*</span></label>
+                        <input type="text" name="reason" id="revoke_reason" class="form-control" placeholder="e.g. Card Lost, Employment Terminated, Damaged" required minlength="5">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger px-4 font-weight-bold">
+                        <i class="fas fa-ban mr-1"></i> Revoke Card
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+@endcan
+
 @endsection
 
 @push('styles')
@@ -1135,11 +1413,112 @@
 .font-weight-500 { font-weight: 500; }
 .font-weight-600 { font-weight: 600; }
 .font-monospace { font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+
+/* Admin ID Card Portrait Preview (CR80 53.98mm x 85.60mm => 1 : 1.586) */
+.admin-id-card-preview {
+    width: 270px;
+    height: 428px;
+    border-radius: 12px;
+    border: 2px solid #0f2942;
+    background: #ffffff;
+    position: relative;
+    overflow: hidden;
+}
+.card-p-header {
+    background: #0f2942;
+    color: #ffffff;
+    text-align: center;
+    padding: 10px 8px 8px 8px;
+    border-bottom: 2.5px solid #0ea5e9;
+}
+.card-p-header .card-p-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin: 0;
+}
+.card-p-header .card-p-sub {
+    font-size: 0.65rem;
+    color: #38bdf8;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+.card-p-photo {
+    width: 95px;
+    height: 110px;
+    margin: 8px auto 6px auto;
+    border: 2px solid #0f2942;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #f1f5f9;
+}
+.card-p-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.card-p-name {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #0f2942;
+    text-transform: uppercase;
+    line-height: 1.1;
+    margin-bottom: 2px;
+}
+.card-p-desig {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #0284c7;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+.card-p-grid {
+    font-size: 0.72rem;
+    padding: 0 16px;
+}
+.card-p-footer {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    padding: 6px 14px;
+}
+
+@media print {
+    body * {
+        visibility: hidden;
+    }
+    #adminCardFront, #adminCardBack {
+        visibility: visible !important;
+        display: block !important;
+        position: absolute;
+        left: 0;
+        top: 0;
+        page-break-after: always;
+    }
+}
 </style>
 @endpush
 
 @push('scripts')
 <script>
+function toggleAdminCardSide(side) {
+    if (side === 'front') {
+        $('#adminCardFront').show();
+        $('#adminCardBack').hide();
+        $('#adminBtnCardFront').addClass('btn-primary active').removeClass('btn-outline-primary');
+        $('#adminBtnCardBack').addClass('btn-outline-primary').removeClass('btn-primary active');
+    } else {
+        $('#adminCardFront').hide();
+        $('#adminCardBack').show();
+        $('#adminBtnCardBack').addClass('btn-primary active').removeClass('btn-outline-primary');
+        $('#adminBtnCardFront').addClass('btn-outline-primary').removeClass('btn-primary active');
+    }
+}
+
 $(document).ready(function() {
     // Show credentials modal automatically if session data is present
     @if($credData)

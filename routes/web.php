@@ -14,6 +14,9 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'login']);
 });
 
+// Public Employee ID Card Verification Route
+Route::get('/verify/employee/{token}', [\App\Http\Controllers\EmployeeIdCardController::class, 'verify'])->name('employee.verify');
+
 // Authenticated Routes
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -97,7 +100,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/employees/leaves/{id}/reject', [\App\Http\Controllers\LeaveController::class, 'reject'])->name('leaves.reject');
     Route::post('/employees/{id}/salary', [\App\Http\Controllers\EmployeeController::class, 'updateSalary'])->name('employees.salary.update');
     Route::post('/employees/{id}/document', [\App\Http\Controllers\EmployeeController::class, 'uploadDocument'])->name('employees.document.upload');
-    Route::get('/employees/{id}/idcard', [\App\Http\Controllers\EmployeeController::class, 'generateIdCard'])->name('employees.idcard.download');
+    Route::post('/employees/{id}/idcard/generate', [\App\Http\Controllers\EmployeeIdCardController::class, 'generate'])->name('employees.idcard.generate');
+    Route::post('/employees/idcard/{id}/regenerate-qr', [\App\Http\Controllers\EmployeeIdCardController::class, 'regenerateQr'])->name('employees.idcard.regenerate_qr');
+    Route::post('/employees/idcard/{id}/revoke', [\App\Http\Controllers\EmployeeIdCardController::class, 'revoke'])->name('employees.idcard.revoke');
+    Route::get('/employees/{id}/idcard', [\App\Http\Controllers\EmployeeIdCardController::class, 'downloadPdf'])->name('employees.idcard.download');
     Route::post('/employees/{id}/reset-password', [\App\Http\Controllers\EmployeeController::class, 'resetPassword'])->name('employees.password.reset');
     Route::post('/employees/{id}/status', [\App\Http\Controllers\EmployeeController::class, 'updateStatus'])->name('employees.status.update');
     Route::resource('leave-policies', \App\Http\Controllers\LeavePolicyController::class);
@@ -177,5 +183,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/portal/attendance/check-out', [\App\Http\Controllers\AttendanceController::class, 'checkOut'])->name('portal.attendance.checkout');
     Route::get('/portal/leave', [\App\Http\Controllers\LeaveController::class, 'myLeavePortal'])->name('portal.leave');
     Route::post('/portal/leave', [\App\Http\Controllers\LeaveController::class, 'apply'])->name('portal.leave.apply');
-    Route::get('/portal/idcard', [\App\Http\Controllers\PortalController::class, 'downloadIdCard'])->name('portal.idcard');
+    Route::get('/portal/idcard', [\App\Http\Controllers\PortalController::class, 'idCardView'])->name('portal.idcard');
+    Route::get('/portal/idcard/download', [\App\Http\Controllers\PortalController::class, 'downloadIdCard'])->name('portal.idcard.download');
 });

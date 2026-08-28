@@ -86,6 +86,21 @@ class PortalController extends Controller
         return redirect()->route('portal.profile')->with('success', 'Password changed successfully.');
     }
 
+    public function idCardView()
+    {
+        $employee = Auth::user()->employee;
+        if (!$employee) {
+            return redirect()->route('dashboard')->with('error', 'Employee HR profile not found.');
+        }
+
+        $employee->load(['user', 'department', 'designation', 'activeIdCard']);
+        $activeCard = $employee->activeIdCard;
+        $qrCodeDataUri = $activeCard ? \App\Services\EmployeeIdCardService::getCardQrSvgDataUri($activeCard, 140) : null;
+        $labName = \App\Models\Setting::get('lab_name', 'Barak Pathology Laboratory');
+
+        return view('portal.idcard', compact('employee', 'activeCard', 'qrCodeDataUri', 'labName'));
+    }
+
     public function downloadIdCard()
     {
         $employee = Auth::user()->employee;
@@ -93,9 +108,12 @@ class PortalController extends Controller
             return redirect()->route('dashboard')->with('error', 'Employee HR profile not found.');
         }
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.idcard', compact('employee'))
-            ->setPaper([0, 0, 240, 380], 'portrait');
-            
-        return $pdf->download($employee->user->employee_id . '_idcard.pdf');
+        $activeCard = $employee->activeIdCard;
+        if (!$activeCard) {
+            // Auto-generate initial card if not present
+            $activeCard = \App\Services\EmployeeIdCardService::generateOrReplaceCard($employee->id, null, null, Auth::id());
+        }
+
+        return app(\App\Http\Controllers\EmployeeIdCardController::class)->downloadPdf($activeCard->id);
     }
 }
