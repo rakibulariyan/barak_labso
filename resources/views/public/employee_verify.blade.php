@@ -109,8 +109,8 @@
                     <span class="data-value">{{ $card->employee->department->name ?? 'Laboratory' }}</span>
                 </div>
                 <div class="data-row">
-                    <span class="data-label">Card Number</span>
-                    <span class="data-value font-monospace">{{ $card->card_number }}</span>
+                    <span class="data-label">Employment</span>
+                    <span class="data-value">{{ $card->employee->employment_type ? ucfirst(str_replace('_', ' ', $card->employee->employment_type)) : 'Full Time' }}</span>
                 </div>
                 <div class="data-row">
                     <span class="data-label">Card Status</span>
@@ -120,7 +120,7 @@
                 </div>
                 <div class="data-row">
                     <span class="data-label">Issue Date</span>
-                    <span class="data-value">{{ $card->issue_date->format('d-M-Y') }}</span>
+                    <span class="data-value">{{ $card->issue_date ? $card->issue_date->format('d-M-Y') : 'N/A' }}</span>
                 </div>
                 <div class="data-row">
                     <span class="data-label">Expiry Date</span>
@@ -144,11 +144,11 @@
                 </p>
             </div>
 
-            @if($card)
+            @if($card && $card->employee && $card->employee->user)
                 <div class="p-3 bg-light rounded border mb-3">
                     <div class="data-row">
-                        <span class="data-label">Card Number</span>
-                        <span class="data-value font-monospace">{{ $card->card_number }}</span>
+                        <span class="data-label">Employee ID</span>
+                        <span class="data-value font-monospace">{{ $card->employee->user->employee_id }}</span>
                     </div>
                     <div class="data-row">
                         <span class="data-label">Recorded Status</span>

@@ -59,13 +59,13 @@
         }
         
         .front-body {
-            padding: 2.5mm 3.5mm;
+            padding: 2.2mm 3.5mm;
             text-align: center;
         }
         .photo-frame {
-            width: 24mm;
-            height: 28mm;
-            margin: 0 auto 2mm auto;
+            width: 23mm;
+            height: 27mm;
+            margin: 0 auto 1.5mm auto;
             border: 1.5px solid #0f2942;
             border-radius: 3px;
             overflow: hidden;
@@ -77,7 +77,7 @@
             object-fit: cover;
         }
         .employee-name {
-            font-size: 9pt;
+            font-size: 8.8pt;
             font-weight: bold;
             color: #0f2942;
             text-transform: uppercase;
@@ -85,10 +85,10 @@
             line-height: 1.1;
         }
         .designation-badge {
-            font-size: 6.5pt;
+            font-size: 6.2pt;
             color: #0284c7;
             font-weight: bold;
-            margin-bottom: 2.5mm;
+            margin-bottom: 2mm;
             text-transform: uppercase;
             letter-spacing: 0.3px;
         }
@@ -96,12 +96,12 @@
         .info-grid {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 2mm;
-            font-size: 6.2pt;
+            margin-bottom: 1.5mm;
+            font-size: 5.8pt;
             text-align: left;
         }
         .info-grid td {
-            padding: 1px 0;
+            padding: 0.8px 0;
         }
         .info-grid .label {
             color: #64748b;
@@ -164,7 +164,7 @@
             color: #ffffff;
         }
         .back-body {
-            padding: 2.5mm 3.5mm 1mm 3.5mm;
+            padding: 2.2mm 3.5mm 1mm 3.5mm;
         }
         .section-heading {
             font-size: 5.5pt;
@@ -174,16 +174,16 @@
             letter-spacing: 0.4px;
             border-bottom: 1px solid #cbd5e1;
             padding-bottom: 0.8px;
-            margin-top: 1.5mm;
-            margin-bottom: 1mm;
+            margin-top: 1.2mm;
+            margin-bottom: 0.8mm;
         }
         .back-table {
             width: 100%;
-            font-size: 5.8pt;
+            font-size: 5.6pt;
             border-collapse: collapse;
         }
         .back-table td {
-            padding: 0.6px 0;
+            padding: 0.5px 0;
         }
         .back-table .label {
             color: #64748b;
@@ -200,8 +200,8 @@
             margin: 1.5mm auto 1mm auto;
         }
         .qr-img {
-            width: 16mm;
-            height: 16mm;
+            width: 17mm;
+            height: 17mm;
             margin: 0 auto;
         }
         .qr-caption {
@@ -220,7 +220,7 @@
             border: 1px solid #e2e8f0;
             border-radius: 2px;
             padding: 1mm 1.5mm;
-            margin-top: 1mm;
+            margin-top: 1.2mm;
             text-align: center;
         }
 
@@ -281,6 +281,10 @@
                     <td class="label">Joining Date:</td>
                     <td class="value">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</td>
                 </tr>
+                <tr>
+                    <td class="label">Employment:</td>
+                    <td class="value">{{ $employee->employment_type ? ucfirst(str_replace('_', ' ', $employee->employment_type)) : 'Full Time' }}</td>
+                </tr>
             </table>
         </div>
 
@@ -299,7 +303,7 @@
         </div>
     </div>
 
-    <!-- 2. BACK SIDE (CR80 Portrait with QR Code) -->
+    <!-- 2. BACK SIDE (CR80 Portrait with QR Code on Back Only) -->
     <div class="page">
         <div class="back-header">
             <div class="org-name">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
@@ -349,7 +353,7 @@
             </div>
 
             <div class="meta-strip">
-                Card: <strong>{{ $card->card_number ?? 'BPL-ID-CARD' }}</strong> | Exp: <strong>{{ $card && $card->expiry_date ? $card->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
+                Issued: <strong>{{ $card && $card->issue_date ? $card->issue_date->format('d-M-Y') : date('d-M-Y') }}</strong> | Expiry: <strong>{{ $card && $card->expiry_date ? $card->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
             </div>
 
             <div class="disclaimer-box">

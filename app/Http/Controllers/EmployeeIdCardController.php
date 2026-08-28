@@ -31,7 +31,8 @@ class EmployeeIdCardController extends Controller
             Auth::id()
         );
 
-        return redirect()->back()->with('success', "Employee ID Card '{$card->card_number}' (Version {$card->version}) generated successfully.");
+        $employee = $card->employee;
+        return redirect()->back()->with('success', "Employee ID Card for '{$employee->full_name}' ({$employee->user->employee_id}) generated successfully.");
     }
 
     /**
@@ -42,8 +43,9 @@ class EmployeeIdCardController extends Controller
         $this->authorize('employees.edit');
 
         $card = EmployeeIdCardService::regenerateQrToken($id, Auth::id());
+        $employee = $card->employee;
 
-        return redirect()->back()->with('success', "QR verification token for ID Card '{$card->card_number}' has been regenerated and secured.");
+        return redirect()->back()->with('success', "QR verification token for {$employee->full_name} ({$employee->user->employee_id}) has been regenerated and secured.");
     }
 
     /**
@@ -58,8 +60,9 @@ class EmployeeIdCardController extends Controller
         ]);
 
         $card = EmployeeIdCardService::revokeCard($id, Auth::id(), $request->reason);
+        $employee = $card->employee;
 
-        return redirect()->back()->with('success', "ID Card '{$card->card_number}' has been revoked.");
+        return redirect()->back()->with('success', "ID Card for {$employee->full_name} ({$employee->user->employee_id}) has been revoked.");
     }
 
     /**
@@ -101,7 +104,7 @@ class EmployeeIdCardController extends Controller
             'labLogo'
         ))->setPaper([0, 0, 153.01, 242.65], 'portrait');
 
-        return $pdf->download($employee->user->employee_id . '_ID_Card_' . $card->card_number . '.pdf');
+        return $pdf->download($employee->user->employee_id . '_ID_Card.pdf');
     }
 
     /**

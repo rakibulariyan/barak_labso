@@ -657,9 +657,13 @@
                                                 <span class="text-muted">Department:</span>
                                                 <strong class="text-dark">{{ $employee->department->name ?? 'Laboratory' }}</strong>
                                             </div>
-                                            <div class="d-flex justify-content-between">
+                                            <div class="d-flex justify-content-between mb-1">
                                                 <span class="text-muted">Joining Date:</span>
                                                 <strong class="text-dark">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</strong>
+                                            </div>
+                                            <div class="d-flex justify-content-between">
+                                                <span class="text-muted">Employment:</span>
+                                                <strong class="text-dark">{{ $employee->employment_type ? ucfirst(str_replace('_', ' ', $employee->employment_type)) : 'Full Time' }}</strong>
                                             </div>
                                         </div>
                                     </div>
@@ -714,7 +718,7 @@
                                         </div>
 
                                         <div class="p-1 bg-light rounded border text-center text-xs text-muted mb-1">
-                                            Card: <strong>{{ $activeCard->card_number }}</strong> | Exp: <strong>{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
+                                            Issued: <strong>{{ $activeCard->issue_date ? $activeCard->issue_date->format('d-M-Y') : date('d-M-Y') }}</strong> | Exp: <strong>{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
                                         </div>
 
                                         <div class="text-muted text-center" style="font-size: 0.55rem; line-height: 1.15;">
@@ -730,14 +734,14 @@
                             <div class="card shadow-none border bg-light mb-3">
                                 <div class="card-header bg-white py-2">
                                     <h6 class="font-weight-bold text-dark mb-0 text-sm">
-                                        <i class="fas fa-info-circle text-primary mr-1"></i> Issued Card Metadata
+                                        <i class="fas fa-info-circle text-primary mr-1"></i> ID Card Information
                                     </h6>
                                 </div>
                                 <div class="card-body p-3">
                                     <div class="row text-sm">
                                         <div class="col-sm-6 mb-2">
-                                            <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Card Number</span>
-                                            <strong class="text-primary font-monospace" style="font-size: 1.05rem;">{{ $activeCard->card_number }}</strong>
+                                            <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Employee ID</span>
+                                            <strong class="text-primary font-monospace" style="font-size: 1.05rem;">{{ $employee->user->employee_id }}</strong>
                                         </div>
                                         <div class="col-sm-6 mb-2">
                                             <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Card Status</span>
@@ -753,14 +757,10 @@
                                             <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Expiry Date</span>
                                             <strong class="text-dark">{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
                                         </div>
-                                        <div class="col-sm-6">
-                                            <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Card Version</span>
-                                            <strong class="text-dark">v{{ $activeCard->version }}</strong>
-                                        </div>
-                                        <div class="col-sm-6">
+                                        <div class="col-12 mt-1">
                                             <span class="text-xs text-muted d-block font-weight-bold text-uppercase">Verification Link</span>
-                                            <a href="{{ url('/verify/employee/' . $activeCard->verification_token) }}" target="_blank" class="text-xs font-weight-bold">
-                                                <i class="fas fa-external-link-alt mr-1"></i> Public QR Target
+                                            <a href="{{ url('/verify/employee/' . $activeCard->verification_token) }}" target="_blank" class="text-xs font-weight-bold text-primary">
+                                                <i class="fas fa-external-link-alt mr-1"></i> Public QR Target (/verify/employee/...)
                                             </a>
                                         </div>
                                     </div>
@@ -1285,7 +1285,7 @@
                     @if($activeCard)
                         <div class="alert alert-warning text-xs mb-3">
                             <i class="fas fa-exclamation-triangle mr-1"></i>
-                            <strong>Card Replacement:</strong> Generating a new ID card will mark the existing card (<strong>{{ $activeCard->card_number }}</strong>) as <em>Replaced</em>, generate version <strong>v{{ $activeCard->version + 1 }}</strong>, and issue a fresh secure verification token.
+                            <strong>Card Reissuance:</strong> Reissuing an ID card will refresh validity dates and generate a new secure QR verification token.
                         </div>
                     @endif
 
@@ -1307,7 +1307,7 @@
                 <div class="modal-footer bg-light justify-content-between">
                     <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary px-4 font-weight-bold shadow-sm">
-                        <i class="fas fa-check-circle mr-1"></i> {{ $activeCard ? 'Generate Replacement Card' : 'Generate ID Card' }}
+                        <i class="fas fa-check-circle mr-1"></i> {{ $activeCard ? 'Reissue ID Card' : 'Generate ID Card' }}
                     </button>
                 </div>
             </div>
@@ -1332,7 +1332,7 @@
                 </div>
                 <div class="modal-body p-4">
                     <p class="text-sm text-dark mb-2">
-                        Are you sure you want to regenerate the QR verification token for ID Card <strong>{{ $activeCard->card_number }}</strong>?
+                        Are you sure you want to regenerate the QR verification token for employee <strong>{{ $employee->full_name }}</strong> ({{ $employee->user->employee_id }})?
                     </p>
                     <div class="alert alert-info text-xs mb-0">
                         <i class="fas fa-info-circle mr-1"></i>
@@ -1366,7 +1366,7 @@
                 </div>
                 <div class="modal-body p-4">
                     <p class="text-sm text-dark mb-3">
-                        Are you sure you want to revoke ID Card <strong>{{ $activeCard->card_number }}</strong>?
+                        Are you sure you want to revoke the active ID Card for <strong>{{ $employee->full_name }}</strong> ({{ $employee->user->employee_id }})?
                     </p>
                     <div class="form-group mb-0">
                         <label for="revoke_reason" class="font-weight-bold text-sm">Reason for Revocation <span class="text-danger">*</span></label>

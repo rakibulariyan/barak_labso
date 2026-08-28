@@ -57,9 +57,13 @@
                                         <span class="text-muted">Department:</span>
                                         <strong class="text-dark">{{ $employee->department->name ?? 'Laboratory' }}</strong>
                                     </div>
-                                    <div class="d-flex justify-content-between">
+                                    <div class="d-flex justify-content-between mb-1">
                                         <span class="text-muted">Joining Date:</span>
                                         <strong class="text-dark">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between">
+                                        <span class="text-muted">Employment:</span>
+                                        <strong class="text-dark">{{ $employee->employment_type ? ucfirst(str_replace('_', ' ', $employee->employment_type)) : 'Full Time' }}</strong>
                                     </div>
                                 </div>
                             </div>
@@ -114,7 +118,7 @@
                                 </div>
 
                                 <div class="p-1 bg-light rounded border text-center text-xs text-muted mb-1">
-                                    Card: <strong>{{ $activeCard->card_number }}</strong> | Exp: <strong>{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
+                                    Issued: <strong>{{ $activeCard->issue_date ? $activeCard->issue_date->format('d-M-Y') : date('d-M-Y') }}</strong> | Exp: <strong>{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
                                 </div>
 
                                 <div class="text-muted text-center" style="font-size: 0.55rem; line-height: 1.15;">
@@ -128,7 +132,7 @@
                     <div class="p-3 bg-light rounded border mb-3 text-left">
                         <div class="row text-xs text-muted">
                             <div class="col-sm-6 mb-1">
-                                <span>Card Number:</span> <strong class="text-dark font-monospace">{{ $activeCard->card_number }}</strong>
+                                <span>Employee ID:</span> <strong class="text-dark font-monospace">{{ $employee->user->employee_id }}</strong>
                             </div>
                             <div class="col-sm-6 mb-1">
                                 <span>Status:</span> <span class="badge badge-success px-2 py-1 font-weight-bold">Active</span>
