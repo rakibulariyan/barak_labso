@@ -35,11 +35,79 @@
         </table>
     </div>
 </div>
+<!-- Modal: One-Time Credentials Confirmation Card -->
+@php
+    $credData = session('new_employee_credentials') ?: session('password_reset_credentials');
+@endphp
+@if($credData)
+<div class="modal fade" id="credentialsModal" tabindex="-1" role="dialog" aria-labelledby="credentialsModalLabel" aria-hidden="true" data-backdrop="static" data-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-success text-white py-3">
+                <h5 class="modal-title font-weight-bold" id="credentialsModalLabel">
+                    <i class="fas fa-check-circle mr-2"></i> Employee Account Credentials
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body p-4" id="printableCredentials">
+                <div class="text-center mb-3">
+                    <h5 class="font-weight-bold text-dark mb-1">{{ $credData['full_name'] }}</h5>
+                    <p class="text-xs text-muted mb-0">Official Login Credentials for Diagnostic Portal</p>
+                </div>
+
+                <div class="p-3 bg-light rounded border mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                        <span class="text-xs text-uppercase font-weight-bold text-muted">Employee ID (Username)</span>
+                        <span class="font-weight-bold text-primary" style="font-size: 1.1rem; font-family: monospace;" id="cred_employee_id">{{ $credData['employee_id'] }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="text-xs text-uppercase font-weight-bold text-muted">Login Password</span>
+                        <span class="font-weight-bold text-dark" style="font-size: 1.1rem; font-family: monospace;" id="cred_password">{{ $credData['temporary_password'] ?: '[Configured Manually]' }}</span>
+                    </div>
+                </div>
+
+                <div class="alert alert-warning text-xs mb-0">
+                    <i class="fas fa-exclamation-triangle mr-1"></i>
+                    <strong>Important Security Note:</strong> Please record or share these credentials securely. The generated plaintext password cannot be retrieved once this window is closed.
+                </div>
+            </div>
+            <div class="modal-footer bg-light justify-content-between">
+                <div>
+                    @if($credData['temporary_password'])
+                        <button type="button" class="btn btn-outline-primary btn-sm font-weight-bold mr-1" id="copyCredBtn">
+                            <i class="fas fa-copy mr-1"></i> Copy Credentials
+                        </button>
+                    @endif
+                    <button type="button" class="btn btn-outline-secondary btn-sm font-weight-bold" onclick="window.print()">
+                        <i class="fas fa-print mr-1"></i> Print
+                    </button>
+                </div>
+                <button type="button" class="btn btn-success btn-sm px-4 font-weight-bold" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 @endsection
 
 @push('scripts')
 <script>
 $(document).ready(function() {
+    @if($credData)
+        $('#credentialsModal').modal('show');
+    @endif
+
+    $('#copyCredBtn').click(function() {
+        const empId = $('#cred_employee_id').text().trim();
+        const pwd = $('#cred_password').text().trim();
+        const textToCopy = "Portal Login Credentials\nEmployee ID: " + empId + "\nPassword: " + pwd;
+        navigator.clipboard.writeText(textToCopy).then(function() {
+            alert('Credentials copied to clipboard!');
+        });
+    });
+
     $('#employees-table').DataTable({
         processing: true,
         serverSide: true,

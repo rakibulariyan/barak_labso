@@ -88,18 +88,30 @@ class EmployeeController extends Controller
             'other_allowances' => 'required|numeric|min:0',
             'deductions' => 'required|numeric|min:0',
             'photo' => 'nullable|image|max:2048',
+            'password_mode' => 'required|in:manual,random',
+            'password' => 'required_if:password_mode,manual|nullable|string|min:6|confirmed',
+            'generated_password' => 'nullable|string|min:6',
         ]);
+
+        $isRandom = $request->password_mode === 'random';
+        if ($isRandom) {
+            $plainPassword = $request->filled('generated_password')
+                ? $request->generated_password
+                : \Illuminate\Support\Str::password(12, true, true, true, false);
+        } else {
+            $plainPassword = $request->password;
+        }
 
         // Generate Employee ID (e.g. E0001, E0002) using database locking to prevent duplicates
         $employeeId = EmployeeSequence::generateNext();
 
-        return DB::transaction(function () use ($request, $employeeId) {
+        return DB::transaction(function () use ($request, $employeeId, $plainPassword, $isRandom) {
             // Create User account
             $user = User::create([
                 'employee_id' => $employeeId,
                 'name'        => $request->full_name,
                 'email'       => $request->email,
-                'password'    => Hash::make('welcome123'), // Default password
+                'password'    => Hash::make($plainPassword),
                 'status'      => 'active',
             ]);
 
@@ -158,8 +170,79 @@ class EmployeeController extends Controller
                 ]);
             }
 
-            return redirect()->route('employees.index')->with('success', 'Employee registered successfully with ID: ' . $employeeId);
+            // Audit logging (Never log plaintext passwords)
+            if (function_exists('activity')) {
+                activity('employee')
+                    ->performedOn($employee)
+                    ->causedBy(auth()->user())
+                    ->withProperties([
+                        'employee_id' => $employeeId,
+                        'full_name' => $employee->full_name,
+                        'role_id' => $request->role_id,
+                    ])
+                    ->log("Administrator created employee {$employee->full_name} (ID: {$employeeId})");
+            }
+
+            // Flash one-time credentials for UI display
+            session()->flash('new_employee_credentials', [
+                'full_name' => $employee->full_name,
+                'employee_id' => $employeeId,
+                'is_random' => $isRandom,
+                'temporary_password' => $isRandom ? $plainPassword : null,
+                'login_identifier' => $employeeId,
+            ]);
+
+            return redirect()->route('employees.show', $employee->id)->with('success', 'Employee registered successfully with ID: ' . $employeeId);
         });
+    }
+
+    public function resetPassword(Request $request, $id)
+    {
+        $this->authorize('employees.edit');
+
+        $request->validate([
+            'password_mode' => 'required|in:manual,random',
+            'password' => 'required_if:password_mode,manual|nullable|string|min:6|confirmed',
+            'generated_password' => 'nullable|string|min:6',
+        ]);
+
+        $employee = Employee::with('user')->findOrFail($id);
+        $user = $employee->user;
+
+        $isRandom = $request->password_mode === 'random';
+        if ($isRandom) {
+            $plainPassword = $request->filled('generated_password')
+                ? $request->generated_password
+                : \Illuminate\Support\Str::password(12, true, true, true, false);
+        } else {
+            $plainPassword = $request->password;
+        }
+
+        $user->update([
+            'password' => Hash::make($plainPassword),
+        ]);
+
+        // Audit Log (Never log plaintext password!)
+        if (function_exists('activity')) {
+            activity('employee')
+                ->performedOn($employee)
+                ->causedBy(auth()->user())
+                ->withProperties([
+                    'employee_id' => $user->employee_id,
+                    'mode' => $request->password_mode,
+                ])
+                ->log("Administrator reset password for employee {$employee->full_name} (ID: {$user->employee_id})");
+        }
+
+        if ($isRandom) {
+            session()->flash('password_reset_credentials', [
+                'full_name' => $employee->full_name,
+                'employee_id' => $user->employee_id,
+                'temporary_password' => $plainPassword,
+            ]);
+        }
+
+        return redirect()->route('employees.show', $employee->id)->with('success', 'Password reset successfully for employee ' . $user->employee_id);
     }
 
     public function show($id)

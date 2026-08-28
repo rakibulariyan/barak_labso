@@ -77,10 +77,13 @@
                         <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle font-weight-bold shadow-sm px-3" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                             <i class="fas fa-ellipsis-v mr-1"></i> More
                         </button>
-                        <div class="dropdown-menu dropdown-menu-right shadow-sm border-0" style="min-width: 210px;">
+                        <div class="dropdown-menu dropdown-menu-right shadow-sm border-0" style="min-width: 220px;">
                             @can('employees.edit')
                                 <a class="dropdown-item py-2" href="{{ route('employees.edit', $employee->id) }}">
                                     <i class="fas fa-user-cog mr-2 text-primary"></i> Edit Profile & Status
+                                </a>
+                                <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#resetPasswordModal">
+                                    <i class="fas fa-key mr-2 text-warning"></i> Reset Login Password
                                 </a>
                                 <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#docModal">
                                     <i class="fas fa-file-upload mr-2 text-info"></i> Upload Document
@@ -282,9 +285,16 @@
 
                 <!-- Section 3: System Access -->
                 <div>
-                    <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-3 pb-2 border-bottom" style="letter-spacing: 0.5px;">
-                        <i class="fas fa-shield-alt mr-1"></i> System Access & Account Security
-                    </h6>
+                    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                        <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-0" style="letter-spacing: 0.5px;">
+                            <i class="fas fa-shield-alt mr-1"></i> System Access & Account Security
+                        </h6>
+                        @can('employees.edit')
+                            <button type="button" class="btn btn-xs btn-outline-warning font-weight-bold px-2 py-1 shadow-sm" data-toggle="modal" data-target="#resetPasswordModal">
+                                <i class="fas fa-key mr-1"></i> Reset Password
+                            </button>
+                        @endcan
+                    </div>
                     <div class="row">
                         <div class="col-md-4 mb-3">
                             <div class="p-3 bg-light rounded border h-100 info-tile">
@@ -634,6 +644,101 @@
 </div>
 @endcan
 
+<!-- Modal: Reset Login Password -->
+@can('employees.edit')
+<div class="modal fade" id="resetPasswordModal" tabindex="-1" role="dialog" aria-labelledby="resetPasswordModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form action="{{ route('employees.password.reset', $employee->id) }}" method="POST">
+            @csrf
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-warning py-3">
+                    <h5 class="modal-title font-weight-bold text-dark" id="resetPasswordModalLabel">
+                        <i class="fas fa-key mr-2"></i> Reset Login Password
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-sm text-muted mb-3">
+                        Set a new login password for employee <strong class="text-dark">{{ $employee->full_name }}</strong> (ID: <strong class="text-primary">{{ $employee->user->employee_id }}</strong>). The previous password will become invalid immediately.
+                    </p>
+
+                    <div class="form-group mb-3">
+                        <label class="font-weight-bold text-sm d-block">Password Setup Mode</label>
+                        <div class="d-flex align-items-center">
+                            <div class="custom-control custom-radio mr-4">
+                                <input type="radio" id="reset_mode_manual" name="password_mode" value="manual" class="custom-control-input" checked>
+                                <label class="custom-control-label font-weight-bold" for="reset_mode_manual">
+                                    <i class="fas fa-keyboard text-primary mr-1"></i> Manual Password
+                                </label>
+                            </div>
+                            <div class="custom-control custom-radio">
+                                <input type="radio" id="reset_mode_random" name="password_mode" value="random" class="custom-control-input">
+                                <label class="custom-control-label font-weight-bold" for="reset_mode_random">
+                                    <i class="fas fa-dice text-success mr-1"></i> Random Password
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Manual Reset Fields -->
+                    <div id="reset_manual_section">
+                        <div class="form-group">
+                            <label for="reset_password" class="text-sm font-weight-bold">New Password <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="password" name="password" id="reset_password" class="form-control" placeholder="Enter new password (min 6 chars)">
+                                <div class="input-group-append">
+                                    <button class="btn btn-outline-secondary toggle-password-btn" type="button" data-target="#reset_password">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-group mb-0">
+                            <label for="reset_password_confirmation" class="text-sm font-weight-bold">Confirm New Password <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="password" name="password_confirmation" id="reset_password_confirmation" class="form-control" placeholder="Confirm matching new password">
+                                <div class="input-group-append">
+                                    <button class="btn btn-outline-secondary toggle-password-btn" type="button" data-target="#reset_password_confirmation">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Random Reset Fields -->
+                    <div id="reset_random_section" style="display: none;">
+                        <div class="form-group mb-0">
+                            <label for="reset_generated_password" class="text-sm font-weight-bold">Generated Temporary Password</label>
+                            <div class="input-group">
+                                <input type="text" name="generated_password" id="reset_generated_password" class="form-control font-weight-bold bg-light" readonly style="letter-spacing: 1px;">
+                                <div class="input-group-append">
+                                    <button class="btn btn-outline-secondary toggle-password-btn" type="button" data-target="#reset_generated_password">
+                                        <i class="fas fa-eye-slash"></i>
+                                    </button>
+                                    <button class="btn btn-primary" type="button" id="reset_regenerate_btn">
+                                        <i class="fas fa-sync-alt mr-1"></i> Regenerate
+                                    </button>
+                                </div>
+                            </div>
+                            <small class="text-muted d-block mt-1">
+                                <i class="fas fa-info-circle text-info mr-1"></i> A one-time credentials card will be shown to copy/print upon saving.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning px-4 font-weight-bold text-dark">Confirm Reset</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
+
 <!-- Modal: Upload Document -->
 <div class="modal fade" id="docModal" tabindex="-1" role="dialog" aria-labelledby="docModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -674,6 +779,63 @@
         </form>
     </div>
 </div>
+
+<!-- Modal: One-Time Credentials Confirmation Card -->
+@php
+    $credData = session('new_employee_credentials') ?: session('password_reset_credentials');
+@endphp
+@if($credData)
+<div class="modal fade" id="credentialsModal" tabindex="-1" role="dialog" aria-labelledby="credentialsModalLabel" aria-hidden="true" data-backdrop="static" data-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-success text-white py-3">
+                <h5 class="modal-title font-weight-bold" id="credentialsModalLabel">
+                    <i class="fas fa-check-circle mr-2"></i> Employee Account Credentials
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body p-4" id="printableCredentials">
+                <div class="text-center mb-3">
+                    <h5 class="font-weight-bold text-dark mb-1">{{ $credData['full_name'] }}</h5>
+                    <p class="text-xs text-muted mb-0">Official Login Credentials for Diagnostic Portal</p>
+                </div>
+
+                <div class="p-3 bg-light rounded border mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                        <span class="text-xs text-uppercase font-weight-bold text-muted">Employee ID (Username)</span>
+                        <span class="font-weight-bold text-primary font-monospace" style="font-size: 1.1rem;" id="cred_employee_id">{{ $credData['employee_id'] }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="text-xs text-uppercase font-weight-bold text-muted">Login Password</span>
+                        <span class="font-weight-bold text-dark font-monospace" style="font-size: 1.1rem;" id="cred_password">{{ $credData['temporary_password'] ?: '[Configured Manually]' }}</span>
+                    </div>
+                </div>
+
+                <div class="alert alert-warning text-xs mb-0">
+                    <i class="fas fa-exclamation-triangle mr-1"></i>
+                    <strong>Important Security Note:</strong> Please record or share these credentials securely. The generated plaintext password cannot be retrieved once this window is closed.
+                </div>
+            </div>
+            <div class="modal-footer bg-light justify-content-between">
+                <div>
+                    @if($credData['temporary_password'])
+                        <button type="button" class="btn btn-outline-primary btn-sm font-weight-bold mr-1" id="copyCredBtn">
+                            <i class="fas fa-copy mr-1"></i> Copy Credentials
+                        </button>
+                    @endif
+                    <button type="button" class="btn btn-outline-secondary btn-sm font-weight-bold" onclick="window.print()">
+                        <i class="fas fa-print mr-1"></i> Print
+                    </button>
+                </div>
+                <button type="button" class="btn btn-success btn-sm px-4 font-weight-bold" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
+
 @endsection
 
 @push('styles')
@@ -700,5 +862,70 @@
 }
 .font-weight-500 { font-weight: 500; }
 .font-weight-600 { font-weight: 600; }
+.font-monospace { font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
 </style>
+@endpush
+
+@push('scripts')
+<script>
+$(document).ready(function() {
+    // Show credentials modal automatically if session data is present
+    @if($credData)
+        $('#credentialsModal').modal('show');
+    @endif
+
+    // Generate secure password function
+    function generateSecurePassword(length = 12) {
+        const charset = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%&*';
+        let password = '';
+        const values = new Uint32Array(length);
+        window.crypto.getRandomValues(values);
+        for (let i = 0; i < length; i++) {
+            password += charset[values[i] % charset.length];
+        }
+        return password;
+    }
+
+    // Toggle reset password modes
+    $('input[name="password_mode"]').change(function() {
+        if ($(this).val() === 'random') {
+            $('#reset_manual_section').hide();
+            $('#reset_random_section').show();
+            if (!$('#reset_generated_password').val()) {
+                $('#reset_generated_password').val(generateSecurePassword(12));
+            }
+        } else {
+            $('#reset_random_section').hide();
+            $('#reset_manual_section').show();
+        }
+    });
+
+    $('#reset_regenerate_btn').click(function() {
+        $('#reset_generated_password').val(generateSecurePassword(12));
+    });
+
+    // Toggle password eye icon
+    $('.toggle-password-btn').click(function() {
+        const targetInput = $($(this).data('target'));
+        const icon = $(this).find('i');
+        if (targetInput.attr('type') === 'password') {
+            targetInput.attr('type', 'text');
+            icon.removeClass('fa-eye').addClass('fa-eye-slash');
+        } else {
+            targetInput.attr('type', 'password');
+            icon.removeClass('fa-eye-slash').addClass('fa-eye');
+        }
+    });
+
+    // Copy credentials button
+    $('#copyCredBtn').click(function() {
+        const empId = $('#cred_employee_id').text().trim();
+        const pwd = $('#cred_password').text().trim();
+        const textToCopy = "Portal Login Credentials\nEmployee ID: " + empId + "\nPassword: " + pwd;
+        navigator.clipboard.writeText(textToCopy).then(function() {
+            alert('Credentials copied to clipboard!');
+        });
+    });
+});
+</script>
 @endpush
