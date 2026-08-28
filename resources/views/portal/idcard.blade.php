@@ -37,9 +37,18 @@
                     <div class="d-flex justify-content-center mb-4">
                         <!-- FRONT SIDE PREVIEW -->
                         <div id="cardSideFront" class="id-card-preview-portrait shadow-lg text-left" style="display: block;">
-                            <div class="preview-header">
-                                <div class="org-title">{{ $labName }}</div>
-                                <div class="org-subtitle">Diagnostic Centre</div>
+                            <div class="preview-header d-flex align-items-center">
+                                <div class="card-p-header-logo mr-2">
+                                    @if(!empty($labLogo))
+                                        <img src="{{ asset('storage/' . $labLogo) }}" alt="Logo">
+                                    @else
+                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="100%" height="100%"><circle cx="16" cy="16" r="15" fill="#ffffff" stroke="#1E3A5F" stroke-width="1.5"/><path d="M16 6 v20 M6 16 h20" stroke="#1F7A4D" stroke-width="4" stroke-linecap="round"/></svg>
+                                    @endif
+                                </div>
+                                <div class="card-p-header-text text-left">
+                                    <div class="org-title">{{ $labName }}</div>
+                                    <div class="org-subtitle">Diagnostic Centre</div>
+                                </div>
                             </div>
                             <div class="card-p-identity-strip">Identity Card</div>
 
@@ -83,9 +92,18 @@
 
                         <!-- BACK SIDE PREVIEW (QR on Back Only) -->
                         <div id="cardSideBack" class="id-card-preview-portrait shadow-lg text-left" style="display: none;">
-                            <div class="preview-header">
-                                <div class="org-title">{{ $labName }}</div>
-                                <div class="org-subtitle">Diagnostic Centre</div>
+                            <div class="preview-header d-flex align-items-center">
+                                <div class="card-p-header-logo mr-2">
+                                    @if(!empty($labLogo))
+                                        <img src="{{ asset('storage/' . $labLogo) }}" alt="Logo">
+                                    @else
+                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="100%" height="100%"><circle cx="16" cy="16" r="15" fill="#ffffff" stroke="#1E3A5F" stroke-width="1.5"/><path d="M16 6 v20 M6 16 h20" stroke="#1F7A4D" stroke-width="4" stroke-linecap="round"/></svg>
+                                    @endif
+                                </div>
+                                <div class="card-p-header-text text-left">
+                                    <div class="org-title">{{ $labName }}</div>
+                                    <div class="org-subtitle">Diagnostic Centre</div>
+                                </div>
                             </div>
                             <div class="card-p-identity-strip">Employee Verification</div>
 
@@ -213,25 +231,50 @@
 .preview-header {
     background: #F2C94C !important;
     color: #000000 !important;
-    text-align: center;
-    padding: 8px 8px 5px 8px;
+    padding: 6px 10px;
     border-bottom: 1px solid rgba(0,0,0,0.06);
+    display: flex;
+    align-items: center;
+}
+.card-p-header-logo {
+    width: 38px;
+    height: 38px;
+    background-color: #ffffff;
+    border-radius: 50%;
+    border: 1.5px solid #1E3A5F;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+    padding: 2px;
+}
+.card-p-header-logo img,
+.card-p-header-logo svg {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.card-p-header-text {
+    display: flex;
+    flex-direction: column;
 }
 .preview-header .org-title {
-    font-size: 0.95rem;
+    font-size: 0.88rem;
     font-weight: 900;
     text-transform: uppercase;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.5px;
     margin: 0;
     line-height: 1.1;
     color: #000000 !important;
 }
 .preview-header .org-subtitle {
-    font-size: 0.62rem;
+    font-size: 0.60rem;
     color: #1E3A5F !important;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
     font-weight: 700;
+    margin-top: 1px;
 }
 .card-p-identity-strip {
     background: #1F7A4D !important;

@@ -269,8 +269,9 @@ class EmployeeController extends Controller
         $qrCodeDataUri = $activeCard ? \App\Services\EmployeeIdCardService::getCardQrPngDataUri($activeCard, 6, 2) : null;
         $leaveTypes = LeaveType::where('is_active', true)->get();
         $availablePolicies = \App\Models\LeavePolicy::where('is_active', true)->get();
+        $labLogo = \App\Models\Setting::get('lab_logo');
 
-        return view('employees.show', compact('employee', 'leaveTypes', 'availablePolicies', 'activeCard', 'qrCodeDataUri'));
+        return view('employees.show', compact('employee', 'leaveTypes', 'availablePolicies', 'activeCard', 'qrCodeDataUri', 'labLogo'));
     }
 
     public function edit($id)

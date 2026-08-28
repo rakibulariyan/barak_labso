@@ -33,29 +33,53 @@
             page-break-after: avoid;
         }
 
-        /* --- Header: Golden Yellow Reference Palette --- */
-        .card-header-bar {
+        /* --- Header: Golden Yellow Reference Palette with Brand Logo --- */
+        .card-header-table {
+            width: 100%;
+            border-collapse: collapse;
             background-color: #F2C94C;
-            color: #000000;
-            text-align: center;
-            padding: 2.2mm 2mm 1.8mm 2mm;
-            border-bottom: 0.6px solid rgba(0, 0, 0, 0.08);
+            border-bottom: 0.6px solid rgba(0, 0, 0, 0.1);
         }
-        .card-header-bar .org-brand {
-            font-size: 8pt;
+        .card-header-logo-td {
+            width: 9.5mm;
+            padding: 1.6mm 0.6mm 1.6mm 2.2mm;
+            vertical-align: middle;
+        }
+        .header-logo-circle {
+            width: 7.8mm;
+            height: 7.8mm;
+            background-color: #ffffff;
+            border: 0.8px solid #1E3A5F;
+            border-radius: 50%;
+            overflow: hidden;
+            text-align: center;
+        }
+        .header-logo-circle img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        .card-header-text-td {
+            padding: 1.6mm 2mm 1.6mm 1mm;
+            vertical-align: middle;
+            text-align: left;
+        }
+        .card-header-text-td .org-brand {
+            font-size: 7.8pt;
             font-weight: 900;
-            letter-spacing: 0.6px;
+            letter-spacing: 0.5px;
             text-transform: uppercase;
             color: #000000;
             margin: 0;
             line-height: 1.1;
         }
-        .card-header-bar .org-sub {
-            font-size: 4.8pt;
-            letter-spacing: 0.5px;
+        .card-header-text-td .org-sub {
+            font-size: 4.6pt;
+            letter-spacing: 0.4px;
             color: #1E3A5F;
             text-transform: uppercase;
-            margin-top: 0.5px;
+            margin-top: 0.4px;
             font-weight: 700;
             line-height: 1;
         }
@@ -306,6 +330,28 @@
 </head>
 <body>
     @php
+        // Resolve Brand Logo Data URI
+        $labLogoSetting = $labLogo ?? \App\Models\Setting::get('lab_logo');
+        $logoDataUri = null;
+        if (!empty($labLogoSetting)) {
+            $logoStorageP = storage_path('app/public/' . $labLogoSetting);
+            $logoPublicP = public_path('storage/' . $labLogoSetting);
+            $logoFile = file_exists($logoStorageP) ? $logoStorageP : (file_exists($logoPublicP) ? $logoPublicP : null);
+            if ($logoFile) {
+                $ext = strtolower(pathinfo($logoFile, PATHINFO_EXTENSION));
+                $mime = ($ext === 'svg') ? 'image/svg+xml' : (($ext === 'jpg' || $ext === 'jpeg') ? 'image/jpeg' : 'image/png');
+                $rawLogo = @file_get_contents($logoFile);
+                if ($rawLogo) {
+                    $logoDataUri = 'data:' . $mime . ';base64,' . base64_encode($rawLogo);
+                }
+            }
+        }
+        if (!$logoDataUri) {
+            // Elegant Medical Cross Emblem SVG
+            $defaultLogoSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="100%" height="100%"><circle cx="16" cy="16" r="15" fill="#ffffff" stroke="#1E3A5F" stroke-width="1.5"/><path d="M16 6 v20 M6 16 h20" stroke="#1F7A4D" stroke-width="4" stroke-linecap="round"/></svg>';
+            $logoDataUri = 'data:image/svg+xml;base64,' . base64_encode($defaultLogoSvg);
+        }
+
         // Resolve Employee Photo as Data URI or Clean Vector Avatar
         $photoDataUri = null;
         if (!empty($employee->photo)) {
@@ -350,10 +396,19 @@
 
     <!-- 1. FRONT SIDE (CR80 Portrait 53.98 x 85.60 mm - EXACT PAGE 1) -->
     <div class="page">
-        <div class="card-header-bar">
-            <div class="org-brand">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
-            <div class="org-sub">Diagnostic Centre</div>
-        </div>
+        <table class="card-header-table">
+            <tr>
+                <td class="card-header-logo-td">
+                    <div class="header-logo-circle">
+                        <img src="{{ $logoDataUri }}" alt="">
+                    </div>
+                </td>
+                <td class="card-header-text-td">
+                    <div class="org-brand">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
+                    <div class="org-sub">Diagnostic Centre</div>
+                </td>
+            </tr>
+        </table>
         <div class="identity-strip">Identity Card</div>
 
         <div class="front-body">
@@ -399,10 +454,19 @@
 
     <!-- 2. BACK SIDE (CR80 Portrait with QR Code on Back Only - EXACT PAGE 2) -->
     <div class="page">
-        <div class="card-header-bar">
-            <div class="org-brand">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
-            <div class="org-sub">Diagnostic Centre</div>
-        </div>
+        <table class="card-header-table">
+            <tr>
+                <td class="card-header-logo-td">
+                    <div class="header-logo-circle">
+                        <img src="{{ $logoDataUri }}" alt="">
+                    </div>
+                </td>
+                <td class="card-header-text-td">
+                    <div class="org-brand">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
+                    <div class="org-sub">Diagnostic Centre</div>
+                </td>
+            </tr>
+        </table>
         <div class="identity-strip">Employee Verification</div>
 
         <div class="back-body">
