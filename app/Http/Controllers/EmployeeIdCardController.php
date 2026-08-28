@@ -66,25 +66,44 @@ class EmployeeIdCardController extends Controller
     }
 
     /**
-     * Download or stream the CR80 Landscape PDF ID Card (Front & Back).
+     * Download or stream the CR80 Portrait PDF ID Card (Front & Back) for a specific employee.
      */
     public function downloadPdf($id)
     {
-        $card = EmployeeIdCard::with([
-            'employee.user',
-            'employee.department',
-            'employee.designation'
-        ])->findOrFail($id);
+        // 1. Resolve Employee and their active ID Card
+        $employee = Employee::with([
+            'user',
+            'department',
+            'designation',
+            'activeIdCard'
+        ])->find($id);
 
-        // Security: Employee can download their own card or admin with permission
+        if ($employee) {
+            $card = $employee->activeIdCard;
+            if (!$card) {
+                $card = EmployeeIdCardService::generateOrReplaceCard($employee->id, null, null, Auth::id());
+            }
+        } else {
+            // Fallback if $id was passed as the EmployeeIdCard record ID directly
+            $card = EmployeeIdCard::with([
+                'employee.user',
+                'employee.department',
+                'employee.designation'
+            ])->findOrFail($id);
+            $employee = $card->employee;
+        }
+
+        // 2. Authorization check: Admin with employees.view or employee downloading their own card
         if (!Auth::user()->can('employees.view')) {
-            $employee = Auth::user()->employee;
-            if (!$employee || $employee->id !== $card->employee_id) {
+            $authEmployee = Auth::user()->employee;
+            if (!$authEmployee || $authEmployee->id !== $employee->id) {
                 abort(403, 'Unauthorized access to ID Card.');
             }
         }
 
-        $employee = $card->employee;
+        // Ensure relations are loaded
+        $employee->loadMissing(['user', 'department', 'designation']);
+
         $qrCodeDataUri = EmployeeIdCardService::getCardQrSvgDataUri($card, 160);
         $labName = Setting::get('lab_name', 'Barak Pathology Laboratory');
         $labAddress = Setting::get('lab_address', 'Silchar, Assam');
@@ -104,7 +123,9 @@ class EmployeeIdCardController extends Controller
             'labLogo'
         ))->setPaper([0, 0, 153.01, 242.65], 'portrait');
 
-        return $pdf->download($employee->user->employee_id . '_ID_Card.pdf');
+        $empIdentifier = ($employee->user && $employee->user->employee_id) ? $employee->user->employee_id : 'EMP-' . $employee->id;
+
+        return $pdf->download($empIdentifier . '_ID_Card.pdf');
     }
 
     /**

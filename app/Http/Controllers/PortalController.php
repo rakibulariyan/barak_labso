@@ -114,6 +114,6 @@ class PortalController extends Controller
             $activeCard = \App\Services\EmployeeIdCardService::generateOrReplaceCard($employee->id, null, null, Auth::id());
         }
 
-        return app(\App\Http\Controllers\EmployeeIdCardController::class)->downloadPdf($activeCard->id);
+        return app(\App\Http\Controllers\EmployeeIdCardController::class)->downloadPdf($employee->id);
     }
 }
