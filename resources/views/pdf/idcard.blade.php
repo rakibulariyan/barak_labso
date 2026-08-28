@@ -225,15 +225,36 @@
             font-weight: 600;
         }
 
-        .back-signature-area {
-            margin-top: 1.5mm;
+        .back-sig-container {
+            margin-top: 1mm;
             text-align: right;
-            border-top: 0.8px dashed #94a3b8;
-            padding-top: 0.6px;
-            font-size: 4.6pt;
+            padding-right: 0.5mm;
+        }
+        .sig-img-wrap {
+            margin-bottom: 0.5px;
+            text-align: right;
+        }
+        .sig-img-wrap img {
+            max-height: 5.5mm;
+            max-width: 18mm;
+            object-fit: contain;
+        }
+        .sig-person-name {
+            font-size: 4.8pt;
+            font-weight: 800;
+            color: #0f2942;
+            line-height: 1.1;
+        }
+        .sig-person-desig {
+            font-size: 4pt;
             font-weight: 700;
-            color: #475569;
+            color: #64748b;
             text-transform: uppercase;
+            border-top: 0.6px dashed #94a3b8;
+            padding-top: 0.5px;
+            margin-top: 0.5px;
+            display: inline-block;
+            min-width: 22mm;
         }
 
         .back-notice-box {
@@ -357,8 +378,25 @@
                 Issued: <strong>{{ $card && $card->issue_date ? $card->issue_date->format('d-M-Y') : date('d-M-Y') }}</strong> | Exp: <strong>{{ $card && $card->expiry_date ? $card->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
             </div>
 
-            <div class="back-signature-area">
-                Authorized Signatory
+            @php
+                $sigEnabled = \App\Models\Setting::get('signatory_signature_enabled', '1') == '1';
+                $sigImage = \App\Models\Setting::get('signatory_signature');
+                $sigName = \App\Models\Setting::get('signatory_name');
+                $sigDesig = \App\Models\Setting::get('signatory_designation', 'Proprietor / Authorized Signatory');
+            @endphp
+
+            <div class="back-sig-container">
+                @if($sigEnabled && $sigImage && file_exists(public_path('storage/' . $sigImage)))
+                    <div class="sig-img-wrap">
+                        <img src="{{ public_path('storage/' . $sigImage) }}" alt="Signature">
+                    </div>
+                @endif
+                @if($sigName)
+                    <div class="sig-person-name">{{ $sigName }}</div>
+                @endif
+                <div class="sig-person-desig">
+                    {{ $sigDesig ?: 'Authorized Signatory' }}
+                </div>
             </div>
 
             <div class="back-notice-box">

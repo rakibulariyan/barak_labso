@@ -40,12 +40,17 @@ class SettingController extends Controller
             'print_right_offset' => 'required|numeric|min:0|max:100',
             'print_font_size' => 'required|numeric|min:6|max:30',
             'print_line_height' => 'required|numeric|min:0.5|max:3.0',
+            'signatory_name' => 'nullable|string|max:255',
+            'signatory_designation' => 'nullable|string|max:255',
+            'signatory_signature_enabled' => 'nullable|in:0,1',
+            'signatory_signature' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048|dimensions:max_width=3000,max_height=1500',
         ]);
 
         $keys = [
             'site_title', 'lab_name', 'lab_phone', 'lab_email', 'lab_address', 'report_footer', 'currency_symbol',
             'print_paper_size', 'print_orientation', 'print_top_offset', 'print_bottom_offset',
-            'print_left_offset', 'print_right_offset', 'print_font_size', 'print_line_height'
+            'print_left_offset', 'print_right_offset', 'print_font_size', 'print_line_height',
+            'signatory_name', 'signatory_designation'
         ];
 
         $oldValues = [];
@@ -60,6 +65,15 @@ class SettingController extends Controller
             }
             Setting::set($key, $newVal);
         }
+
+        // Handle signature enabled boolean toggle
+        $sigEnabled = $request->has('signatory_signature_enabled') ? '1' : '0';
+        $oldSigEnabled = Setting::get('signatory_signature_enabled', '1');
+        if ($oldSigEnabled != $sigEnabled) {
+            $oldValues['signatory_signature_enabled'] = $oldSigEnabled;
+            $newValues['signatory_signature_enabled'] = $sigEnabled;
+        }
+        Setting::set('signatory_signature_enabled', $sigEnabled);
 
         if ($request->hasFile('lab_logo')) {
             $oldLogo = Setting::get('lab_logo');
@@ -91,6 +105,14 @@ class SettingController extends Controller
             Setting::set('report_watermark', $path);
             $oldValues['report_watermark'] = $oldWatermark;
             $newValues['report_watermark'] = $path;
+        }
+
+        if ($request->hasFile('signatory_signature')) {
+            $oldSig = Setting::get('signatory_signature');
+            $path = $request->file('signatory_signature')->store('uploads/signatures', 'public');
+            Setting::set('signatory_signature', $path);
+            $oldValues['signatory_signature'] = $oldSig;
+            $newValues['signatory_signature'] = $path;
         }
 
         // Record audit activity if changes occurred

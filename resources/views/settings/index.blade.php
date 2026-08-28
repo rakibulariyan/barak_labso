@@ -195,6 +195,68 @@
                     </div>
                 </div>
             </div>
+
+            <!-- 3. Authorized Signatory & Signature Card -->
+            <div class="card card-outline card-success shadow-sm mb-4">
+                <div class="card-header bg-white py-3">
+                    <h5 class="m-0 font-weight-bold text-dark">
+                        <i class="fas fa-file-signature mr-2 text-success"></i>Authorized Signatory & Signature
+                    </h5>
+                    <p class="text-muted small mb-0 mt-1">Configure the official lab signatory name, designation, and signature for Employee ID cards.</p>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label for="signatory_name" class="font-weight-bold">Signatory Name</label>
+                                <input type="text" name="signatory_name" id="signatory_name" class="form-control" value="{{ old('signatory_name', \App\Models\Setting::get('signatory_name', '')) }}" placeholder="e.g. Dr. R. K. Sharma">
+                                <small class="form-text text-muted">Full name of the proprietor or authorized signatory.</small>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label for="signatory_designation" class="font-weight-bold">Signatory Designation</label>
+                                <input type="text" name="signatory_designation" id="signatory_designation" class="form-control" value="{{ old('signatory_designation', \App\Models\Setting::get('signatory_designation', 'Proprietor / Authorized Signatory')) }}" placeholder="e.g. Proprietor / Managing Director">
+                                <small class="form-text text-muted">Title displayed below the signatory name.</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row align-items-center mt-2 pt-2 border-top">
+                        <div class="col-md-4 text-center mb-3 mb-md-0">
+                            <label class="d-block small text-muted font-weight-bold mb-1">Current Signature</label>
+                            @php
+                                $sigImage = \App\Models\Setting::get('signatory_signature');
+                            @endphp
+                            @if($sigImage)
+                                <div class="p-2 border rounded bg-light d-inline-block">
+                                    <img src="{{ asset('storage/' . $sigImage) }}" alt="Signatory Signature" style="max-height: 55px; max-width: 130px; object-fit: contain;">
+                                </div>
+                            @else
+                                <div class="border rounded text-muted d-inline-flex align-items-center justify-content-center bg-light small" style="height: 55px; width: 130px; font-size: 0.75rem;">
+                                    No Signature Uploaded
+                                </div>
+                            @endif
+                        </div>
+                        <div class="col-md-8">
+                            <div class="form-group mb-2">
+                                <label for="signatory_signature" class="font-weight-bold small">Upload Signature Image</label>
+                                <div class="custom-file">
+                                    <input type="file" name="signatory_signature" id="signatory_signature" class="custom-file-input" accept="image/png,image/jpeg,image/jpg,image/webp">
+                                    <label class="custom-file-label" for="signatory_signature">Choose signature image...</label>
+                                </div>
+                                <small class="text-muted d-block mt-1">PNG with transparent background recommended. JPG/WebP accepted (Max 2MB).</small>
+                            </div>
+                            <div class="custom-control custom-checkbox mt-2">
+                                <input type="checkbox" class="custom-control-input" id="signatory_signature_enabled" name="signatory_signature_enabled" value="1" {{ \App\Models\Setting::get('signatory_signature_enabled', '1') == '1' ? 'checked' : '' }}>
+                                <label class="custom-control-label font-weight-bold text-dark" for="signatory_signature_enabled">
+                                    Show signature on Employee ID Cards
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Right Column: Report Print Configuration & Report Footer -->

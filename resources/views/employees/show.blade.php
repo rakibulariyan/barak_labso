@@ -746,8 +746,25 @@
                                             Issued: <strong>{{ $activeCard->issue_date ? $activeCard->issue_date->format('d-M-Y') : date('d-M-Y') }}</strong> | Exp: <strong>{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
                                         </div>
 
-                                        <div class="text-right border-top pt-1 text-muted font-weight-bold text-uppercase" style="font-size: 0.58rem; letter-spacing: 0.3px;">
-                                            Authorized Signatory
+                                        @php
+                                            $sigEnabled = \App\Models\Setting::get('signatory_signature_enabled', '1') == '1';
+                                            $sigImage = \App\Models\Setting::get('signatory_signature');
+                                            $sigName = \App\Models\Setting::get('signatory_name');
+                                            $sigDesig = \App\Models\Setting::get('signatory_designation', 'Proprietor / Authorized Signatory');
+                                        @endphp
+
+                                        <div class="back-sig-container text-right my-1">
+                                            @if($sigEnabled && $sigImage)
+                                                <div class="sig-img-wrap text-right mb-0">
+                                                    <img src="{{ asset('storage/' . $sigImage) }}" style="max-height: 24px; max-width: 80px; object-fit: contain;" alt="Signature">
+                                                </div>
+                                            @endif
+                                            @if($sigName)
+                                                <div class="sig-person-name font-weight-bold text-dark" style="font-size: 0.62rem; line-height: 1.1;">{{ $sigName }}</div>
+                                            @endif
+                                            <div class="sig-person-desig text-muted text-uppercase" style="font-size: 0.52rem; border-top: 0.8px dashed #94a3b8; padding-top: 2px; letter-spacing: 0.3px;">
+                                                {{ $sigDesig ?: 'Authorized Signatory' }}
+                                            </div>
                                         </div>
 
                                         <div class="text-muted text-center mt-1" style="font-size: 0.52rem; line-height: 1.15;">
@@ -1728,10 +1745,35 @@ function printEmployeeIdCard() {
                 .text-dark { color: #0f172a !important; font-weight: 700; }
                 .text-success { color: #16a34a !important; font-weight: 700; }
                 .text-primary { color: #0284c7 !important; font-weight: 700; }
-                .text-center { text-align: center; }
-                .text-right { text-align: right; }
                 .text-uppercase { text-transform: uppercase; }
                 .font-monospace { font-family: monospace; }
+                
+                .back-sig-container {
+                    margin-top: 1mm;
+                    text-align: right;
+                }
+                .sig-img-wrap img {
+                    max-height: 5.5mm;
+                    max-width: 18mm;
+                    object-fit: contain;
+                }
+                .sig-person-name {
+                    font-size: 4.8pt;
+                    font-weight: 800;
+                    color: #0f2942 !important;
+                    line-height: 1.1;
+                }
+                .sig-person-desig {
+                    font-size: 4pt;
+                    font-weight: 700;
+                    color: #64748b !important;
+                    text-transform: uppercase;
+                    border-top: 0.6px dashed #94a3b8;
+                    padding-top: 0.5px;
+                    margin-top: 0.5px;
+                    display: inline-block;
+                    min-width: 20mm;
+                }
                 
                 .card-p-footer-curve {
                     position: absolute;
