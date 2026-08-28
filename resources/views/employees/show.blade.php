@@ -641,7 +641,7 @@
                                         <div class="card-p-title">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
                                         <div class="card-p-sub">Diagnostic Centre</div>
                                     </div>
-                                    <div class="card-p-header-curve"></div>
+                                    <div class="card-p-identity-strip">Identity Card</div>
 
                                     <div class="card-p-body text-center">
                                         <div class="card-p-photo">
@@ -652,24 +652,24 @@
 
                                         <div class="card-p-grid text-left">
                                             <div class="d-flex justify-content-between py-1 border-bottom">
-                                                <span class="text-muted">Employee ID:</span>
+                                                <span class="text-navy font-weight-bold">Employee ID:</span>
                                                 <strong class="text-dark font-monospace">{{ $employee->user->employee_id }}</strong>
                                             </div>
                                             <div class="d-flex justify-content-between py-1 border-bottom">
-                                                <span class="text-muted">Department:</span>
+                                                <span class="text-navy font-weight-bold">Department:</span>
                                                 <strong class="text-dark">{{ $employee->department->name ?? 'Laboratory' }}</strong>
                                             </div>
                                             <div class="d-flex justify-content-between py-1 border-bottom">
-                                                <span class="text-muted">Joining Date:</span>
+                                                <span class="text-navy font-weight-bold">Joining Date:</span>
                                                 <strong class="text-dark">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</strong>
                                             </div>
                                             <div class="d-flex justify-content-between py-1 border-bottom">
-                                                <span class="text-muted">Employment:</span>
+                                                <span class="text-navy font-weight-bold">Employment:</span>
                                                 <strong class="text-dark">{{ $employee->employment_type ? ucfirst(str_replace('_', ' ', $employee->employment_type)) : 'Full Time' }}</strong>
                                             </div>
                                             <div class="d-flex justify-content-between py-1">
-                                                <span class="text-muted">Status:</span>
-                                                <strong class="text-success">● {{ strtoupper($employee->user->status ?? 'ACTIVE') }}</strong>
+                                                <span class="text-navy font-weight-bold">Status:</span>
+                                                <strong style="color: #1F7A4D;">● {{ strtoupper($employee->user->status ?? 'ACTIVE') }}</strong>
                                             </div>
                                         </div>
                                     </div>
@@ -687,45 +687,45 @@
                                         <div class="card-p-title">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
                                         <div class="card-p-sub">Diagnostic Centre</div>
                                     </div>
-                                    <div class="card-p-header-curve"></div>
+                                    <div class="card-p-identity-strip">Employee Verification</div>
 
                                     <div class="card-p-body text-left" style="padding: 0 16px;">
-                                        <div class="text-xs font-weight-bold text-uppercase text-dark border-bottom pb-1 mb-1" style="font-size: 0.68rem; letter-spacing: 0.4px;">
+                                        <div class="text-xs font-weight-bold text-uppercase border-bottom pb-1 mb-1" style="font-size: 0.68rem; letter-spacing: 0.4px; color: #1E3A5F;">
                                             Employee Information
                                         </div>
                                         <div class="text-xs text-muted mb-1" style="font-size: 0.7rem;">
-                                            <div class="d-flex justify-content-between">
-                                                <span class="text-muted">Employee ID:</span>
+                                            <div class="d-flex justify-content-between py-1 border-bottom">
+                                                <span class="text-navy font-weight-bold">Employee ID:</span>
                                                 <strong class="text-dark font-monospace">{{ $employee->user->employee_id }}</strong>
                                             </div>
                                             @if($employee->mobile)
-                                                <div class="d-flex justify-content-between">
-                                                    <span class="text-muted">Phone:</span>
+                                                <div class="d-flex justify-content-between py-1 border-bottom">
+                                                    <span class="text-navy font-weight-bold">Phone:</span>
                                                     <strong class="text-dark">{{ $employee->mobile }}</strong>
                                                 </div>
                                             @endif
                                             @if($employee->user->email)
-                                                <div class="d-flex justify-content-between">
-                                                    <span class="text-muted">Email:</span>
+                                                <div class="d-flex justify-content-between py-1 border-bottom">
+                                                    <span class="text-navy font-weight-bold">Email:</span>
                                                     <strong class="text-dark">{{ $employee->user->email }}</strong>
                                                 </div>
                                             @endif
                                         </div>
 
                                         @if($employee->emergency_contact_name || $employee->emergency_contact_mobile)
-                                            <div class="text-xs font-weight-bold text-uppercase text-dark border-bottom pb-1 mb-1 mt-2" style="font-size: 0.68rem; letter-spacing: 0.4px;">
+                                            <div class="text-xs font-weight-bold text-uppercase border-bottom pb-1 mb-1 mt-2" style="font-size: 0.68rem; letter-spacing: 0.4px; color: #1E3A5F;">
                                                 Emergency Contact
                                             </div>
                                             <div class="text-xs text-muted mb-1" style="font-size: 0.7rem;">
                                                 @if($employee->emergency_contact_name)
-                                                    <div class="d-flex justify-content-between">
-                                                        <span class="text-muted">Name:</span>
+                                                    <div class="d-flex justify-content-between py-1 border-bottom">
+                                                        <span class="text-navy font-weight-bold">Name:</span>
                                                         <strong class="text-dark">{{ $employee->emergency_contact_name }}</strong>
                                                     </div>
                                                 @endif
                                                 @if($employee->emergency_contact_mobile)
-                                                    <div class="d-flex justify-content-between">
-                                                        <span class="text-muted">Phone:</span>
+                                                    <div class="d-flex justify-content-between py-1 border-bottom">
+                                                        <span class="text-navy font-weight-bold">Phone:</span>
                                                         <strong class="text-dark">{{ $employee->emergency_contact_mobile }}</strong>
                                                     </div>
                                                 @endif
@@ -735,17 +735,17 @@
                                         <!-- QR Code on Back Side Only -->
                                         <div class="text-center my-1">
                                             @if($qrCodeDataUri)
-                                                <img src="{{ $qrCodeDataUri }}" style="width: 75px; height: 75px;" alt="QR Verification">
+                                                <img src="{{ $qrCodeDataUri }}" style="width: 75px; height: 75px; background: #fff; padding: 2px; border: 1px solid #CBD5E1; border-radius: 4px;" alt="QR Verification">
                                             @endif
-                                            <div class="text-primary font-weight-bold text-uppercase mt-1" style="font-size: 0.62rem; letter-spacing: 0.5px; line-height: 1.1;">
+                                            <div class="font-weight-bold text-uppercase mt-1" style="font-size: 0.62rem; letter-spacing: 0.5px; line-height: 1.1; color: #1F7A4D;">
                                                 Scan to Verify
                                             </div>
-                                            <div class="text-muted" style="font-size: 0.52rem; line-height: 1;">
+                                            <div class="text-muted" style="font-size: 0.52rem; line-height: 1; color: #1E3A5F;">
                                                 Verify employee identity
                                             </div>
                                         </div>
 
-                                        <div class="p-1 bg-light rounded border text-center text-xs text-muted mb-1" style="font-size: 0.65rem;">
+                                        <div class="p-1 bg-white rounded border text-center text-xs mb-1" style="font-size: 0.65rem; color: #1E3A5F; border-color: #CBD5E1 !important;">
                                             Issued: <strong>{{ $activeCard->issue_date ? $activeCard->issue_date->format('d-M-Y') : date('d-M-Y') }}</strong> | Exp: <strong>{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
                                         </div>
 
@@ -765,12 +765,12 @@
                                             @if($sigName)
                                                 <div class="sig-person-name font-weight-bold text-dark" style="font-size: 0.62rem; line-height: 1.1;">{{ $sigName }}</div>
                                             @endif
-                                            <div class="sig-person-desig text-muted text-uppercase" style="font-size: 0.52rem; border-top: 0.8px dashed #94a3b8; padding-top: 2px; letter-spacing: 0.3px;">
+                                            <div class="sig-person-desig text-uppercase" style="font-size: 0.52rem; border-top: 0.8px solid #6B6B6B; padding-top: 2px; letter-spacing: 0.3px; color: #1E3A5F; font-weight: bold;">
                                                 {{ $sigDesig ?: 'Authorized Signatory' }}
                                             </div>
                                         </div>
 
-                                        <div class="text-muted text-center mt-1" style="font-size: 0.52rem; line-height: 1.15;">
+                                        <div class="text-center mt-1" style="font-size: 0.52rem; line-height: 1.15; color: #6B6B6B;">
                                             This card remains the property of Barak PathLab and must be returned upon termination of employment.
                                         </div>
                                     </div>
@@ -778,7 +778,7 @@
                                     <div class="card-p-footer-curve"></div>
                                     <div class="card-p-footer">
                                         <div class="footer-line1">{{ \App\Models\Setting::get('lab_address', 'Silchar, Assam') }}</div>
-                                        <div class="footer-line2">{{ \App\Models\Setting::get('lab_email', 'contact@barakpathlab.com') }}</div>
+                                        <div class="footer-line2">{{ \App\Models\Setting::get('lab_phone', '+91 3842 222333') }} • www.barakpathlab.com</div>
                                     </div>
                                 </div>
                             </div>
@@ -1474,81 +1474,94 @@
     width: 270px;
     height: 428px;
     border-radius: 12px;
-    border: 2px solid #0f2942;
-    background: #ffffff;
+    border: 1px solid #CBD5E1;
+    background: linear-gradient(135deg, #CFE8F3 0%, #B7DDE8 100%) !important;
     position: relative;
     overflow: hidden;
 }
 .card-p-header {
-    background: #0f2942;
-    color: #ffffff;
+    background: #F2C94C !important;
+    color: #000000 !important;
     text-align: center;
-    padding: 10px 8px 6px 8px;
+    padding: 8px 8px 5px 8px;
+    border-bottom: 1px solid rgba(0,0,0,0.06);
 }
 .card-p-header .card-p-title {
     font-size: 0.95rem;
-    font-weight: 800;
+    font-weight: 900;
     text-transform: uppercase;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.6px;
     margin: 0;
     line-height: 1.1;
+    color: #000000 !important;
 }
 .card-p-header .card-p-sub {
     font-size: 0.62rem;
-    color: #38bdf8;
+    color: #1E3A5F !important;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    font-weight: 600;
+    font-weight: 700;
 }
-.card-p-header-curve {
-    height: 10px;
-    background-color: #0ea5e9;
-    border-bottom-left-radius: 50% 8px;
-    border-bottom-right-radius: 50% 8px;
-    margin-bottom: 8px;
+.card-p-identity-strip {
+    background: #1F7A4D !important;
+    color: #FFFFFF !important;
+    text-align: center;
+    font-weight: 800;
+    font-size: 0.65rem;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 3px 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
 }
 .card-p-photo {
     width: 95px;
     height: 110px;
-    margin: 0 auto 6px auto;
-    border: 2px solid #0f2942;
+    margin: 4px auto 5px auto;
+    border: 1px solid #CBD5E1;
     border-radius: 6px;
     overflow: hidden;
-    background: #f1f5f9;
+    background: #FFFFFF;
+    padding: 2px;
 }
 .card-p-photo img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    border-radius: 4px;
 }
 .card-p-name {
     font-size: 0.98rem;
-    font-weight: 800;
-    color: #0f2942;
+    font-weight: 900;
+    color: #B11226 !important;
     text-transform: uppercase;
     line-height: 1.1;
     margin-bottom: 2px;
+    letter-spacing: 0.3px;
+    text-shadow: 1px 1px 0px rgba(255,255,255,0.5);
 }
 .card-p-desig {
     font-size: 0.72rem;
     font-weight: 700;
-    color: #0284c7;
+    color: #1E3A5F !important;
     text-transform: uppercase;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
 }
 .card-p-grid {
     font-size: 0.72rem;
     padding: 0 16px;
 }
+.text-navy {
+    color: #1E3A5F !important;
+}
 .card-p-footer-curve {
     position: absolute;
     bottom: 28px;
-    left: 0;
-    right: 0;
-    height: 10px;
-    background-color: #0ea5e9;
-    border-top-left-radius: 50% 8px;
-    border-top-right-radius: 50% 8px;
+    left: -10%;
+    width: 120%;
+    height: 12px;
+    background-color: #1F7A4D !important;
+    border-top-left-radius: 50% 10px;
+    border-top-right-radius: 50% 10px;
 }
 .card-p-footer {
     position: absolute;
@@ -1556,19 +1569,19 @@
     left: 0;
     right: 0;
     height: 28px;
-    background: #0f2942;
-    color: #ffffff;
+    background: #1F7A4D !important;
+    color: #ffffff !important;
     text-align: center;
-    padding: 4px 8px;
+    padding: 3px 8px;
     font-size: 0.58rem;
-    line-height: 1.2;
+    line-height: 1.25;
 }
 .card-p-footer .footer-line1 {
-    color: #e2e8f0;
+    color: #ffffff !important;
     font-weight: 500;
 }
 .card-p-footer .footer-line2 {
-    color: #38bdf8;
+    color: #F2C94C !important;
     font-weight: 700;
 }
 
@@ -1607,15 +1620,15 @@
 <script>
 function toggleAdminCardSide(side) {
     if (side === 'front') {
-        $('#adminCardFront').show();
+        $('#adminCardFront').fadeIn(150);
         $('#adminCardBack').hide();
-        $('#adminBtnCardFront').addClass('btn-primary active').removeClass('btn-outline-primary');
-        $('#adminBtnCardBack').addClass('btn-outline-primary').removeClass('btn-primary active');
+        $('#adminBtnCardFront').addClass('active btn-primary').removeClass('btn-outline-primary');
+        $('#adminBtnCardBack').removeClass('active btn-primary').addClass('btn-outline-primary');
     } else {
+        $('#adminCardBack').fadeIn(150);
         $('#adminCardFront').hide();
-        $('#adminCardBack').show();
-        $('#adminBtnCardBack').addClass('btn-primary active').removeClass('btn-outline-primary');
-        $('#adminBtnCardFront').addClass('btn-outline-primary').removeClass('btn-primary active');
+        $('#adminBtnCardBack').addClass('active btn-primary').removeClass('btn-outline-primary');
+        $('#adminBtnCardFront').removeClass('active btn-primary').addClass('btn-outline-primary');
     }
 }
 
@@ -1655,9 +1668,9 @@ function printEmployeeIdCard() {
                 .print-card {
                     width: 53.98mm;
                     height: 85.60mm;
-                    border: 1.5px solid #0f2942;
+                    border: 1px solid #CBD5E1;
                     border-radius: 4px;
-                    background: #ffffff;
+                    background: #eef6fa !important;
                     position: relative;
                     overflow: hidden;
                     margin: 0 auto;
@@ -1667,43 +1680,47 @@ function printEmployeeIdCard() {
                     page-break-after: avoid;
                 }
                 .card-p-header {
-                    background: #0f2942 !important;
-                    color: #ffffff !important;
+                    background: #F2C94C !important;
+                    color: #000000 !important;
                     text-align: center;
-                    padding: 3.5mm 2mm 2.2mm 2mm;
+                    padding: 2.8mm 2mm 2.2mm 2mm;
                 }
                 .card-p-header .card-p-title {
-                    font-size: 8.2pt;
-                    font-weight: 800;
+                    font-size: 8.5pt;
+                    font-weight: 900;
                     text-transform: uppercase;
-                    letter-spacing: 0.8px;
+                    letter-spacing: 0.6px;
                     margin: 0;
                     line-height: 1.1;
-                    color: #ffffff !important;
+                    color: #000000 !important;
                 }
                 .card-p-header .card-p-sub {
-                    font-size: 5.2pt;
-                    color: #38bdf8 !important;
+                    font-size: 5pt;
+                    color: #1E3A5F !important;
                     text-transform: uppercase;
                     letter-spacing: 0.5px;
-                    font-weight: 600;
-                    margin-top: 1px;
+                    font-weight: 700;
+                    margin-top: 0.8px;
                 }
-                .card-p-header-curve {
-                    height: 2.2mm;
-                    background-color: #0ea5e9 !important;
-                    border-bottom-left-radius: 50% 1.8mm;
-                    border-bottom-right-radius: 50% 1.8mm;
-                    margin-bottom: 2mm;
+                .card-p-identity-strip {
+                    background: #1F7A4D !important;
+                    color: #ffffff !important;
+                    text-align: center;
+                    padding: 1mm 0;
+                    font-weight: 800;
+                    font-size: 5.5pt;
+                    letter-spacing: 1.2px;
+                    text-transform: uppercase;
                 }
                 .card-p-photo {
                     width: 23mm;
                     height: 27mm;
-                    margin: 0 auto 1.5mm auto;
-                    border: 1.5px solid #0f2942;
+                    margin: 1.2mm auto;
+                    border: 1px solid #CBD5E1;
                     border-radius: 3px;
                     overflow: hidden;
-                    background: #f1f5f9;
+                    background: #ffffff;
+                    padding: 1px;
                 }
                 .card-p-photo img {
                     width: 100%;
@@ -1711,26 +1728,26 @@ function printEmployeeIdCard() {
                     object-fit: cover;
                 }
                 .card-p-name {
-                    font-size: 8.8pt;
-                    font-weight: 800;
-                    color: #0f2942 !important;
+                    font-size: 9pt;
+                    font-weight: 900;
+                    color: #B11226 !important;
                     text-transform: uppercase;
                     line-height: 1.1;
-                    margin-bottom: 1px;
+                    margin-bottom: 0.5px;
                     text-align: center;
                 }
                 .card-p-desig {
-                    font-size: 6.2pt;
+                    font-size: 5.8pt;
                     font-weight: 700;
-                    color: #0284c7 !important;
+                    color: #1E3A5F !important;
                     text-transform: uppercase;
-                    margin-bottom: 2mm;
-                    letter-spacing: 0.4px;
+                    margin-bottom: 1.8mm;
+                    letter-spacing: 0.3px;
                     text-align: center;
                 }
                 .card-p-grid {
-                    font-size: 5.8pt;
-                    padding: 0 3.5mm;
+                    font-size: 5.4pt;
+                    padding: 0 3.2mm;
                     width: 100%;
                 }
                 .d-flex {
@@ -1738,21 +1755,19 @@ function printEmployeeIdCard() {
                     justify-content: space-between;
                 }
                 .border-bottom {
-                    border-bottom: 0.6px solid #e2e8f0;
+                    border-bottom: 0.6px dotted rgba(30, 58, 95, 0.25);
                 }
                 .py-1 {
                     padding-top: 0.8px;
                     padding-bottom: 0.8px;
                 }
-                .text-muted { color: #64748b !important; font-weight: 600; }
-                .text-dark { color: #0f172a !important; font-weight: 700; }
-                .text-success { color: #16a34a !important; font-weight: 700; }
-                .text-primary { color: #0284c7 !important; font-weight: 700; }
+                .text-navy { color: #1E3A5F !important; font-weight: 700; }
+                .text-dark { color: #000000 !important; font-weight: 600; }
                 .text-uppercase { text-transform: uppercase; }
                 .font-monospace { font-family: monospace; }
                 
                 .back-sig-container {
-                    margin-top: 1mm;
+                    margin-top: 0.8mm;
                     text-align: right;
                 }
                 .sig-img-wrap img {
@@ -1763,30 +1778,30 @@ function printEmployeeIdCard() {
                 .sig-person-name {
                     font-size: 4.8pt;
                     font-weight: 800;
-                    color: #0f2942 !important;
+                    color: #000000 !important;
                     line-height: 1.1;
                 }
                 .sig-person-desig {
                     font-size: 4pt;
                     font-weight: 700;
-                    color: #64748b !important;
+                    color: #1E3A5F !important;
                     text-transform: uppercase;
-                    border-top: 0.6px dashed #94a3b8;
-                    padding-top: 0.5px;
-                    margin-top: 0.5px;
+                    border-top: 0.6px solid #6B6B6B;
+                    padding-top: 0.4px;
+                    margin-top: 0.4px;
                     display: inline-block;
                     min-width: 20mm;
                 }
                 
                 .card-p-footer-curve {
                     position: absolute;
-                    bottom: 6mm;
-                    left: 0;
-                    right: 0;
-                    height: 2.2mm;
-                    background-color: #0ea5e9 !important;
-                    border-top-left-radius: 50% 1.8mm;
-                    border-top-right-radius: 50% 1.8mm;
+                    bottom: 5.8mm;
+                    left: -10%;
+                    width: 120%;
+                    height: 2.5mm;
+                    background-color: #1F7A4D !important;
+                    border-top-left-radius: 50% 2mm;
+                    border-top-right-radius: 50% 2mm;
                 }
                 .card-p-footer {
                     position: absolute;
@@ -1794,19 +1809,19 @@ function printEmployeeIdCard() {
                     left: 0;
                     right: 0;
                     height: 6mm;
-                    background: #0f2942 !important;
+                    background: #1F7A4D !important;
                     color: #ffffff !important;
                     text-align: center;
-                    padding: 1.2mm 2mm;
-                    font-size: 4.6pt;
-                    line-height: 1.2;
+                    padding: 0.8mm 2mm;
+                    font-size: 4.3pt;
+                    line-height: 1.25;
                 }
                 .card-p-footer .footer-line1 {
-                    color: #e2e8f0 !important;
+                    color: #ffffff !important;
                     font-weight: 500;
                 }
                 .card-p-footer .footer-line2 {
-                    color: #38bdf8 !important;
+                    color: #F2C94C !important;
                     font-weight: 700;
                 }
             </style>
