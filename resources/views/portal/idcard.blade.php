@@ -199,7 +199,7 @@
 </div>
 @endsection
 
-@section('styles')
+@push('styles')
 <style>
 .id-card-preview-portrait {
     width: 270px;
@@ -352,7 +352,7 @@
     }
 }
 </style>
-@endsection
+@endpush
 
 @push('scripts')
 <script>
