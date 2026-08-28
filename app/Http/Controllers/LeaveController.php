@@ -153,9 +153,17 @@ class LeaveController extends Controller
         $currentPolicy = $employee->currentLeavePolicy ? $employee->currentLeavePolicy->policy : null;
         $balances = $employee->leaveBalances->where('year', $year);
 
-        // Allowed leave types from policy rules
+        // Allowed leave types from policy rules with available balances
         if ($currentPolicy) {
-            $leaveTypes = $currentPolicy->rules->map(fn($r) => $r->leaveType)->filter();
+            $leaveTypes = $currentPolicy->rules->map(function($rule) use ($balances) {
+                $type = $rule->leaveType;
+                if ($type) {
+                    $bal = $balances->firstWhere('leave_type_id', $type->id);
+                    $type->available_remaining = $bal ? $bal->remaining : 0;
+                    $type->allow_half_day_rule = $rule->allow_half_day;
+                }
+                return $type;
+            })->filter();
         } else {
             $leaveTypes = collect();
         }
@@ -181,13 +189,19 @@ class LeaveController extends Controller
             'leave_type_id' => 'required|exists:leave_types,id',
             'from_date' => 'required|date|after_or_equal:today',
             'to_date' => 'required|date|after_or_equal:from_date',
+            'duration_type' => 'nullable|in:full_day,half_day',
             'reason' => 'required|string|min:5|max:1000',
             'attachment' => 'nullable|file|max:3072',
         ]);
 
         $fromDate = Carbon::parse($request->from_date);
         $toDate = Carbon::parse($request->to_date);
-        $totalDays = (float)($fromDate->diffInDays($toDate) + 1);
+
+        if ($request->duration_type === 'half_day' && $fromDate->isSameDay($toDate)) {
+            $totalDays = 0.5;
+        } else {
+            $totalDays = (float)($fromDate->diffInDays($toDate) + 1);
+        }
 
         // Check for overlapping pending or approved leave requests
         $overlap = LeaveApplication::where('employee_id', $employee->id)
@@ -203,7 +217,7 @@ class LeaveController extends Controller
             ->exists();
 
         if ($overlap) {
-            return redirect()->route('portal.leave')->with('error', 'You already have an active or pending leave request covering these dates.');
+            return redirect()->route('portal.leave')->with('error', 'You already have a leave request covering one or more selected dates.');
         }
 
         // Upload attachment if present
