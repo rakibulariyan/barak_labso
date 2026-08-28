@@ -18,6 +18,42 @@ class QrCodeService
     }
 
     /**
+     * Generate a sharp PNG data URI for a given text string using GD.
+     */
+    public static function pngDataUri(string $text, int $moduleSize = 6, int $margin = 2): string
+    {
+        $matrix = self::encodeTextToMatrix($text);
+        $moduleCount = count($matrix);
+        $totalModules = $moduleCount + ($margin * 2);
+        $imageSize = $totalModules * $moduleSize;
+
+        $img = imagecreatetruecolor($imageSize, $imageSize);
+        $white = imagecolorallocate($img, 255, 255, 255);
+        $dark = imagecolorallocate($img, 15, 41, 66); // Dark Navy #0F2942
+
+        imagefilledrectangle($img, 0, 0, $imageSize, $imageSize, $white);
+
+        for ($r = 0; $r < $moduleCount; $r++) {
+            for ($c = 0; $c < $moduleCount; $c++) {
+                if ($matrix[$r][$c]) {
+                    $x1 = ($c + $margin) * $moduleSize;
+                    $y1 = ($r + $margin) * $moduleSize;
+                    $x2 = $x1 + $moduleSize - 1;
+                    $y2 = $y1 + $moduleSize - 1;
+                    imagefilledrectangle($img, $x1, $y1, $x2, $y2, $dark);
+                }
+            }
+        }
+
+        ob_start();
+        imagepng($img);
+        $pngData = ob_get_clean();
+        imagedestroy($img);
+
+        return 'data:image/png;base64,' . base64_encode($pngData);
+    }
+
+    /**
      * Generate raw SVG markup.
      */
     public static function generateSvg(string $text, int $size = 150): string

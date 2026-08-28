@@ -133,19 +133,19 @@
                                 @endif
 
                                 <!-- QR Code on Back Side Only -->
-                                <div class="text-center my-1">
+                                <div class="text-center my-2">
                                     @if($qrCodeDataUri)
-                                        <img src="{{ $qrCodeDataUri }}" style="width: 75px; height: 75px; background: #fff; padding: 2px; border: 1px solid #CBD5E1; border-radius: 4px;" alt="QR Verification">
+                                        <img src="{{ $qrCodeDataUri }}" style="width: 72px; height: 72px; display: inline-block; background: #ffffff; padding: 2px; border: 1px solid #CBD5E1; border-radius: 4px;" alt="QR Verification">
                                     @endif
-                                    <div class="font-weight-bold text-uppercase mt-1" style="font-size: 0.62rem; letter-spacing: 0.5px; line-height: 1.1; color: #1F7A4D;">
-                                        Scan to Verify
+                                    <div class="font-weight-bold text-uppercase mt-1" style="font-size: 0.65rem; letter-spacing: 0.8px; line-height: 1.1; color: #1F7A4D;">
+                                        SCAN TO VERIFY
                                     </div>
-                                    <div class="text-muted" style="font-size: 0.52rem; line-height: 1; color: #1E3A5F;">
+                                    <div class="text-muted" style="font-size: 0.52rem; line-height: 1; color: #1E3A5F; font-weight: 600; margin-top: 1px;">
                                         Verify employee identity
                                     </div>
                                 </div>
 
-                                <div class="p-1 bg-white rounded border text-center text-xs mb-1" style="font-size: 0.65rem; color: #1E3A5F; border-color: #CBD5E1 !important;">
+                                <div class="p-1 bg-white rounded border text-center text-xs mb-1" style="font-size: 0.62rem; color: #1E3A5F; border-color: #CBD5E1 !important;">
                                     Issued: <strong>{{ $activeCard->issue_date ? $activeCard->issue_date->format('d-M-Y') : date('d-M-Y') }}</strong> | Exp: <strong>{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
                                 </div>
 
@@ -170,7 +170,7 @@
                                     </div>
                                 </div>
 
-                                <div class="text-center mt-1" style="font-size: 0.52rem; line-height: 1.15; color: #6B6B6B;">
+                                <div class="text-center mt-1" style="font-size: 0.50rem; line-height: 1.15; color: #6B6B6B;">
                                     This card remains the property of Barak PathLab and must be returned upon termination of employment.
                                 </div>
                             </div>
@@ -245,20 +245,20 @@
     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
 }
 .preview-photo-frame {
-    width: 95px;
-    height: 110px;
-    margin: 4px auto 5px auto;
+    width: 82px;
+    height: 96px;
+    margin: 6px auto 4px auto;
     border: 1px solid #CBD5E1;
-    border-radius: 6px;
+    border-radius: 4px;
     overflow: hidden;
     background: #FFFFFF;
-    padding: 2px;
+    padding: 0;
 }
 .preview-photo-frame img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    border-radius: 4px;
+    display: block;
 }
 .preview-name {
     font-size: 0.98rem;
@@ -275,11 +275,15 @@
     font-weight: 700;
     color: #1E3A5F !important;
     text-transform: uppercase;
-    margin-bottom: 4px;
+    margin-bottom: 8px;
 }
 .preview-info-table {
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     padding: 0 16px;
+}
+.preview-info-table .d-flex {
+    padding-top: 3.2px;
+    padding-bottom: 3.2px;
 }
 .preview-info-table .border-bottom {
     border-bottom: 1px dotted rgba(30, 58, 95, 0.25) !important;
@@ -317,6 +321,35 @@
 .preview-footer .footer-line2 {
     color: #F2C94C !important;
     font-weight: 700;
+}
+
+@media print {
+    body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    body * {
+        visibility: hidden;
+    }
+    .id-card-preview-portrait,
+    .id-card-preview-portrait * {
+        visibility: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    #cardSideFront {
+        display: block !important;
+        position: relative !important;
+        margin: 0 auto 10mm auto !important;
+        page-break-after: always;
+    }
+    #cardSideBack {
+        display: block !important;
+        position: relative !important;
+        margin: 0 auto !important;
+        page-break-after: avoid;
+    }
 }
 </style>
 @endsection
@@ -388,10 +421,10 @@ function printEmployeeIdCard() {
                     background: #F2C94C !important;
                     color: #000000 !important;
                     text-align: center;
-                    padding: 2.8mm 2mm 2.2mm 2mm;
+                    padding: 2.2mm 2mm 1.8mm 2mm;
                 }
                 .preview-header .org-title {
-                    font-size: 8.5pt;
+                    font-size: 8pt;
                     font-weight: 900;
                     text-transform: uppercase;
                     letter-spacing: 0.6px;
@@ -400,40 +433,41 @@ function printEmployeeIdCard() {
                     color: #000000 !important;
                 }
                 .preview-header .org-subtitle {
-                    font-size: 5pt;
+                    font-size: 4.8pt;
                     color: #1E3A5F !important;
                     text-transform: uppercase;
                     letter-spacing: 0.5px;
                     font-weight: 700;
-                    margin-top: 0.8px;
+                    margin-top: 0.5px;
                 }
                 .card-p-identity-strip {
                     background: #1F7A4D !important;
                     color: #ffffff !important;
                     text-align: center;
-                    padding: 1mm 0;
+                    padding: 0.8mm 0;
                     font-weight: 800;
-                    font-size: 5.5pt;
+                    font-size: 5.2pt;
                     letter-spacing: 1.2px;
                     text-transform: uppercase;
                 }
                 .preview-photo-frame {
-                    width: 23mm;
-                    height: 27mm;
-                    margin: 1.2mm auto;
+                    width: 19.5mm;
+                    height: 23mm;
+                    margin: 1mm auto;
                     border: 1px solid #CBD5E1;
                     border-radius: 3px;
                     overflow: hidden;
                     background: #ffffff;
-                    padding: 1px;
+                    padding: 0;
                 }
                 .preview-photo-frame img {
                     width: 100%;
                     height: 100%;
                     object-fit: cover;
+                    display: block;
                 }
                 .preview-name {
-                    font-size: 9pt;
+                    font-size: 8.5pt;
                     font-weight: 900;
                     color: #B11226 !important;
                     text-transform: uppercase;
@@ -442,7 +476,7 @@ function printEmployeeIdCard() {
                     text-align: center;
                 }
                 .preview-designation {
-                    font-size: 5.8pt;
+                    font-size: 5.5pt;
                     font-weight: 700;
                     color: #1E3A5F !important;
                     text-transform: uppercase;
@@ -463,8 +497,8 @@ function printEmployeeIdCard() {
                     border-bottom: 0.6px dotted rgba(30, 58, 95, 0.25);
                 }
                 .py-1 {
-                    padding-top: 0.8px;
-                    padding-bottom: 0.8px;
+                    padding-top: 1.1px;
+                    padding-bottom: 1.1px;
                 }
                 .text-navy { color: #1E3A5F !important; font-weight: 700; }
                 .text-dark { color: #000000 !important; font-weight: 600; }
@@ -476,34 +510,34 @@ function printEmployeeIdCard() {
                     text-align: right;
                 }
                 .sig-img-wrap img {
-                    max-height: 5.5mm;
+                    max-height: 5mm;
                     max-width: 18mm;
                     object-fit: contain;
                 }
                 .sig-person-name {
-                    font-size: 4.8pt;
+                    font-size: 4.6pt;
                     font-weight: 800;
                     color: #000000 !important;
                     line-height: 1.1;
                 }
                 .sig-person-desig {
-                    font-size: 4pt;
+                    font-size: 3.8pt;
                     font-weight: 700;
                     color: #1E3A5F !important;
                     text-transform: uppercase;
                     border-top: 0.6px solid #6B6B6B;
-                    padding-top: 0.4px;
-                    margin-top: 0.4px;
+                    padding-top: 0.3px;
+                    margin-top: 0.3px;
                     display: inline-block;
                     min-width: 20mm;
                 }
                 
                 .preview-footer-curve {
                     position: absolute;
-                    bottom: 5.8mm;
+                    bottom: 5.5mm;
                     left: -10%;
                     width: 120%;
-                    height: 2.5mm;
+                    height: 2.2mm;
                     background-color: #1F7A4D !important;
                     border-top-left-radius: 50% 2mm;
                     border-top-right-radius: 50% 2mm;
@@ -513,13 +547,13 @@ function printEmployeeIdCard() {
                     bottom: 0;
                     left: 0;
                     right: 0;
-                    height: 6mm;
+                    height: 5.5mm;
                     background: #1F7A4D !important;
                     color: #ffffff !important;
                     text-align: center;
-                    padding: 0.8mm 2mm;
-                    font-size: 4.3pt;
-                    line-height: 1.25;
+                    padding: 0.6mm 2mm;
+                    font-size: 4pt;
+                    line-height: 1.2;
                 }
                 .preview-footer .footer-line1 {
                     color: #ffffff !important;

@@ -95,7 +95,7 @@ class PortalController extends Controller
 
         $employee->load(['user', 'department', 'designation', 'activeIdCard']);
         $activeCard = $employee->activeIdCard;
-        $qrCodeDataUri = $activeCard ? \App\Services\EmployeeIdCardService::getCardQrSvgDataUri($activeCard, 140) : null;
+        $qrCodeDataUri = $activeCard ? \App\Services\EmployeeIdCardService::getCardQrPngDataUri($activeCard, 6, 2) : null;
         $labName = \App\Models\Setting::get('lab_name', 'Barak Pathology Laboratory');
 
         return view('portal.idcard', compact('employee', 'activeCard', 'qrCodeDataUri', 'labName'));

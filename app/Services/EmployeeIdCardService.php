@@ -173,4 +173,13 @@ class EmployeeIdCardService
         $url = self::getVerificationUrl($card->verification_token);
         return QrCodeService::svgDataUri($url, $size);
     }
+
+    /**
+     * Generate a crisp PNG data URI QR code for a card's verification token.
+     */
+    public static function getCardQrPngDataUri(EmployeeIdCard $card, int $moduleSize = 6, int $margin = 2): string
+    {
+        $url = self::getVerificationUrl($card->verification_token);
+        return QrCodeService::pngDataUri($url, $moduleSize, $margin);
+    }
 }

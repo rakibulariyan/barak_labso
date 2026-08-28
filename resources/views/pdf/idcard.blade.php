@@ -78,13 +78,14 @@
             text-align: center;
         }
         .photo-container {
-            width: 22mm;
-            height: 25.5mm;
+            width: 19.5mm;
+            height: 23mm;
             margin: 0 auto 1mm auto;
             border: 1px solid #CBD5E1;
             border-radius: 3px;
             background-color: #ffffff;
-            padding: 1px;
+            padding: 0;
+            overflow: hidden;
         }
         .photo-container img {
             width: 100%;
@@ -96,17 +97,17 @@
         .emp-name {
             font-size: 8.5pt;
             font-weight: 900;
-            color: #B11226; /* Deep Red Reference */
+            color: #B11226; /* Deep Red */
             text-transform: uppercase;
             margin: 0 0 0.5px 0;
             line-height: 1.1;
             letter-spacing: 0.3px;
         }
         .emp-desig {
-            font-size: 5.4pt;
-            color: #1E3A5F; /* Dark Navy Reference */
+            font-size: 5.5pt;
+            color: #1E3A5F; /* Dark Navy */
             font-weight: 700;
-            margin-bottom: 1.2mm;
+            margin-bottom: 1.8mm;
             text-transform: uppercase;
             letter-spacing: 0.3px;
             line-height: 1.1;
@@ -115,14 +116,14 @@
         .details-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 5.2pt;
+            font-size: 5.4pt;
             text-align: left;
         }
         .details-table tr {
             border-bottom: 0.5px dotted rgba(30, 58, 95, 0.25);
         }
         .details-table td {
-            padding: 0.7px 0;
+            padding: 1.1px 0;
             vertical-align: middle;
         }
         .details-table .lbl {
@@ -182,7 +183,7 @@
 
         /* --- Back Body Layout --- */
         .back-body {
-            padding: 1mm 3.2mm 0 3.2mm;
+            padding: 1.2mm 3.2mm 0 3.2mm;
             font-size: 5.2pt;
         }
         .back-section-title {
@@ -193,7 +194,7 @@
             letter-spacing: 0.4px;
             border-bottom: 0.6px solid #CBD5E1;
             padding-bottom: 0.3px;
-            margin-top: 0.5mm;
+            margin-top: 0.4mm;
             margin-bottom: 0.4mm;
         }
         .back-info-table {
@@ -202,7 +203,7 @@
             font-size: 5pt;
         }
         .back-info-table td {
-            padding: 0.4px 0;
+            padding: 0.5px 0;
             border-bottom: 0.5px dotted rgba(30, 58, 95, 0.15);
         }
         .back-info-table .lbl {
@@ -216,14 +217,14 @@
             width: 66%;
         }
 
-        /* QR Verification Component (17.5mm PVC spec) */
+        /* QR Verification Component (17mm PVC spec) */
         .qr-verify-block {
             text-align: center;
-            margin: 1mm auto 0.5mm auto;
+            margin: 1.2mm auto 0.6mm auto;
         }
         .qr-verify-block .qr-img {
-            width: 17.5mm;
-            height: 17.5mm;
+            width: 17mm;
+            height: 17mm;
             margin: 0 auto;
             display: block;
             background: #ffffff;
@@ -232,11 +233,11 @@
             border-radius: 2px;
         }
         .qr-verify-block .qr-title {
-            font-size: 4.6pt;
+            font-size: 4.8pt;
             font-weight: 800;
             color: #1F7A4D;
             letter-spacing: 0.6px;
-            margin-top: 0.5mm;
+            margin-top: 0.6mm;
             text-transform: uppercase;
             line-height: 1;
         }
@@ -255,7 +256,7 @@
             border: 0.5px solid #CBD5E1;
             border-radius: 2px;
             padding: 0.5mm 1mm;
-            margin-top: 0.5mm;
+            margin-top: 0.6mm;
             text-align: center;
             font-weight: 600;
         }
@@ -297,7 +298,7 @@
             font-size: 3.5pt;
             color: #6B6B6B;
             text-align: center;
-            line-height: 1.1;
+            line-height: 1.15;
             margin-top: 0.5mm;
             padding: 0 1mm;
         }
@@ -313,16 +314,16 @@
             $photoFile = file_exists($storageP) ? $storageP : (file_exists($publicP) ? $publicP : null);
             if ($photoFile) {
                 $ext = strtolower(pathinfo($photoFile, PATHINFO_EXTENSION));
-                $mime = ($ext === 'svg') ? 'image/svg+xml' : (($ext === 'jpg' || $ext === 'jpeg') ? 'image/jpeg' : 'image/png');
                 $rawImg = @file_get_contents($photoFile);
                 if ($rawImg) {
+                    $mime = ($ext === 'svg') ? 'image/svg+xml' : (($ext === 'jpg' || $ext === 'jpeg') ? 'image/jpeg' : 'image/png');
                     $photoDataUri = 'data:' . $mime . ';base64,' . base64_encode($rawImg);
                 }
             }
         }
         // Neutral SVG fallback silhouette if no photo is uploaded
         if (!$photoDataUri) {
-            $defaultSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 115" width="100%" height="100%"><rect width="100" height="115" fill="#f8fafc"/><circle cx="50" cy="42" r="22" fill="#cbd5e1"/><path d="M15 110 C15 80 35 70 50 70 C65 70 85 80 85 110 Z" fill="#cbd5e1"/></svg>';
+            $defaultSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 115" width="100%" height="100%"><rect width="100" height="115" fill="#e2e8f0"/><circle cx="50" cy="42" r="22" fill="#94a3b8"/><path d="M15 110 C15 80 35 70 50 70 C65 70 85 80 85 110 Z" fill="#94a3b8"/></svg>';
             $photoDataUri = 'data:image/svg+xml;base64,' . base64_encode($defaultSvg);
         }
 

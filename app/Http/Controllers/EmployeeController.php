@@ -266,7 +266,7 @@ class EmployeeController extends Controller
         }
 
         $activeCard = $employee->activeIdCard;
-        $qrCodeDataUri = $activeCard ? \App\Services\EmployeeIdCardService::getCardQrSvgDataUri($activeCard, 140) : null;
+        $qrCodeDataUri = $activeCard ? \App\Services\EmployeeIdCardService::getCardQrPngDataUri($activeCard, 6, 2) : null;
         $leaveTypes = LeaveType::where('is_active', true)->get();
         $availablePolicies = \App\Models\LeavePolicy::where('is_active', true)->get();
 

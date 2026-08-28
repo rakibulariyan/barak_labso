@@ -104,7 +104,7 @@ class EmployeeIdCardController extends Controller
         // Ensure relations are loaded
         $employee->loadMissing(['user', 'department', 'designation']);
 
-        $qrCodeDataUri = EmployeeIdCardService::getCardQrSvgDataUri($card, 160);
+        $qrCodeDataUri = EmployeeIdCardService::getCardQrPngDataUri($card, 6, 2);
         $labName = Setting::get('lab_name', 'Barak Pathology Laboratory');
         $labAddress = Setting::get('lab_address', 'Silchar, Assam');
         $labPhone = Setting::get('lab_phone', '+91 3842 222333');
