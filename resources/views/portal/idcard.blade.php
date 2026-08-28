@@ -56,8 +56,8 @@
                                         <strong class="text-dark font-monospace">{{ $employee->user->employee_id }}</strong>
                                     </div>
                                     <div class="d-flex justify-content-between py-1 border-bottom">
-                                        <span class="text-navy font-weight-bold">Department:</span>
-                                        <strong class="text-dark">{{ $employee->department->name ?? 'Laboratory' }}</strong>
+                                        <span class="text-navy font-weight-bold">Designation:</span>
+                                        <strong class="text-dark">{{ $employee->designation->name ?? 'Laboratory Technician' }}</strong>
                                     </div>
                                     <div class="d-flex justify-content-between py-1 border-bottom">
                                         <span class="text-navy font-weight-bold">Joining Date:</span>
