@@ -735,10 +735,13 @@
                                         <!-- QR Code on Back Side Only -->
                                         <div class="text-center my-1">
                                             @if($qrCodeDataUri)
-                                                <img src="{{ $qrCodeDataUri }}" style="width: 72px; height: 72px;" alt="QR Verification">
+                                                <img src="{{ $qrCodeDataUri }}" style="width: 75px; height: 75px;" alt="QR Verification">
                                             @endif
-                                            <div class="text-primary font-weight-bold text-uppercase mt-1" style="font-size: 0.65rem; letter-spacing: 0.5px;">
+                                            <div class="text-primary font-weight-bold text-uppercase mt-1" style="font-size: 0.62rem; letter-spacing: 0.5px; line-height: 1.1;">
                                                 Scan to Verify
+                                            </div>
+                                            <div class="text-muted" style="font-size: 0.52rem; line-height: 1;">
+                                                Verify employee identity
                                             </div>
                                         </div>
 
