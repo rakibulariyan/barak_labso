@@ -64,50 +64,40 @@
                 </div>
             </div>
 
-            <!-- Action Buttons -->
+            <!-- Header Action Menu (Clean More ▾ Dropdown) -->
             <div class="col-12 col-md-auto text-center text-md-right mt-2 mt-md-0">
-                <div class="d-inline-flex align-items-center">
-                    @can('employees.edit')
-                        <a href="{{ route('employees.edit', $employee->id) }}" class="btn btn-sm btn-primary font-weight-bold shadow-sm mr-2 px-3">
-                            <i class="fas fa-edit mr-1"></i> Edit Employee
-                        </a>
-                    @endcan
-
-                    <div class="btn-group">
-                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle font-weight-bold shadow-sm px-3" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                            <i class="fas fa-ellipsis-v mr-1"></i> More
-                        </button>
-                        <div class="dropdown-menu dropdown-menu-right shadow-sm border-0" style="min-width: 220px;">
-                            @can('employees.edit')
-                                <a class="dropdown-item py-2" href="{{ route('employees.edit', $employee->id) }}">
-                                    <i class="fas fa-user-cog mr-2 text-primary"></i> Edit Profile & Status
-                                </a>
-                                <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#resetPasswordModal">
-                                    <i class="fas fa-key mr-2 text-warning"></i> Reset Login Password
-                                </a>
-                                <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#docModal">
-                                    <i class="fas fa-file-upload mr-2 text-info"></i> Upload Document
-                                </a>
-                            @endcan
-                            @can('employees.salary.edit')
-                                <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#salaryModal">
-                                    <i class="fas fa-coins mr-2 text-success"></i> Revise Salary
-                                </a>
-                            @endcan
-                            <a class="dropdown-item py-2" href="{{ route('employees.idcard.download', $employee->id) }}">
-                                <i class="fas fa-id-card mr-2 text-dark"></i> Download ID Card PDF
+                <div class="btn-group">
+                    <button type="button" class="btn btn-outline-secondary dropdown-toggle font-weight-bold shadow-sm px-3" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <i class="fas fa-ellipsis-v mr-1"></i> More
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-right shadow-sm border-0" style="min-width: 220px;">
+                        @can('employees.edit')
+                            <a class="dropdown-item py-2" href="{{ route('employees.edit', $employee->id) }}">
+                                <i class="fas fa-pen mr-2 text-primary"></i> Edit Employee
                             </a>
-                            @can('employees.delete')
-                                <div class="dropdown-divider"></div>
-                                <form action="{{ route('employees.destroy', $employee->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to deactivate this employee account?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="dropdown-item py-2 text-danger">
-                                        <i class="fas fa-user-slash mr-2"></i> Deactivate Employee
-                                    </button>
-                                </form>
-                            @endcan
-                        </div>
+                            <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#resetPasswordModal">
+                                <i class="fas fa-key mr-2 text-warning"></i> Reset Password
+                            </a>
+                            <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#statusModal">
+                                <i class="fas fa-power-off mr-2 text-info"></i> Change Status
+                            </a>
+                            <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#docModal">
+                                <i class="fas fa-file-upload mr-2 text-secondary"></i> Upload Document
+                            </a>
+                        @endcan
+
+                        @can('employees.view')
+                            <a class="dropdown-item py-2" href="{{ route('employees.idcard.download', $employee->id) }}">
+                                <i class="fas fa-id-card mr-2 text-dark"></i> Generate ID Card
+                            </a>
+                        @endcan
+
+                        @can('employees.delete')
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item py-2 text-danger font-weight-bold" href="#" data-toggle="modal" data-target="#deleteEmployeeModal">
+                                <i class="fas fa-trash-alt mr-2"></i> Delete Employee
+                            </a>
+                        @endcan
                     </div>
                 </div>
             </div>
@@ -289,11 +279,6 @@
                         <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-0" style="letter-spacing: 0.5px;">
                             <i class="fas fa-shield-alt mr-1"></i> System Access & Account Security
                         </h6>
-                        @can('employees.edit')
-                            <button type="button" class="btn btn-xs btn-outline-warning font-weight-bold px-2 py-1 shadow-sm" data-toggle="modal" data-target="#resetPasswordModal">
-                                <i class="fas fa-key mr-1"></i> Reset Password
-                            </button>
-                        @endcan
                     </div>
                     <div class="row">
                         <div class="col-md-4 mb-3">
@@ -739,6 +724,60 @@
 </div>
 @endcan
 
+<!-- Modal: Change Employee Status -->
+@can('employees.edit')
+<div class="modal fade" id="statusModal" tabindex="-1" role="dialog" aria-labelledby="statusModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form action="{{ route('employees.status.update', $employee->id) }}" method="POST">
+            @csrf
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-info text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="statusModalLabel">
+                        <i class="fas fa-power-off mr-2"></i> Change Employee Status
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">Employee</span>
+                        <h5 class="font-weight-bold text-dark mb-0">{{ $employee->full_name }}</h5>
+                        <span class="text-xs text-muted">ID: {{ $employee->user->employee_id }}</span>
+                    </div>
+
+                    <div class="mb-3 p-3 bg-light rounded border">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="text-sm text-muted font-weight-bold">Current Account Status:</span>
+                            <span class="badge {{ $badgeClass }} px-2 py-1 font-weight-bold">
+                                <i class="fas fa-circle mr-1" style="font-size: 0.55rem; vertical-align: middle;"></i> {{ ucfirst($employee->user->status) }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="form-group mb-0">
+                        <label for="statusSelect" class="font-weight-bold text-sm">Change To New Status <span class="text-danger">*</span></label>
+                        <select name="status" id="statusSelect" class="form-control font-weight-bold" required>
+                            <option value="active" {{ $employee->user->status === 'active' ? 'selected' : '' }}>Active (Full System & Lab Access)</option>
+                            <option value="inactive" {{ $employee->user->status === 'inactive' ? 'selected' : '' }}>Inactive (Login Blocked)</option>
+                            <option value="suspended" {{ $employee->user->status === 'suspended' ? 'selected' : '' }}>Suspended (Temporary Freeze)</option>
+                            <option value="terminated" {{ $employee->user->status === 'terminated' ? 'selected' : '' }}>Terminated (Access Revoked)</option>
+                        </select>
+                        <small class="text-muted d-block mt-2">
+                            <i class="fas fa-info-circle text-info mr-1"></i> Changing status does not delete employee records. Inactive accounts are barred from logging in.
+                        </small>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-info px-4 font-weight-bold">Update Status</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
+
 <!-- Modal: Upload Document -->
 <div class="modal fade" id="docModal" tabindex="-1" role="dialog" aria-labelledby="docModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
@@ -779,6 +818,50 @@
         </form>
     </div>
 </div>
+
+<!-- Modal: Delete Employee Confirmation -->
+@can('employees.delete')
+<div class="modal fade" id="deleteEmployeeModal" tabindex="-1" role="dialog" aria-labelledby="deleteEmployeeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form action="{{ route('employees.destroy', $employee->id) }}" method="POST">
+            @csrf
+            @method('DELETE')
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-danger text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="deleteEmployeeModalLabel">
+                        <i class="fas fa-exclamation-triangle mr-2"></i> Delete Employee Record?
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-sm text-dark mb-3">
+                        Are you sure you want to delete the following staff profile?
+                    </p>
+                    <div class="p-3 bg-light rounded border mb-3">
+                        <h6 class="font-weight-bold text-dark mb-1">{{ $employee->full_name }}</h6>
+                        <div class="text-xs text-muted">
+                            <span><strong>Employee ID:</strong> {{ $employee->user->employee_id }}</span> • 
+                            <span><strong>Designation:</strong> {{ $employee->designation->name ?? 'Staff' }}</span>
+                        </div>
+                    </div>
+                    <div class="alert alert-warning text-xs mb-0">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        This action will soft-delete the employee profile and automatically deactivate their system login account.
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger px-4 font-weight-bold">
+                        <i class="fas fa-trash-alt mr-1"></i> Delete Employee
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
 
 <!-- Modal: One-Time Credentials Confirmation Card -->
 @php

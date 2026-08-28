@@ -96,6 +96,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/employees/{id}/document', [\App\Http\Controllers\EmployeeController::class, 'uploadDocument'])->name('employees.document.upload');
     Route::get('/employees/{id}/idcard', [\App\Http\Controllers\EmployeeController::class, 'generateIdCard'])->name('employees.idcard.download');
     Route::post('/employees/{id}/reset-password', [\App\Http\Controllers\EmployeeController::class, 'resetPassword'])->name('employees.password.reset');
+    Route::post('/employees/{id}/status', [\App\Http\Controllers\EmployeeController::class, 'updateStatus'])->name('employees.status.update');
     Route::resource('employees', \App\Http\Controllers\EmployeeController::class);
 
     // Reports & Analytics

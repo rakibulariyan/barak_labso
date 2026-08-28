@@ -429,16 +429,56 @@ class EmployeeController extends Controller
         return $pdf->download($employee->user->employee_id . '_idcard.pdf');
     }
 
+    public function updateStatus(Request $request, $id)
+    {
+        $this->authorize('employees.edit');
+
+        $request->validate([
+            'status' => 'required|in:active,inactive,suspended,terminated',
+        ]);
+
+        $employee = Employee::with('user')->findOrFail($id);
+        $user = $employee->user;
+        $oldStatus = $user->status;
+        $newStatus = $request->status;
+
+        $user->update(['status' => $newStatus]);
+
+        if (function_exists('activity')) {
+            activity('employee')
+                ->performedOn($employee)
+                ->causedBy(auth()->user())
+                ->withProperties([
+                    'employee_id' => $user->employee_id,
+                    'old_status' => $oldStatus,
+                    'new_status' => $newStatus,
+                ])
+                ->log("Administrator changed status for employee {$employee->full_name} ({$user->employee_id}) from '{$oldStatus}' to '{$newStatus}'");
+        }
+
+        return redirect()->route('employees.show', $employee->id)->with('success', "Employee status updated to " . ucfirst($newStatus) . " successfully.");
+    }
+
     public function destroy($id)
     {
         $this->authorize('employees.delete');
 
-        $employee = Employee::findOrFail($id);
-        $employee->update(['status' => 'inactive']);
-        if ($employee->user) {
-            $employee->user->update(['status' => 'inactive']);
+        $employee = Employee::with('user')->findOrFail($id);
+        $user = $employee->user;
+
+        if ($user) {
+            $user->update(['status' => 'inactive']);
+        }
+        $employee->delete(); // Soft delete
+
+        if (function_exists('activity')) {
+            activity('employee')
+                ->performedOn($employee)
+                ->causedBy(auth()->user())
+                ->withProperties(['employee_id' => $user->employee_id ?? $employee->id])
+                ->log("Administrator deleted employee {$employee->full_name}");
         }
 
-        return redirect()->route('employees.index')->with('success', 'Employee deactivated successfully.');
+        return redirect()->route('employees.index')->with('success', 'Employee deleted successfully.');
     }
 }
