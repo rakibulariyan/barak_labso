@@ -635,12 +635,14 @@
                         <!-- Left: Interactive Card Preview (CR80 Portrait 53.98 x 85.60 mm) -->
                         <div class="col-lg-5 text-center mb-4 mb-lg-0">
                             <div class="d-flex justify-content-center">
-                                <!-- FRONT SIDE PREVIEW -->
+                                <!-- FRONT SIDE PREVIEW (Exact CR80 Portrait 53.98 x 85.60 mm) -->
                                 <div id="adminCardFront" class="admin-id-card-preview shadow-lg text-left" style="display: block;">
                                     <div class="card-p-header">
                                         <div class="card-p-title">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
                                         <div class="card-p-sub">Diagnostic Centre</div>
                                     </div>
+                                    <div class="card-p-header-curve"></div>
+
                                     <div class="card-p-body text-center">
                                         <div class="card-p-photo">
                                             <img src="{{ $employee->photo ? asset('storage/' . $employee->photo) : 'https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/img/avatar5.png' }}" alt="Photo">
@@ -649,81 +651,114 @@
                                         <div class="card-p-desig">{{ $employee->designation->name ?? 'Staff Member' }}</div>
 
                                         <div class="card-p-grid text-left">
-                                            <div class="d-flex justify-content-between mb-1">
+                                            <div class="d-flex justify-content-between py-1 border-bottom">
                                                 <span class="text-muted">Employee ID:</span>
                                                 <strong class="text-dark font-monospace">{{ $employee->user->employee_id }}</strong>
                                             </div>
-                                            <div class="d-flex justify-content-between mb-1">
+                                            <div class="d-flex justify-content-between py-1 border-bottom">
                                                 <span class="text-muted">Department:</span>
                                                 <strong class="text-dark">{{ $employee->department->name ?? 'Laboratory' }}</strong>
                                             </div>
-                                            <div class="d-flex justify-content-between mb-1">
+                                            <div class="d-flex justify-content-between py-1 border-bottom">
                                                 <span class="text-muted">Joining Date:</span>
                                                 <strong class="text-dark">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</strong>
                                             </div>
-                                            <div class="d-flex justify-content-between">
+                                            <div class="d-flex justify-content-between py-1 border-bottom">
                                                 <span class="text-muted">Employment:</span>
                                                 <strong class="text-dark">{{ $employee->employment_type ? ucfirst(str_replace('_', ' ', $employee->employment_type)) : 'Full Time' }}</strong>
                                             </div>
+                                            <div class="d-flex justify-content-between py-1">
+                                                <span class="text-muted">Status:</span>
+                                                <strong class="text-success">● {{ strtoupper($employee->user->status ?? 'ACTIVE') }}</strong>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div class="card-p-footer d-flex justify-content-between align-items-center">
-                                        <span class="badge badge-success px-2 py-0 text-uppercase" style="font-size: 0.65rem;">
-                                            <i class="fas fa-circle mr-1" style="font-size: 0.45rem;"></i> {{ $employee->user->status ?? 'Active' }}
-                                        </span>
-                                        <span class="text-muted text-xs font-weight-bold">CR80 PVC</span>
+
+                                    <div class="card-p-footer-curve"></div>
+                                    <div class="card-p-footer">
+                                        <div class="footer-line1">{{ \App\Models\Setting::get('lab_address', 'Silchar, Assam') }}</div>
+                                        <div class="footer-line2">{{ \App\Models\Setting::get('lab_phone', '+91 3842 222333') }} • www.barakpathlab.com</div>
                                     </div>
                                 </div>
 
-                                <!-- BACK SIDE PREVIEW -->
+                                <!-- BACK SIDE PREVIEW (Exact CR80 Portrait 53.98 x 85.60 mm) -->
                                 <div id="adminCardBack" class="admin-id-card-preview shadow-lg text-left" style="display: none;">
-                                    <div class="card-p-header py-2">
-                                        <div class="card-p-title" style="font-size: 0.85rem;">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
+                                    <div class="card-p-header">
+                                        <div class="card-p-title">{{ \App\Models\Setting::get('lab_name', 'BARAK PATHLAB') }}</div>
+                                        <div class="card-p-sub">Diagnostic Centre</div>
                                     </div>
-                                    <div class="card-p-body text-left" style="padding: 10px 14px;">
-                                        <div class="text-xs font-weight-bold text-uppercase text-primary border-bottom pb-1 mb-1">
-                                            Contact Information
+                                    <div class="card-p-header-curve"></div>
+
+                                    <div class="card-p-body text-left" style="padding: 0 16px;">
+                                        <div class="text-xs font-weight-bold text-uppercase text-dark border-bottom pb-1 mb-1" style="font-size: 0.68rem; letter-spacing: 0.4px;">
+                                            Employee Information
                                         </div>
-                                        <div class="text-xs text-muted mb-2">
+                                        <div class="text-xs text-muted mb-1" style="font-size: 0.7rem;">
+                                            <div class="d-flex justify-content-between">
+                                                <span class="text-muted">Employee ID:</span>
+                                                <strong class="text-dark font-monospace">{{ $employee->user->employee_id }}</strong>
+                                            </div>
                                             @if($employee->mobile)
-                                                <div><strong>Phone:</strong> {{ $employee->mobile }}</div>
+                                                <div class="d-flex justify-content-between">
+                                                    <span class="text-muted">Phone:</span>
+                                                    <strong class="text-dark">{{ $employee->mobile }}</strong>
+                                                </div>
                                             @endif
                                             @if($employee->user->email)
-                                                <div><strong>Email:</strong> {{ $employee->user->email }}</div>
+                                                <div class="d-flex justify-content-between">
+                                                    <span class="text-muted">Email:</span>
+                                                    <strong class="text-dark">{{ $employee->user->email }}</strong>
+                                                </div>
                                             @endif
                                         </div>
 
                                         @if($employee->emergency_contact_name || $employee->emergency_contact_mobile)
-                                            <div class="text-xs font-weight-bold text-uppercase text-primary border-bottom pb-1 mb-1">
+                                            <div class="text-xs font-weight-bold text-uppercase text-dark border-bottom pb-1 mb-1 mt-2" style="font-size: 0.68rem; letter-spacing: 0.4px;">
                                                 Emergency Contact
                                             </div>
-                                            <div class="text-xs text-muted mb-2">
+                                            <div class="text-xs text-muted mb-1" style="font-size: 0.7rem;">
                                                 @if($employee->emergency_contact_name)
-                                                    <div><strong>Name:</strong> {{ $employee->emergency_contact_name }}</div>
+                                                    <div class="d-flex justify-content-between">
+                                                        <span class="text-muted">Name:</span>
+                                                        <strong class="text-dark">{{ $employee->emergency_contact_name }}</strong>
+                                                    </div>
                                                 @endif
                                                 @if($employee->emergency_contact_mobile)
-                                                    <div><strong>Phone:</strong> {{ $employee->emergency_contact_mobile }}</div>
+                                                    <div class="d-flex justify-content-between">
+                                                        <span class="text-muted">Phone:</span>
+                                                        <strong class="text-dark">{{ $employee->emergency_contact_mobile }}</strong>
+                                                    </div>
                                                 @endif
                                             </div>
                                         @endif
 
-                                        <!-- QR Code on Back Side -->
-                                        <div class="text-center my-2">
+                                        <!-- QR Code on Back Side Only -->
+                                        <div class="text-center my-1">
                                             @if($qrCodeDataUri)
-                                                <img src="{{ $qrCodeDataUri }}" style="width: 75px; height: 75px;" alt="QR Code">
+                                                <img src="{{ $qrCodeDataUri }}" style="width: 72px; height: 72px;" alt="QR Verification">
                                             @endif
                                             <div class="text-primary font-weight-bold text-uppercase mt-1" style="font-size: 0.65rem; letter-spacing: 0.5px;">
                                                 Scan to Verify
                                             </div>
                                         </div>
 
-                                        <div class="p-1 bg-light rounded border text-center text-xs text-muted mb-1">
+                                        <div class="p-1 bg-light rounded border text-center text-xs text-muted mb-1" style="font-size: 0.65rem;">
                                             Issued: <strong>{{ $activeCard->issue_date ? $activeCard->issue_date->format('d-M-Y') : date('d-M-Y') }}</strong> | Exp: <strong>{{ $activeCard->expiry_date ? $activeCard->expiry_date->format('d-M-Y') : 'N/A' }}</strong>
                                         </div>
 
-                                        <div class="text-muted text-center" style="font-size: 0.55rem; line-height: 1.15;">
-                                            This card remains the property of Barak PathLab. If found, please return to Barak PathLab.
+                                        <div class="text-right border-top pt-1 text-muted font-weight-bold text-uppercase" style="font-size: 0.58rem; letter-spacing: 0.3px;">
+                                            Authorized Signatory
                                         </div>
+
+                                        <div class="text-muted text-center mt-1" style="font-size: 0.52rem; line-height: 1.15;">
+                                            This card remains the property of Barak PathLab and must be returned upon termination of employment.
+                                        </div>
+                                    </div>
+
+                                    <div class="card-p-footer-curve"></div>
+                                    <div class="card-p-footer">
+                                        <div class="footer-line1">{{ \App\Models\Setting::get('lab_address', 'Silchar, Assam') }}</div>
+                                        <div class="footer-line2">{{ \App\Models\Setting::get('lab_email', 'contact@barakpathlab.com') }}</div>
                                     </div>
                                 </div>
                             </div>
@@ -1428,26 +1463,34 @@
     background: #0f2942;
     color: #ffffff;
     text-align: center;
-    padding: 10px 8px 8px 8px;
-    border-bottom: 2.5px solid #0ea5e9;
+    padding: 10px 8px 6px 8px;
 }
 .card-p-header .card-p-title {
     font-size: 0.95rem;
-    font-weight: 700;
+    font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.8px;
     margin: 0;
+    line-height: 1.1;
 }
 .card-p-header .card-p-sub {
-    font-size: 0.65rem;
+    font-size: 0.62rem;
     color: #38bdf8;
     text-transform: uppercase;
     letter-spacing: 0.5px;
+    font-weight: 600;
+}
+.card-p-header-curve {
+    height: 10px;
+    background-color: #0ea5e9;
+    border-bottom-left-radius: 50% 8px;
+    border-bottom-right-radius: 50% 8px;
+    margin-bottom: 8px;
 }
 .card-p-photo {
     width: 95px;
     height: 110px;
-    margin: 8px auto 6px auto;
+    margin: 0 auto 6px auto;
     border: 2px solid #0f2942;
     border-radius: 6px;
     overflow: hidden;
@@ -1459,7 +1502,7 @@
     object-fit: cover;
 }
 .card-p-name {
-    font-size: 1rem;
+    font-size: 0.98rem;
     font-weight: 800;
     color: #0f2942;
     text-transform: uppercase;
@@ -1467,24 +1510,46 @@
     margin-bottom: 2px;
 }
 .card-p-desig {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 700;
     color: #0284c7;
     text-transform: uppercase;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 }
 .card-p-grid {
     font-size: 0.72rem;
     padding: 0 16px;
+}
+.card-p-footer-curve {
+    position: absolute;
+    bottom: 28px;
+    left: 0;
+    right: 0;
+    height: 10px;
+    background-color: #0ea5e9;
+    border-top-left-radius: 50% 8px;
+    border-top-right-radius: 50% 8px;
 }
 .card-p-footer {
     position: absolute;
     bottom: 0;
     left: 0;
     right: 0;
-    background: #f8fafc;
-    border-top: 1px solid #e2e8f0;
-    padding: 6px 14px;
+    height: 28px;
+    background: #0f2942;
+    color: #ffffff;
+    text-align: center;
+    padding: 4px 8px;
+    font-size: 0.58rem;
+    line-height: 1.2;
+}
+.card-p-footer .footer-line1 {
+    color: #e2e8f0;
+    font-weight: 500;
+}
+.card-p-footer .footer-line2 {
+    color: #38bdf8;
+    font-weight: 700;
 }
 
 @media print {
