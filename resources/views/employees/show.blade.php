@@ -1,312 +1,569 @@
 @extends('layouts.app')
 
-@section('title', 'Employee Profile')
+@section('title', 'Employee Profile - ' . $employee->full_name)
 @section('page-title')
-    Profile: {{ $employee->full_name }}
+    Employee Profile
 @endsection
 
-@section('breadcrumbs')
-    <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
-    <li class="breadcrumb-item"><a href="{{ route('employees.index') }}">Employees</a></li>
-    <li class="breadcrumb-item active">{{ $employee->full_name }}</li>
-@endsection
+{{-- Breadcrumb skipped as per requirements --}}
 
 @section('content')
-<div class="row">
-    <!-- Profile Left Card -->
-    <div class="col-md-4">
-        <div class="card card-primary card-outline text-center py-4">
-            <div class="card-body">
-                <img src="{{ $employee->photo ? asset('storage/' . $employee->photo) : 'https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/img/avatar5.png' }}" class="img-circle elevation-2 mb-3" alt="Staff Photo" style="width: 120px; height: 120px; object-fit: cover;">
-                <h4 class="font-weight-bold mb-1">{{ $employee->full_name }}</h4>
-                <p class="text-muted mb-2">{{ $employee->designation->name ?? 'Staff' }}</p>
-                <div class="mb-3">
-                    <span class="badge badge-info px-3 py-1 font-weight-bold">{{ $employee->user->employee_id }}</span>
+<!-- Top Full-Width Compact Profile Header -->
+<div class="card card-outline card-primary shadow-sm mb-3">
+    <div class="card-body p-3 p-md-4">
+        <div class="row align-items-center">
+            <!-- Avatar -->
+            <div class="col-12 col-md-auto text-center text-md-left mb-3 mb-md-0 d-flex justify-content-center justify-content-md-start">
+                <div class="position-relative">
+                    <img src="{{ $employee->photo ? asset('storage/' . $employee->photo) : 'https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/img/avatar5.png' }}" 
+                         class="img-circle elevation-2" 
+                         alt="{{ $employee->full_name }}" 
+                         style="width: 80px; height: 80px; object-fit: cover; border: 3px solid #fff; box-shadow: 0 3px 8px rgba(0,0,0,0.12);">
+                </div>
+            </div>
+
+            <!-- Identity & Key Attributes -->
+            <div class="col-12 col-md text-center text-md-left mb-3 mb-md-0">
+                <div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start gap-2 mb-1">
+                    <h3 class="font-weight-bold text-dark mb-0 mr-2" style="font-size: 1.35rem; letter-spacing: -0.2px;">
+                        {{ $employee->full_name }}
+                    </h3>
+                    <span class="badge badge-light border text-dark font-weight-bold px-2 py-1 mr-2" style="font-size: 0.78rem;">
+                        <i class="fas fa-id-badge text-primary mr-1"></i> {{ $employee->user->employee_id }}
+                    </span>
                     @php
                         $status = $employee->user->status;
-                        $badge = 'success';
-                        if ($status === 'inactive') $badge = 'secondary';
-                        if ($status === 'suspended') $badge = 'warning';
-                        if ($status === 'terminated') $badge = 'danger';
+                        $badgeClass = 'badge-success';
+                        if ($status === 'inactive') $badgeClass = 'badge-secondary';
+                        if ($status === 'suspended') $badgeClass = 'badge-warning text-dark';
+                        if ($status === 'terminated') $badgeClass = 'badge-danger';
                     @endphp
-                    <span class="badge badge-{{ $badge }} px-3 py-1 font-weight-bold ml-1">{{ ucfirst($status) }}</span>
+                    <span class="badge {{ $badgeClass }} px-2 py-1 font-weight-bold" style="font-size: 0.78rem;">
+                        <i class="fas fa-circle mr-1" style="font-size: 0.55rem; vertical-align: middle;"></i> {{ ucfirst($status) }}
+                    </span>
                 </div>
-                <div class="dropdown-divider mb-3"></div>
-                <div class="text-left">
-                    <p class="mb-2"><strong>Department:</strong> <span class="float-right text-muted">{{ $employee->department->name ?? 'N/A' }}</span></p>
-                    <p class="mb-2"><strong>Reporting to:</strong> <span class="float-right text-muted">{{ $employee->manager->full_name ?? 'None' }}</span></p>
-                    <p class="mb-2"><strong>Employment Type:</strong> <span class="float-right text-muted">{{ ucfirst(str_replace('_', ' ', $employee->employment_type)) }}</span></p>
-                    <p class="mb-2"><strong>Joining Date:</strong> <span class="float-right text-muted">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</span></p>
+                
+                <div class="text-muted text-sm font-weight-500 mb-2">
+                    <i class="fas fa-briefcase text-secondary mr-1"></i> {{ $employee->designation->name ?? 'Staff' }}
                 </div>
-            </div>
-        </div>
 
-        <!-- Contact card -->
-        <div class="card card-secondary card-outline">
-            <div class="card-header">
-                <h6 class="m-0 font-weight-bold text-secondary"><i class="fas fa-address-book mr-2"></i>Contact Info</h6>
+                <!-- Compact Metadata Strip -->
+                <div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start text-xs text-muted">
+                    <span class="mr-3 mb-1">
+                        <i class="fas fa-building text-primary mr-1"></i> <strong class="text-dark">Department:</strong> {{ $employee->department->name ?? 'N/A' }}
+                    </span>
+                    <span class="mr-3 mb-1">
+                        <i class="fas fa-user-clock text-info mr-1"></i> <strong class="text-dark">Type:</strong> {{ ucfirst(str_replace('_', ' ', $employee->employment_type)) }}
+                    </span>
+                    <span class="mr-3 mb-1">
+                        <i class="fas fa-calendar-alt text-success mr-1"></i> <strong class="text-dark">Joined:</strong> {{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}
+                    </span>
+                    <span class="mb-1">
+                        <i class="fas fa-user-tie text-secondary mr-1"></i> <strong class="text-dark">Reporting To:</strong> {{ $employee->manager->full_name ?? 'None' }}
+                    </span>
+                </div>
             </div>
-            <div class="card-body text-sm">
-                <p class="mb-2"><strong>Mobile:</strong> <span class="float-right text-muted">{{ $employee->mobile }}</span></p>
-                <p class="mb-2"><strong>Email:</strong> <span class="float-right text-muted">{{ $employee->user->email }}</span></p>
-                <p class="mb-2"><strong>Address:</strong> <span class="d-block text-muted mt-1">{{ $employee->address }}, {{ $employee->city }}, {{ $employee->state }} - {{ $employee->pincode }}</span></p>
+
+            <!-- Action Buttons -->
+            <div class="col-12 col-md-auto text-center text-md-right mt-2 mt-md-0">
+                <div class="d-inline-flex align-items-center">
+                    @can('employees.edit')
+                        <a href="{{ route('employees.edit', $employee->id) }}" class="btn btn-sm btn-primary font-weight-bold shadow-sm mr-2 px-3">
+                            <i class="fas fa-edit mr-1"></i> Edit Employee
+                        </a>
+                    @endcan
+
+                    <div class="btn-group">
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle font-weight-bold shadow-sm px-3" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            <i class="fas fa-ellipsis-v mr-1"></i> More
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-right shadow-sm border-0" style="min-width: 210px;">
+                            @can('employees.edit')
+                                <a class="dropdown-item py-2" href="{{ route('employees.edit', $employee->id) }}">
+                                    <i class="fas fa-user-cog mr-2 text-primary"></i> Edit Profile & Status
+                                </a>
+                                <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#docModal">
+                                    <i class="fas fa-file-upload mr-2 text-info"></i> Upload Document
+                                </a>
+                            @endcan
+                            @can('employees.salary.edit')
+                                <a class="dropdown-item py-2" href="#" data-toggle="modal" data-target="#salaryModal">
+                                    <i class="fas fa-coins mr-2 text-success"></i> Revise Salary
+                                </a>
+                            @endcan
+                            <a class="dropdown-item py-2" href="{{ route('employees.idcard.download', $employee->id) }}">
+                                <i class="fas fa-id-card mr-2 text-dark"></i> Download ID Card PDF
+                            </a>
+                            @can('employees.delete')
+                                <div class="dropdown-divider"></div>
+                                <form action="{{ route('employees.destroy', $employee->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to deactivate this employee account?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="dropdown-item py-2 text-danger">
+                                        <i class="fas fa-user-slash mr-2"></i> Deactivate Employee
+                                    </button>
+                                </form>
+                            @endcan
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
+</div>
 
-    <!-- Profile Right Tabs -->
-    <div class="col-md-8">
-        <div class="card card-primary card-outline card-tabs">
-            <div class="card-header p-0 pt-1">
-                <ul class="nav nav-tabs" id="profile-tabs" role="tablist">
-                    <li class="nav-item">
-                        <a class="nav-link active" id="details-tab" data-toggle="pill" href="#details" role="tab"><i class="fas fa-info-circle mr-1"></i> Details</a>
-                    </li>
-                    @can('employees.salary.view')
-                        <li class="nav-item">
-                            <a class="nav-link" id="salary-tab" data-toggle="pill" href="#salary" role="tab"><i class="fas fa-coins mr-1"></i> Salary History</a>
-                        </li>
-                    @endcan
-                    <li class="nav-item">
-                        <a class="nav-link" id="attendance-tab" data-toggle="pill" href="#attendance" role="tab"><i class="fas fa-calendar-check mr-1"></i> Attendance</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" id="leaves-tab" data-toggle="pill" href="#leaves" role="tab"><i class="fas fa-umbrella-beach mr-1"></i> Leaves</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" id="documents-tab" data-toggle="pill" href="#documents" role="tab"><i class="fas fa-file-invoice mr-1"></i> Documents</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" id="idcard-tab" data-toggle="pill" href="#idcard" role="tab"><i class="fas fa-address-card mr-1"></i> ID Card</a>
-                    </li>
-                </ul>
+<!-- Tab Navigation & Content Container -->
+<div class="card card-outline card-primary card-tabs shadow-sm mb-4">
+    <div class="card-header p-0 border-bottom-0 bg-light">
+        <ul class="nav nav-tabs profile-nav-tabs" id="profile-tabs" role="tablist">
+            <li class="nav-item">
+                <a class="nav-link active font-weight-bold px-3 py-2 text-nowrap" id="overview-tab" data-toggle="pill" href="#overview" role="tab">
+                    <i class="fas fa-id-card mr-1 text-primary"></i> Overview
+                </a>
+            </li>
+            @can('employees.salary.view')
+                <li class="nav-item">
+                    <a class="nav-link font-weight-bold px-3 py-2 text-nowrap" id="salary-tab" data-toggle="pill" href="#salary" role="tab">
+                        <i class="fas fa-coins mr-1 text-success"></i> Salary History
+                    </a>
+                </li>
+            @endcan
+            <li class="nav-item">
+                <a class="nav-link font-weight-bold px-3 py-2 text-nowrap" id="attendance-tab" data-toggle="pill" href="#attendance" role="tab">
+                    <i class="fas fa-calendar-check mr-1 text-info"></i> Attendance
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link font-weight-bold px-3 py-2 text-nowrap" id="leaves-tab" data-toggle="pill" href="#leaves" role="tab">
+                    <i class="fas fa-umbrella-beach mr-1 text-warning"></i> Leaves
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link font-weight-bold px-3 py-2 text-nowrap" id="documents-tab" data-toggle="pill" href="#documents" role="tab">
+                    <i class="fas fa-file-alt mr-1 text-secondary"></i> Documents
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link font-weight-bold px-3 py-2 text-nowrap" id="idcard-tab" data-toggle="pill" href="#idcard" role="tab">
+                    <i class="fas fa-address-card mr-1 text-danger"></i> ID Card
+                </a>
+            </li>
+        </ul>
+    </div>
+
+    <div class="card-body p-3 p-md-4">
+        <div class="tab-content" id="profile-tabs-content">
+            <!-- 1. Overview Tab -->
+            <div class="tab-pane fade show active" id="overview" role="tabpanel">
+                <!-- Section 1: Personal & Employment Details -->
+                <div class="mb-4">
+                    <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-3 pb-2 border-bottom" style="letter-spacing: 0.5px;">
+                        <i class="fas fa-user-tie mr-1"></i> Personal & Employment Details
+                    </h6>
+                    <div class="row">
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-venus-mars text-primary mr-1"></i> Gender
+                                </span>
+                                <span class="font-weight-600 text-dark">{{ ucfirst($employee->gender ?: 'N/A') }}</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-birthday-cake text-info mr-1"></i> Date of Birth
+                                </span>
+                                <span class="font-weight-600 text-dark">{{ $employee->dob ? $employee->dob->format('d-M-Y') : 'N/A' }}</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-building text-primary mr-1"></i> Department
+                                </span>
+                                <span class="font-weight-600 text-dark">{{ $employee->department->name ?? 'N/A' }}</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-briefcase text-secondary mr-1"></i> Designation
+                                </span>
+                                <span class="font-weight-600 text-dark">{{ $employee->designation->name ?? 'N/A' }}</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-user-clock text-success mr-1"></i> Employment Type
+                                </span>
+                                <span class="font-weight-600 text-dark">{{ ucfirst(str_replace('_', ' ', $employee->employment_type)) }}</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-calendar-alt text-warning mr-1"></i> Joining Date
+                                </span>
+                                <span class="font-weight-600 text-dark">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-user-shield text-info mr-1"></i> Reporting To
+                                </span>
+                                <span class="font-weight-600 text-dark">{{ $employee->manager->full_name ?? 'None / Top Level' }}</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-hashtag text-dark mr-1"></i> Employee ID
+                                </span>
+                                <span class="font-weight-600 text-dark">{{ $employee->user->employee_id }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Contact Information -->
+                <div class="mb-4">
+                    <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-3 pb-2 border-bottom" style="letter-spacing: 0.5px;">
+                        <i class="fas fa-address-book mr-1"></i> Contact Information
+                    </h6>
+                    <div class="row">
+                        <div class="col-md-6 col-lg-4 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-phone-alt text-success mr-1"></i> Mobile Phone
+                                </span>
+                                <a href="tel:{{ $employee->mobile }}" class="font-weight-600 text-dark text-decoration-none">
+                                    {{ $employee->mobile ?: 'N/A' }}
+                                </a>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-4 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-envelope text-danger mr-1"></i> Official Email
+                                </span>
+                                <a href="mailto:{{ $employee->user->email }}" class="font-weight-600 text-dark text-decoration-none text-truncate d-block">
+                                    {{ $employee->user->email }}
+                                </a>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-4 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-ambulance text-warning mr-1"></i> Emergency Contact
+                                </span>
+                                <span class="font-weight-600 text-dark">
+                                    {{ $employee->emergency_contact_name ?: 'N/A' }}
+                                    @if($employee->emergency_contact_mobile)
+                                        <small class="text-muted d-block font-weight-normal">Tel: {{ $employee->emergency_contact_mobile }}</small>
+                                    @endif
+                                </span>
+                            </div>
+                        </div>
+                        <div class="col-12 mb-2">
+                            <div class="p-3 bg-light rounded border info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-map-marker-alt text-primary mr-1"></i> Residential Address
+                                </span>
+                                <span class="font-weight-600 text-dark">
+                                    {{ $employee->address ?: 'N/A' }}{{ $employee->city ? ', ' . $employee->city : '' }}{{ $employee->state ? ', ' . $employee->state : '' }}{{ $employee->pincode ? ' - ' . $employee->pincode : '' }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: System Access -->
+                <div>
+                    <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-3 pb-2 border-bottom" style="letter-spacing: 0.5px;">
+                        <i class="fas fa-shield-alt mr-1"></i> System Access & Account Security
+                    </h6>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-toggle-on text-primary mr-1"></i> Account Status
+                                </span>
+                                <span class="badge {{ $badgeClass }} font-weight-bold px-2 py-1 mt-1">
+                                    <i class="fas fa-circle mr-1" style="font-size: 0.55rem; vertical-align: middle;"></i> {{ ucfirst($employee->user->status) }}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-user-shield text-info mr-1"></i> System RBAC Role
+                                </span>
+                                <span class="badge badge-light border text-primary font-weight-bold px-2 py-1 mt-1">
+                                    <i class="fas fa-shield-alt mr-1"></i> {{ $employee->user->roles->first() ? $employee->user->roles->first()->name : 'No Role Assigned' }}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <div class="p-3 bg-light rounded border h-100 info-tile">
+                                <span class="text-xs text-uppercase font-weight-bold text-muted d-block mb-1">
+                                    <i class="fas fa-history text-secondary mr-1"></i> Last Login IP / Time
+                                </span>
+                                <span class="font-weight-600 text-dark d-block mt-1">
+                                    <i class="fas fa-clock text-muted mr-1"></i>
+                                    {{ $employee->user->last_login_at ? $employee->user->last_login_at->format('d-M-Y h:i A') : 'Never Logged In' }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="card-body">
-                <div class="tab-content" id="profile-tabs-content">
-                    <!-- Details Tab -->
-                    <div class="tab-pane fade show active" id="details" role="tabpanel">
-                        <h5 class="font-weight-bold mb-3 border-bottom pb-2">Full Profile Attributes</h5>
-                        <div class="row mb-3">
-                            <div class="col-sm-4"><strong>Gender:</strong></div>
-                            <div class="col-sm-8 text-muted">{{ ucfirst($employee->gender) }}</div>
-                        </div>
-                        <div class="row mb-3">
-                            <div class="col-sm-4"><strong>Date of Birth:</strong></div>
-                            <div class="col-sm-8 text-muted">{{ $employee->dob ? $employee->dob->format('d-M-Y') : 'N/A' }}</div>
-                        </div>
-                        <div class="row mb-3">
-                            <div class="col-sm-4"><strong>Registered Account Role:</strong></div>
-                            <div class="col-sm-8 text-muted">{{ $employee->user->roles->first() ? $employee->user->roles->first()->name : 'N/A' }}</div>
-                        </div>
-                        <div class="row mb-3">
-                            <div class="col-sm-4"><strong>Last Login IP / Time:</strong></div>
-                            <div class="col-sm-8 text-muted">{{ $employee->user->last_login_at ? $employee->user->last_login_at->format('d-M-Y H:i') : 'Never Logged In' }}</div>
-                        </div>
+
+            <!-- 2. Salary History Tab -->
+            @can('employees.salary.view')
+                <div class="tab-pane fade" id="salary" role="tabpanel">
+                    <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+                        <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-0" style="letter-spacing: 0.5px;">
+                            <i class="fas fa-coins mr-1"></i> Salary Configuration History
+                        </h6>
+                        @can('employees.salary.edit')
+                            <button type="button" class="btn btn-primary btn-xs font-weight-bold px-3 py-1 shadow-sm" data-toggle="modal" data-target="#salaryModal">
+                                <i class="fas fa-plus mr-1"></i> Revise Salary
+                            </button>
+                        @endcan
                     </div>
-
-                    <!-- Salary Tab -->
-                    @can('employees.salary.view')
-                        <div class="tab-pane fade" id="salary" role="tabpanel">
-                            @can('employees.salary.edit')
-                                <button type="button" class="btn btn-primary btn-sm mb-4 float-right" data-toggle="modal" data-target="#salaryModal">
-                                    <i class="fas fa-plus mr-1"></i> Revise Salary
-                                </button>
-                            @endcan
-                            <h5 class="font-weight-bold mb-3 border-bottom pb-2">Salary Configurations History</h5>
-                            
-                            <table class="table table-bordered table-striped text-sm">
-                                <thead>
-                                    <tr>
-                                        <th>Basic</th>
-                                        <th>HRA</th>
-                                        <th>Allowances</th>
-                                        <th>Deductions</th>
-                                        <th>Net Salary</th>
-                                        <th>Effective From</th>
-                                        <th>Effective To</th>
-                                        <th>Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach($employee->salaryRecords as $sal)
-                                        <tr>
-                                            <td>₹{{ number_format($sal->basic_salary, 2) }}</td>
-                                            <td>₹{{ number_format($sal->hra, 2) }}</td>
-                                            <td>₹{{ number_format($sal->transport_allowance + $sal->other_allowances, 2) }}</td>
-                                            <td>₹{{ number_format($sal->deductions, 2) }}</td>
-                                            <td class="font-weight-bold text-success">₹{{ number_format($sal->net_salary, 2) }}</td>
-                                            <td>{{ $sal->effective_from->format('d-M-Y') }}</td>
-                                            <td>{{ $sal->effective_to ? $sal->effective_to->format('d-M-Y') : 'Present' }}</td>
-                                            <td>
-                                                @if($sal->is_current)
-                                                    <span class="badge badge-success">Current</span>
-                                                @else
-                                                    <span class="badge badge-secondary">Past</span>
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                    @endcan
-
-                    <!-- Attendance Tab -->
-                    <div class="tab-pane fade" id="attendance" role="tabpanel">
-                        <h5 class="font-weight-bold mb-3 border-bottom pb-2">Recent Attendance Log</h5>
-                        <table class="table table-bordered table-striped text-sm">
-                            <thead>
+                    
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped table-hover mb-0 text-sm">
+                            <thead class="bg-light">
                                 <tr>
-                                    <th>Date</th>
+                                    <th>Basic</th>
+                                    <th>HRA</th>
+                                    <th>Allowances</th>
+                                    <th>Deductions</th>
+                                    <th>Net Salary</th>
+                                    <th>Effective From</th>
+                                    <th>Effective To</th>
                                     <th>Status</th>
-                                    <th>Check In</th>
-                                    <th>Check Out</th>
-                                    <th>Remarks</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse($employee->attendances as $att)
+                                @forelse($employee->salaryRecords as $sal)
                                     <tr>
-                                        <td>{{ $att->date->format('d-M-Y') }}</td>
-                                        <td><span class="badge badge-{{ $att->status->color }}">{{ $att->status->name }}</span></td>
-                                        <td>{{ $att->check_in ? date('h:i A', strtotime($att->check_in)) : '-' }}</td>
-                                        <td>{{ $att->check_out ? date('h:i A', strtotime($att->check_out)) : '-' }}</td>
-                                        <td>{{ $att->remarks ?? '-' }}</td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="5" class="text-center text-muted">No attendance logs logged yet.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <!-- Leaves Tab -->
-                    <div class="tab-pane fade" id="leaves" role="tabpanel">
-                        <h5 class="font-weight-bold mb-3 border-bottom pb-2">Annual Leave Balances</h5>
-                        <div class="row mb-4">
-                            @foreach($employee->leaveBalances as $bal)
-                                <div class="col-md-4">
-                                    <div class="info-box bg-light">
-                                        <span class="info-box-icon bg-info text-white"><i class="fas fa-umbrella-beach"></i></span>
-                                        <div class="info-box-content text-sm">
-                                            <span class="info-box-text font-weight-bold">{{ $bal->leaveType->name }}</span>
-                                            <span class="info-box-number">
-                                                Allocated: {{ $bal->allocated }}<br>
-                                                Remaining: <span class="text-success font-weight-bold">{{ $bal->allocated - $bal->used }}</span>
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-
-                        <h5 class="font-weight-bold mb-3 border-bottom pb-2">Leave Request History</h5>
-                        <table class="table table-bordered table-striped text-sm">
-                            <thead>
-                                <tr>
-                                    <th>Leave Type</th>
-                                    <th>From</th>
-                                    <th>To</th>
-                                    <th>Total Days</th>
-                                    <th>Status</th>
-                                    <th>Reason</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($employee->leaveApplications as $appl)
-                                    <tr>
-                                        <td>{{ $appl->leaveType->name }}</td>
-                                        <td>{{ $appl->from_date->format('d-M-Y') }}</td>
-                                        <td>{{ $appl->to_date->format('d-M-Y') }}</td>
-                                        <td>{{ $appl->total_days }}</td>
+                                        <td>₹{{ number_format($sal->basic_salary, 2) }}</td>
+                                        <td>₹{{ number_format($sal->hra, 2) }}</td>
+                                        <td>₹{{ number_format($sal->transport_allowance + $sal->other_allowances, 2) }}</td>
+                                        <td>₹{{ number_format($sal->deductions, 2) }}</td>
+                                        <td class="font-weight-bold text-success">₹{{ number_format($sal->net_salary, 2) }}</td>
+                                        <td>{{ $sal->effective_from->format('d-M-Y') }}</td>
+                                        <td>{{ $sal->effective_to ? $sal->effective_to->format('d-M-Y') : 'Present' }}</td>
                                         <td>
-                                            @php
-                                                $lbl = 'warning';
-                                                if($appl->status === 'approved') $lbl = 'success';
-                                                if($appl->status === 'rejected') $lbl = 'danger';
-                                            @endphp
-                                            <span class="badge badge-{{ $lbl }}">{{ ucfirst($appl->status) }}</span>
-                                        </td>
-                                        <td>{{ $appl->reason }}</td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="6" class="text-center text-muted">No leave requests found.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <!-- Documents Tab -->
-                    <div class="tab-pane fade" id="documents" role="tabpanel">
-                        <button type="button" class="btn btn-primary btn-sm mb-4 float-right" data-toggle="modal" data-target="#docModal">
-                            <i class="fas fa-upload mr-1"></i> Upload File
-                        </button>
-                        <h5 class="font-weight-bold mb-3 border-bottom pb-2">Verification & Qualification Documents</h5>
-                        <table class="table table-bordered table-striped text-sm">
-                            <thead>
-                                <tr>
-                                    <th>File Name</th>
-                                    <th>Document Type</th>
-                                    <th>Upload Date</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($employee->documents as $doc)
-                                    <tr>
-                                        <td>{{ $doc->original_name }}</td>
-                                        <td><span class="badge badge-info">{{ $doc->document_type }}</span></td>
-                                        <td>{{ $doc->created_at->format('d-M-Y') }}</td>
-                                        <td>
-                                            <a href="{{ asset('storage/' . $doc->file_path) }}" target="_blank" class="btn btn-xs btn-outline-primary">
-                                                <i class="fas fa-download mr-1"></i> View/Download
-                                            </a>
+                                            @if($sal->is_current)
+                                                <span class="badge badge-success px-2 py-1 font-weight-bold">Current</span>
+                                            @else
+                                                <span class="badge badge-secondary px-2 py-1">Past</span>
+                                            @endif
                                         </td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="4" class="text-center text-muted">No document files uploaded yet.</td>
+                                        <td colspan="8" class="text-center text-muted py-4">No salary records configured for this employee.</td>
                                     </tr>
                                 @endforelse
                             </tbody>
                         </table>
                     </div>
+                </div>
+            @endcan
 
-                    <!-- ID Card Tab -->
-                    <div class="tab-pane fade" id="idcard" role="tabpanel">
-                        <h5 class="font-weight-bold mb-3 border-bottom pb-2">Employee ID Card Preview</h5>
-                        <div class="d-flex justify-content-center">
-                            <!-- Card Preview Block -->
-                            <div class="card shadow p-4 text-center" style="width: 250px; border: 2px solid #34495e; border-radius: 12px; background: #fff;">
-                                <h6 class="font-weight-bold mb-3 text-uppercase text-primary" style="letter-spacing: 1px;">
-                                    {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
-                                </h6>
-                                <div class="text-center mb-3">
-                                    <img src="{{ $employee->photo ? asset('storage/' . $employee->photo) : 'https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/img/avatar5.png' }}" class="img-thumbnail rounded-circle" style="width: 100px; height: 100px; object-fit: cover;">
-                                </div>
-                                <h5 class="font-weight-bold mb-0 text-dark">{{ $employee->full_name }}</h5>
-                                <p class="text-xs text-muted mb-3">{{ $employee->designation->name ?? 'Staff' }}</p>
-                                
-                                <div class="text-left text-xs mb-3 border-top pt-2">
-                                    <p class="mb-1"><strong>ID:</strong> <span class="float-right">{{ $employee->user->employee_id }}</span></p>
-                                    <p class="mb-1"><strong>Dept:</strong> <span class="float-right">{{ $employee->department->name ?? 'N/A' }}</span></p>
-                                    <p class="mb-1"><strong>Joined:</strong> <span class="float-right">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</span></p>
-                                </div>
-                                <div class="border-top pt-2 text-center">
-                                    <i class="fas fa-qrcode fa-3x text-muted"></i>
+            <!-- 3. Attendance Tab -->
+            <div class="tab-pane fade" id="attendance" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+                    <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-0" style="letter-spacing: 0.5px;">
+                        <i class="fas fa-calendar-check mr-1"></i> Recent Attendance Log
+                    </h6>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped table-hover mb-0 text-sm">
+                        <thead class="bg-light">
+                            <tr>
+                                <th>Date</th>
+                                <th>Status</th>
+                                <th>Check In</th>
+                                <th>Check Out</th>
+                                <th>Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($employee->attendances as $att)
+                                <tr>
+                                    <td class="font-weight-600">{{ $att->date->format('d-M-Y') }}</td>
+                                    <td><span class="badge badge-{{ $att->status->color }} px-2 py-1">{{ $att->status->name }}</span></td>
+                                    <td>{{ $att->check_in ? date('h:i A', strtotime($att->check_in)) : '—' }}</td>
+                                    <td>{{ $att->check_out ? date('h:i A', strtotime($att->check_out)) : '—' }}</td>
+                                    <td>{{ $att->remarks ?: '—' }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-4">No attendance logs recorded yet.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 4. Leaves Tab -->
+            <div class="tab-pane fade" id="leaves" role="tabpanel">
+                <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-3 pb-2 border-bottom" style="letter-spacing: 0.5px;">
+                    <i class="fas fa-umbrella-beach mr-1"></i> Annual Leave Balances
+                </h6>
+                <div class="row mb-4">
+                    @forelse($employee->leaveBalances as $bal)
+                        <div class="col-md-6 col-lg-4 mb-3">
+                            <div class="info-box bg-light border shadow-none mb-0">
+                                <span class="info-box-icon bg-info text-white"><i class="fas fa-umbrella-beach"></i></span>
+                                <div class="info-box-content text-sm">
+                                    <span class="info-box-text font-weight-bold text-dark">{{ $bal->leaveType->name }}</span>
+                                    <span class="info-box-number font-weight-normal text-xs text-muted">
+                                        Allocated: <strong class="text-dark">{{ $bal->allocated }}</strong> • Used: <strong class="text-dark">{{ $bal->used }}</strong><br>
+                                        Remaining: <span class="text-success font-weight-bold" style="font-size: 0.95rem;">{{ $bal->allocated - $bal->used }} Days</span>
+                                    </span>
                                 </div>
                             </div>
                         </div>
-                        <div class="text-center mt-3">
-                            <a href="{{ route('employees.idcard.download', $employee->id) }}" class="btn btn-success">
-                                <i class="fas fa-file-pdf mr-2"></i> Print/Download PDF ID Card
-                            </a>
+                    @empty
+                        <div class="col-12 text-muted text-sm py-2">No leave allocations found for current year.</div>
+                    @endforelse
+                </div>
+
+                <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-3 pb-2 border-bottom" style="letter-spacing: 0.5px;">
+                    <i class="fas fa-history mr-1"></i> Leave Request History
+                </h6>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped table-hover mb-0 text-sm">
+                        <thead class="bg-light">
+                            <tr>
+                                <th>Leave Type</th>
+                                <th>From</th>
+                                <th>To</th>
+                                <th>Total Days</th>
+                                <th>Status</th>
+                                <th>Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($employee->leaveApplications as $appl)
+                                <tr>
+                                    <td class="font-weight-600">{{ $appl->leaveType->name }}</td>
+                                    <td>{{ $appl->from_date->format('d-M-Y') }}</td>
+                                    <td>{{ $appl->to_date->format('d-M-Y') }}</td>
+                                    <td>{{ $appl->total_days }} Days</td>
+                                    <td>
+                                        @php
+                                            $lbl = 'warning text-dark';
+                                            if($appl->status === 'approved') $lbl = 'success';
+                                            if($appl->status === 'rejected') $lbl = 'danger';
+                                        @endphp
+                                        <span class="badge badge-{{ $lbl }} px-2 py-1 font-weight-bold">{{ ucfirst($appl->status) }}</span>
+                                    </td>
+                                    <td>{{ $appl->reason ?: '—' }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-4">No leave requests found.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 5. Documents Tab -->
+            <div class="tab-pane fade" id="documents" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+                    <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-0" style="letter-spacing: 0.5px;">
+                        <i class="fas fa-file-alt mr-1"></i> Verification & Qualification Documents
+                    </h6>
+                    <button type="button" class="btn btn-primary btn-xs font-weight-bold px-3 py-1 shadow-sm" data-toggle="modal" data-target="#docModal">
+                        <i class="fas fa-upload mr-1"></i> Upload File
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped table-hover mb-0 text-sm">
+                        <thead class="bg-light">
+                            <tr>
+                                <th>File Name</th>
+                                <th>Document Type</th>
+                                <th>Upload Date</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($employee->documents as $doc)
+                                <tr>
+                                    <td class="font-weight-600">{{ $doc->original_name }}</td>
+                                    <td><span class="badge badge-info px-2 py-1">{{ $doc->document_type }}</span></td>
+                                    <td>{{ $doc->created_at->format('d-M-Y') }}</td>
+                                    <td>
+                                        <a href="{{ asset('storage/' . $doc->file_path) }}" target="_blank" class="btn btn-xs btn-outline-primary font-weight-bold">
+                                            <i class="fas fa-download mr-1"></i> View / Download
+                                        </a>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted py-4">No document files uploaded yet.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 6. ID Card Tab -->
+            <div class="tab-pane fade" id="idcard" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+                    <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-0" style="letter-spacing: 0.5px;">
+                        <i class="fas fa-address-card mr-1"></i> Employee ID Card Preview
+                    </h6>
+                </div>
+                
+                <div class="d-flex flex-column align-items-center py-3">
+                    <!-- Card Preview Block -->
+                    <div class="card shadow-sm p-4 text-center mb-3" style="width: 260px; border: 2px solid #2c3e50; border-radius: 12px; background: #ffffff;">
+                        <h6 class="font-weight-bold mb-3 text-uppercase text-primary" style="letter-spacing: 0.8px; font-size: 0.85rem;">
+                            {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
+                        </h6>
+                        <div class="text-center mb-3">
+                            <img src="{{ $employee->photo ? asset('storage/' . $employee->photo) : 'https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/img/avatar5.png' }}" 
+                                 class="img-thumbnail rounded-circle" 
+                                 style="width: 90px; height: 90px; object-fit: cover;">
+                        </div>
+                        <h5 class="font-weight-bold mb-0 text-dark" style="font-size: 1.1rem;">{{ $employee->full_name }}</h5>
+                        <p class="text-xs text-muted mb-3">{{ $employee->designation->name ?? 'Staff' }}</p>
+                        
+                        <div class="text-left text-xs mb-3 border-top pt-2">
+                            <p class="mb-1 d-flex justify-content-between">
+                                <strong class="text-muted">ID:</strong> <span class="font-weight-bold text-dark">{{ $employee->user->employee_id }}</span>
+                            </p>
+                            <p class="mb-1 d-flex justify-content-between">
+                                <strong class="text-muted">Dept:</strong> <span class="font-weight-bold text-dark">{{ $employee->department->name ?? 'N/A' }}</span>
+                            </p>
+                            <p class="mb-1 d-flex justify-content-between">
+                                <strong class="text-muted">Joined:</strong> <span class="font-weight-bold text-dark">{{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</span>
+                            </p>
+                        </div>
+                        <div class="border-top pt-2 text-center">
+                            <i class="fas fa-qrcode fa-3x text-muted"></i>
                         </div>
                     </div>
+
+                    <a href="{{ route('employees.idcard.download', $employee->id) }}" class="btn btn-success btn-sm font-weight-bold shadow-sm px-4">
+                        <i class="fas fa-file-pdf mr-2"></i> Download PDF ID Card
+                    </a>
                 </div>
             </div>
         </div>
@@ -316,52 +573,60 @@
 <!-- Modal: Revise Salary -->
 @can('employees.salary.edit')
 <div class="modal fade" id="salaryModal" tabindex="-1" role="dialog" aria-labelledby="salaryModalLabel" aria-hidden="true">
-    <div class="modal-dialog" role="document">
+    <div class="modal-dialog modal-dialog-centered" role="document">
         <form action="{{ route('employees.salary.update', $employee->id) }}" method="POST">
             @csrf
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title font-weight-bold" id="salaryModalLabel">Revise Staff Salary Configuration</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">×</span>
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-primary text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="salaryModalLabel">
+                        <i class="fas fa-coins mr-2"></i> Revise Salary Configuration
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body p-4">
                     @php
                         $current = $employee->currentSalary;
                     @endphp
-                    <div class="form-group">
-                        <label for="basic_salary">Basic Salary <span class="text-danger">*</span></label>
-                        <input type="number" step="0.01" name="basic_salary" id="basic_salary" class="form-control" value="{{ $current ? $current->basic_salary : 0 }}" required>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label for="basic_salary" class="font-weight-bold text-sm">Basic Salary <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" name="basic_salary" id="basic_salary" class="form-control" value="{{ $current ? $current->basic_salary : 0 }}" required>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label for="hra" class="font-weight-bold text-sm">HRA Allowance <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" name="hra" id="hra" class="form-control" value="{{ $current ? $current->hra : 0 }}" required>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="hra">HRA Allowance <span class="text-danger">*</span></label>
-                        <input type="number" step="0.01" name="hra" id="hra" class="form-control" value="{{ $current ? $current->hra : 0 }}" required>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label for="transport_allowance" class="font-weight-bold text-sm">Transport Allowance <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" name="transport_allowance" id="transport_allowance" class="form-control" value="{{ $current ? $current->transport_allowance : 0 }}" required>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label for="other_allowances" class="font-weight-bold text-sm">Other Allowances <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" name="other_allowances" id="other_allowances" class="form-control" value="{{ $current ? $current->other_allowances : 0 }}" required>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="transport_allowance">Transport Allowance <span class="text-danger">*</span></label>
-                        <input type="number" step="0.01" name="transport_allowance" id="transport_allowance" class="form-control" value="{{ $current ? $current->transport_allowance : 0 }}" required>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label for="deductions" class="font-weight-bold text-sm">Deductions <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" name="deductions" id="deductions" class="form-control" value="{{ $current ? $current->deductions : 0 }}" required>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label for="effective_from" class="font-weight-bold text-sm">Effective From <span class="text-danger">*</span></label>
+                            <input type="date" name="effective_from" id="effective_from" class="form-control" value="{{ date('Y-m-d') }}" required>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="other_allowances">Other Allowances <span class="text-danger">*</span></label>
-                        <input type="number" step="0.01" name="other_allowances" id="other_allowances" class="form-control" value="{{ $current ? $current->other_allowances : 0 }}" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="deductions">Deductions <span class="text-danger">*</span></label>
-                        <input type="number" step="0.01" name="deductions" id="deductions" class="form-control" value="{{ $current ? $current->deductions : 0 }}" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="effective_from">Effective From Date <span class="text-danger">*</span></label>
-                        <input type="date" name="effective_from" id="effective_from" class="form-control" value="{{ date('Y-m-d') }}" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="remarks">Revision Reason/Remarks</label>
-                        <input type="text" name="remarks" id="remarks" class="form-control" placeholder="Annual Appraisal, Promotion, etc.">
+                    <div class="form-group mb-0">
+                        <label for="remarks" class="font-weight-bold text-sm">Revision Reason / Remarks</label>
+                        <input type="text" name="remarks" id="remarks" class="form-control" placeholder="e.g. Annual Appraisal, Promotion...">
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
-                    <button type="submit" class="btn btn-primary">Save Revision</button>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-primary px-4 font-weight-bold">Save Revision</button>
                 </div>
             </div>
         </form>
@@ -371,19 +636,21 @@
 
 <!-- Modal: Upload Document -->
 <div class="modal fade" id="docModal" tabindex="-1" role="dialog" aria-labelledby="docModalLabel" aria-hidden="true">
-    <div class="modal-dialog" role="document">
+    <div class="modal-dialog modal-dialog-centered" role="document">
         <form action="{{ route('employees.document.upload', $employee->id) }}" method="POST" enctype="multipart/form-data">
             @csrf
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title font-weight-bold" id="docModalLabel">Upload Verification/Qualification Document</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">×</span>
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-primary text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="docModalLabel">
+                        <i class="fas fa-file-upload mr-2"></i> Upload Verification Document
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body p-4">
                     <div class="form-group">
-                        <label for="document_type">Document Label/Type <span class="text-danger">*</span></label>
+                        <label for="document_type" class="font-weight-bold text-sm">Document Type <span class="text-danger">*</span></label>
                         <select name="document_type" id="document_type" class="form-control" required>
                             <option value="">Select Document Label</option>
                             <option value="ID Proof (Aadhar/PAN)">ID Proof (Aadhar/PAN)</option>
@@ -393,18 +660,45 @@
                             <option value="Other Certification">Other Certification</option>
                         </select>
                     </div>
-                    <div class="form-group">
-                        <label for="file">Choose Document File <span class="text-danger">*</span></label>
-                        <input type="file" name="file" id="file" class="form-control-file" required>
-                        <small class="text-muted d-block mt-1">Supported: PDF, Images (Max: 5MB)</small>
+                    <div class="form-group mb-0">
+                        <label for="file" class="font-weight-bold text-sm">Choose File <span class="text-danger">*</span></label>
+                        <input type="file" name="file" id="file" class="form-control-file border p-2 rounded" required>
+                        <small class="text-muted d-block mt-1">Supported formats: PDF, PNG, JPG (Max: 5MB)</small>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
-                    <button type="submit" class="btn btn-primary">Upload File</button>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-primary px-4 font-weight-bold">Upload Document</button>
                 </div>
             </div>
         </form>
     </div>
 </div>
 @endsection
+
+@push('styles')
+<style>
+.profile-nav-tabs .nav-link {
+    border-top: 3px solid transparent;
+    color: #495057;
+    transition: all 0.15s ease-in-out;
+}
+.profile-nav-tabs .nav-link:hover {
+    color: #0066cc;
+}
+.profile-nav-tabs .nav-link.active {
+    border-top: 3px solid #0066cc !important;
+    color: #0066cc !important;
+    background-color: #ffffff !important;
+}
+.info-tile {
+    transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
+}
+.info-tile:hover {
+    background-color: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+}
+.font-weight-500 { font-weight: 500; }
+.font-weight-600 { font-weight: 600; }
+</style>
+@endpush
