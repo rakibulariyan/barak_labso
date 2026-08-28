@@ -197,8 +197,21 @@
                                     <option value="terminated" {{ old('status', $employee->user->status) === 'terminated' ? 'selected' : '' }}>Terminated</option>
                                 </select>
                                 @error('status')<span class="invalid-feedback">{{ $message }}</span>@enderror
-                            </div>
-                        </div>
+                    <div class="form-group mb-0">
+                        <label for="leave_policy_id">Assigned Leave Policy</label>
+                        @php
+                            $currentPolicyId = $employee->currentLeavePolicy ? $employee->currentLeavePolicy->leave_policy_id : '';
+                        @endphp
+                        <select name="leave_policy_id" id="leave_policy_id" class="form-control @error('leave_policy_id') is-invalid @enderror">
+                            <option value="">No Policy Assigned (Leave Balances Unassigned)</option>
+                            @foreach($leavePolicies as $policy)
+                                <option value="{{ $policy->id }}" {{ old('leave_policy_id', $currentPolicyId) == $policy->id ? 'selected' : '' }}>
+                                    {{ $policy->name }} (Year {{ $policy->leave_year }})
+                                </option>
+                            @endforeach
+                        </select>
+                        <small class="text-muted d-block mt-1">Changing policy re-synchronizes balances from the effective date.</small>
+                        @error('leave_policy_id')<span class="invalid-feedback">{{ $message }}</span>@enderror
                     </div>
                 </div>
             </div>

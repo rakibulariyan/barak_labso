@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\LeaveApplication;
 use App\Models\LeaveBalance;
 use App\Models\LeaveType;
+use App\Services\LeaveBalanceService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -16,12 +18,12 @@ class LeaveController extends Controller
     {
         $this->authorize('employees.leave.approve');
 
-        $pending = LeaveApplication::with(['employee.user', 'leaveType'])
+        $pending = LeaveApplication::with(['employee.user', 'employee.department', 'leaveType'])
             ->where('status', 'pending')
             ->orderBy('from_date')
             ->get();
 
-        $processed = LeaveApplication::with(['employee.user', 'leaveType', 'reviewer'])
+        $processed = LeaveApplication::with(['employee.user', 'employee.department', 'leaveType', 'reviewer'])
             ->whereIn('status', ['approved', 'rejected', 'cancelled'])
             ->orderByDesc('updated_at')
             ->take(100)
@@ -35,7 +37,7 @@ class LeaveController extends Controller
     {
         $this->authorize('employees.leave.approve');
 
-        $application = LeaveApplication::findOrFail($id);
+        $application = LeaveApplication::with('employee.user', 'leaveType')->findOrFail($id);
         
         if ($application->status !== 'pending') {
             return redirect()->route('leaves.manage')->with('error', 'This leave request has already been processed.');
@@ -49,28 +51,34 @@ class LeaveController extends Controller
                 'admin_remarks' => $request->admin_remarks,
             ]);
 
-            // Adjust leave balance
-            $year = date('Y', strtotime($application->from_date));
-            $balance = LeaveBalance::where('employee_id', $application->employee_id)
-                ->where('leave_type_id', $application->leave_type_id)
-                ->where('year', $year)
-                ->first();
+            // Re-sync employee balances
+            $year = (int)date('Y', strtotime($application->from_date));
+            LeaveBalanceService::syncEmployeeBalances($application->employee_id, $year);
 
-            if ($balance) {
-                $balance->used += $application->total_days;
-                $balance->save();
+            // Create in-app notification for employee
+            if ($application->employee && $application->employee->user_id) {
+                \App\Models\InAppNotification::create([
+                    'user_id' => $application->employee->user_id,
+                    'title' => 'Leave Request Approved',
+                    'message' => 'Your request for ' . $application->leaveType->name . ' (' . $application->total_days . ' days from ' . $application->from_date->format('d-M-Y') . ') has been approved.',
+                    'action_url' => route('portal.leave'),
+                ]);
             }
 
-            // Create notification for employee
-            \App\Models\InAppNotification::create([
-                'user_id' => $application->employee->user_id,
-                'title' => 'Leave Request Approved',
-                'message' => 'Your request for ' . $application->leaveType->name . ' from ' . $application->from_date->format('d-M-Y') . ' has been approved.',
-                'action_url' => route('portal.leave'),
-            ]);
+            if (function_exists('activity')) {
+                activity('leave_request')
+                    ->performedOn($application)
+                    ->causedBy(Auth::user())
+                    ->withProperties([
+                        'employee_id' => $application->employee->user->employee_id ?? $application->employee_id,
+                        'leave_type' => $application->leaveType->name ?? '',
+                        'days' => $application->total_days,
+                    ])
+                    ->log("Approved leave request for employee {$application->employee->full_name}");
+            }
         });
 
-        return redirect()->route('leaves.manage')->with('success', 'Leave application approved.');
+        return redirect()->route('leaves.manage')->with('success', 'Leave application approved successfully.');
     }
 
     // Admin: Reject a leave application
@@ -78,7 +86,7 @@ class LeaveController extends Controller
     {
         $this->authorize('employees.leave.approve');
 
-        $application = LeaveApplication::findOrFail($id);
+        $application = LeaveApplication::with('employee.user', 'leaveType')->findOrFail($id);
 
         if ($application->status !== 'pending') {
             return redirect()->route('leaves.manage')->with('error', 'This leave request has already been processed.');
@@ -92,16 +100,33 @@ class LeaveController extends Controller
                 'admin_remarks' => $request->admin_remarks,
             ]);
 
+            // Re-sync employee balances to free up pending quota
+            $year = (int)date('Y', strtotime($application->from_date));
+            LeaveBalanceService::syncEmployeeBalances($application->employee_id, $year);
+
             // Create notification for employee
-            \App\Models\InAppNotification::create([
-                'user_id' => $application->employee->user_id,
-                'title' => 'Leave Request Rejected',
-                'message' => 'Your request for ' . $application->leaveType->name . ' from ' . $application->from_date->format('d-M-Y') . ' has been rejected.',
-                'action_url' => route('portal.leave'),
-            ]);
+            if ($application->employee && $application->employee->user_id) {
+                \App\Models\InAppNotification::create([
+                    'user_id' => $application->employee->user_id,
+                    'title' => 'Leave Request Rejected',
+                    'message' => 'Your request for ' . $application->leaveType->name . ' from ' . $application->from_date->format('d-M-Y') . ' was not approved.',
+                    'action_url' => route('portal.leave'),
+                ]);
+            }
+
+            if (function_exists('activity')) {
+                activity('leave_request')
+                    ->performedOn($application)
+                    ->causedBy(Auth::user())
+                    ->withProperties([
+                        'employee_id' => $application->employee->user->employee_id ?? $application->employee_id,
+                        'reason' => $request->admin_remarks,
+                    ])
+                    ->log("Rejected leave request for employee {$application->employee->full_name}");
+            }
         });
 
-        return redirect()->route('leaves.manage')->with('success', 'Leave application rejected.');
+        return redirect()->route('leaves.manage')->with('success', 'Leave application marked as rejected.');
     }
 
     // Employee: Show leave applying portal view
@@ -112,20 +137,32 @@ class LeaveController extends Controller
             return redirect()->route('dashboard')->with('error', 'Employee HR profile not found.');
         }
 
-        $year = date('Y');
-        $balances = LeaveBalance::with('leaveType')
-            ->where('employee_id', $employee->id)
-            ->where('year', $year)
-            ->get();
+        $year = (int)date('Y');
+        
+        // Sync & calculate balances based on assigned policy
+        if ($employee->currentLeavePolicy) {
+            LeaveBalanceService::syncEmployeeBalances($employee->id, $year);
+        }
 
-        $leaveTypes = LeaveType::where('is_active', true)->get();
+        $employee->load([
+            'currentLeavePolicy.policy.rules.leaveType',
+            'leaveBalances.leaveType',
+            'leaveApplications.leaveType'
+        ]);
 
-        $applications = LeaveApplication::with('leaveType')
-            ->where('employee_id', $employee->id)
-            ->orderByDesc('created_at')
-            ->get();
+        $currentPolicy = $employee->currentLeavePolicy ? $employee->currentLeavePolicy->policy : null;
+        $balances = $employee->leaveBalances->where('year', $year);
 
-        return view('portal.leave', compact('balances', 'leaveTypes', 'applications'));
+        // Allowed leave types from policy rules
+        if ($currentPolicy) {
+            $leaveTypes = $currentPolicy->rules->map(fn($r) => $r->leaveType)->filter();
+        } else {
+            $leaveTypes = collect();
+        }
+
+        $applications = $employee->leaveApplications()->with('leaveType')->orderByDesc('created_at')->get();
+
+        return view('portal.leave', compact('employee', 'currentPolicy', 'balances', 'leaveTypes', 'applications', 'year'));
     }
 
     // Employee: Submit leave application
@@ -136,39 +173,63 @@ class LeaveController extends Controller
             return redirect()->route('dashboard')->with('error', 'Employee HR profile not found.');
         }
 
+        if (!$employee->currentLeavePolicy) {
+            return redirect()->route('portal.leave')->with('error', 'You do not currently have an assigned Leave Policy. Please contact administration.');
+        }
+
         $request->validate([
             'leave_type_id' => 'required|exists:leave_types,id',
             'from_date' => 'required|date|after_or_equal:today',
             'to_date' => 'required|date|after_or_equal:from_date',
-            'reason' => 'required|string',
-            'attachment' => 'nullable|file|max:2048',
+            'reason' => 'required|string|min:5|max:1000',
+            'attachment' => 'nullable|file|max:3072',
         ]);
 
-        $fromDate = strtotime($request->from_date);
-        $toDate = strtotime($request->to_date);
-        $totalDays = (($toDate - $fromDate) / 86400) + 1; // inclusive count
+        $fromDate = Carbon::parse($request->from_date);
+        $toDate = Carbon::parse($request->to_date);
+        $totalDays = (float)($fromDate->diffInDays($toDate) + 1);
 
-        // Upload attachment
+        // Check for overlapping pending or approved leave requests
+        $overlap = LeaveApplication::where('employee_id', $employee->id)
+            ->whereIn('status', ['pending', 'approved'])
+            ->where(function ($q) use ($request) {
+                $q->whereBetween('from_date', [$request->from_date, $request->to_date])
+                  ->orWhereBetween('to_date', [$request->from_date, $request->to_date])
+                  ->orWhere(function ($sub) use ($request) {
+                      $sub->where('from_date', '<=', $request->from_date)
+                          ->where('to_date', '>=', $request->to_date);
+                  });
+            })
+            ->exists();
+
+        if ($overlap) {
+            return redirect()->route('portal.leave')->with('error', 'You already have an active or pending leave request covering these dates.');
+        }
+
+        // Upload attachment if present
         $attachmentPath = null;
         if ($request->hasFile('attachment')) {
             $attachmentPath = $request->file('attachment')->store('leave_attachments', 'public');
         }
 
-        // Verify balance
-        $year = date('Y', $fromDate);
+        // Sync & Verify Available Balance
+        $year = (int)$fromDate->year;
+        LeaveBalanceService::syncEmployeeBalances($employee->id, $year);
+
         $balance = LeaveBalance::where('employee_id', $employee->id)
             ->where('leave_type_id', $request->leave_type_id)
             ->where('year', $year)
             ->first();
 
         if ($balance) {
-            $remaining = $balance->allocated - $balance->used;
-            if ($totalDays > $remaining) {
-                return redirect()->route('portal.leave')->with('error', 'Insufficient leave balance. Requested: ' . $totalDays . ' days, Available: ' . $remaining . ' days.');
+            if ($totalDays > $balance->remaining) {
+                $formattedRem = LeaveBalanceService::formatDays($balance->remaining);
+                $formattedReq = LeaveBalanceService::formatDays($totalDays);
+                return redirect()->route('portal.leave')->with('error', "Insufficient leave balance. Requested: {$formattedReq}, Available Remaining: {$formattedRem}.");
             }
         }
 
-        LeaveApplication::create([
+        $application = LeaveApplication::create([
             'employee_id' => $employee->id,
             'leave_type_id' => $request->leave_type_id,
             'from_date' => $request->from_date,
@@ -179,6 +240,21 @@ class LeaveController extends Controller
             'status' => 'pending'
         ]);
 
-        return redirect()->route('portal.leave')->with('success', 'Leave application submitted successfully for ' . $totalDays . ' days.');
+        // Re-sync balances so pending days are counted immediately
+        LeaveBalanceService::syncEmployeeBalances($employee->id, $year);
+
+        if (function_exists('activity')) {
+            activity('leave_request')
+                ->performedOn($application)
+                ->causedBy(Auth::user())
+                ->withProperties([
+                    'employee_id' => Auth::user()->employee_id,
+                    'leave_type_id' => $request->leave_type_id,
+                    'total_days' => $totalDays,
+                ])
+                ->log("Submitted leave request for {$totalDays} days");
+        }
+
+        return redirect()->route('portal.leave')->with('success', 'Leave application submitted successfully for ' . LeaveBalanceService::formatDays($totalDays) . '.');
     }
 }

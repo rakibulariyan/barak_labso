@@ -90,6 +90,16 @@ class Employee extends Model
         return $this->hasMany(LeaveApplication::class);
     }
 
+    public function leavePolicies(): HasMany
+    {
+        return $this->hasMany(EmployeeLeavePolicy::class)->orderByDesc('effective_from');
+    }
+
+    public function currentLeavePolicy(): HasOne
+    {
+        return $this->hasOne(EmployeeLeavePolicy::class)->where('is_current', true);
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(EmployeeDocument::class);

@@ -412,28 +412,107 @@
 
             <!-- 4. Leaves Tab -->
             <div class="tab-pane fade" id="leaves" role="tabpanel">
-                <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-3 pb-2 border-bottom" style="letter-spacing: 0.5px;">
-                    <i class="fas fa-umbrella-beach mr-1"></i> Annual Leave Balances
-                </h6>
-                <div class="row mb-4">
-                    @forelse($employee->leaveBalances as $bal)
-                        <div class="col-md-6 col-lg-4 mb-3">
-                            <div class="info-box bg-light border shadow-none mb-0">
-                                <span class="info-box-icon bg-info text-white"><i class="fas fa-umbrella-beach"></i></span>
-                                <div class="info-box-content text-sm">
-                                    <span class="info-box-text font-weight-bold text-dark">{{ $bal->leaveType->name }}</span>
-                                    <span class="info-box-number font-weight-normal text-xs text-muted">
-                                        Allocated: <strong class="text-dark">{{ $bal->allocated }}</strong> • Used: <strong class="text-dark">{{ $bal->used }}</strong><br>
-                                        Remaining: <span class="text-success font-weight-bold" style="font-size: 0.95rem;">{{ $bal->allocated - $bal->used }} Days</span>
-                                    </span>
+                @php
+                    $currentPolicyAssign = $employee->currentLeavePolicy;
+                    $currentPolicy = $currentPolicyAssign ? $currentPolicyAssign->policy : null;
+                @endphp
+
+                @if(!$currentPolicy)
+                    <!-- No Policy Assigned State -->
+                    <div class="text-center py-5 bg-light rounded border mb-4">
+                        <div class="mb-3 text-muted">
+                            <i class="fas fa-file-contract fa-4x text-secondary"></i>
+                        </div>
+                        <h5 class="font-weight-bold text-dark mb-1">No Leave Policy Assigned</h5>
+                        <p class="text-muted text-sm mb-3">
+                            This employee does not currently have an assigned leave policy.<br>
+                            Leave entitlements and balances cannot be calculated until an active policy is assigned.
+                        </p>
+                        @can('employees.leave.approve')
+                            <button type="button" class="btn btn-primary btn-sm font-weight-bold px-4 shadow-sm" data-toggle="modal" data-target="#assignPolicyModal">
+                                <i class="fas fa-plus-circle mr-1"></i> Assign Leave Policy
+                            </button>
+                        @endcan
+                    </div>
+                @else
+                    <!-- Policy-Driven Leave Balances Header -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                        <div>
+                            <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-1" style="letter-spacing: 0.5px;">
+                                <i class="fas fa-umbrella-beach mr-1"></i> Annual Leave Balances — {{ $currentPolicy->leave_year }}
+                            </h6>
+                            <span class="badge badge-light border text-dark font-weight-bold px-2 py-1">
+                                <i class="fas fa-book-reader mr-1 text-primary"></i> Policy: {{ $currentPolicy->name }} (Effective {{ $currentPolicyAssign->effective_from->format('d-M-Y') }})
+                            </span>
+                        </div>
+                        @can('employees.leave.approve')
+                            <div class="mt-2 mt-md-0">
+                                <button type="button" class="btn btn-outline-primary btn-xs font-weight-bold mr-1" data-toggle="modal" data-target="#assignPolicyModal">
+                                    <i class="fas fa-exchange-alt mr-1"></i> Change Policy
+                                </button>
+                                <button type="button" class="btn btn-outline-warning btn-xs font-weight-bold" data-toggle="modal" data-target="#adjustBalanceModal">
+                                    <i class="fas fa-sliders-h mr-1"></i> Adjust Balance
+                                </button>
+                            </div>
+                        @endcan
+                    </div>
+
+                    <!-- Leave Balances Cards -->
+                    <div class="row mb-4">
+                        @forelse($employee->leaveBalances->where('year', $currentPolicy->leave_year) as $bal)
+                            <div class="col-md-6 col-lg-4 mb-3">
+                                <div class="card shadow-none border bg-light h-100 mb-0">
+                                    <div class="card-body p-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                            <h6 class="font-weight-bold text-dark mb-0">
+                                                <i class="fas fa-umbrella-beach text-primary mr-1"></i> {{ $bal->leaveType->name ?? 'N/A' }}
+                                            </h6>
+                                            <span class="badge badge-light border text-xs">{{ $bal->leaveType->code ?? '' }}</span>
+                                        </div>
+                                        <div class="text-xs text-muted">
+                                            <div class="d-flex justify-content-between mb-1">
+                                                <span>Allocated Quota:</span>
+                                                <strong class="text-dark font-monospace">{{ \App\Services\LeaveBalanceService::formatDays($bal->allocated) }}</strong>
+                                            </div>
+                                            <div class="d-flex justify-content-between mb-1">
+                                                <span>Accrued to Date:</span>
+                                                <strong class="text-dark font-monospace">{{ \App\Services\LeaveBalanceService::formatDays($bal->accrued) }}</strong>
+                                            </div>
+                                            <div class="d-flex justify-content-between mb-1">
+                                                <span>Used / Taken:</span>
+                                                <strong class="text-danger font-monospace">{{ \App\Services\LeaveBalanceService::formatDays($bal->used) }}</strong>
+                                            </div>
+                                            @if($bal->pending > 0)
+                                                <div class="d-flex justify-content-between mb-1">
+                                                    <span>Pending Requests:</span>
+                                                    <strong class="text-warning font-monospace">{{ \App\Services\LeaveBalanceService::formatDays($bal->pending) }}</strong>
+                                                </div>
+                                            @endif
+                                            @if($bal->adjusted != 0)
+                                                <div class="d-flex justify-content-between mb-1">
+                                                    <span>Manual Adjustments:</span>
+                                                    <strong class="{{ $bal->adjusted > 0 ? 'text-success' : 'text-danger' }} font-monospace">
+                                                        {{ ($bal->adjusted > 0 ? '+' : '') . \App\Services\LeaveBalanceService::formatDays($bal->adjusted) }}
+                                                    </strong>
+                                                </div>
+                                            @endif
+                                            <div class="d-flex justify-content-between pt-2 border-top mt-2">
+                                                <strong class="text-dark font-weight-bold">Available Remaining:</strong>
+                                                <span class="text-success font-weight-bold font-monospace" style="font-size: 1rem;">
+                                                    {{ \App\Services\LeaveBalanceService::formatDays($bal->remaining) }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    @empty
-                        <div class="col-12 text-muted text-sm py-2">No leave allocations found for current year.</div>
-                    @endforelse
-                </div>
+                        @empty
+                            <div class="col-12 text-muted text-sm py-2">No leave allocations initialized for current policy year.</div>
+                        @endforelse
+                    </div>
+                @endif
 
+                <!-- Leave Requests History -->
                 <h6 class="font-weight-bold text-uppercase text-xs text-primary mb-3 pb-2 border-bottom" style="letter-spacing: 0.5px;">
                     <i class="fas fa-history mr-1"></i> Leave Request History
                 </h6>
@@ -452,23 +531,24 @@
                         <tbody>
                             @forelse($employee->leaveApplications as $appl)
                                 <tr>
-                                    <td class="font-weight-600">{{ $appl->leaveType->name }}</td>
-                                    <td>{{ $appl->from_date->format('d-M-Y') }}</td>
-                                    <td>{{ $appl->to_date->format('d-M-Y') }}</td>
-                                    <td>{{ $appl->total_days }} Days</td>
-                                    <td>
+                                    <td class="font-weight-600 align-middle">{{ $appl->leaveType->name ?? 'N/A' }}</td>
+                                    <td class="align-middle">{{ $appl->from_date->format('d-M-Y') }}</td>
+                                    <td class="align-middle">{{ $appl->to_date->format('d-M-Y') }}</td>
+                                    <td class="align-middle font-weight-bold font-monospace">{{ \App\Services\LeaveBalanceService::formatDays($appl->total_days) }}</td>
+                                    <td class="align-middle">
                                         @php
                                             $lbl = 'warning text-dark';
                                             if($appl->status === 'approved') $lbl = 'success';
                                             if($appl->status === 'rejected') $lbl = 'danger';
+                                            if($appl->status === 'cancelled') $lbl = 'secondary';
                                         @endphp
                                         <span class="badge badge-{{ $lbl }} px-2 py-1 font-weight-bold">{{ ucfirst($appl->status) }}</span>
                                     </td>
-                                    <td>{{ $appl->reason ?: '—' }}</td>
+                                    <td class="align-middle text-muted">{{ $appl->reason ?: '—' }}</td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6" class="text-center text-muted py-4">No leave requests found.</td>
+                                    <td colspan="6" class="text-center text-muted py-4">No leave requests submitted by this employee.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -771,6 +851,115 @@
                 <div class="modal-footer bg-light justify-content-between">
                     <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-info px-4 font-weight-bold">Update Status</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
+
+<!-- Modal: Assign Leave Policy -->
+@can('employees.leave.approve')
+<div class="modal fade" id="assignPolicyModal" tabindex="-1" role="dialog" aria-labelledby="assignPolicyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form action="{{ route('employees.policy.assign', $employee->id) }}" method="POST">
+            @csrf
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-primary text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="assignPolicyModalLabel">
+                        <i class="fas fa-book-reader mr-2"></i> Assign Leave Policy
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3 p-3 bg-light rounded border">
+                        <h6 class="font-weight-bold text-dark mb-1">{{ $employee->full_name }}</h6>
+                        <span class="text-xs text-muted">ID: {{ $employee->user->employee_id }} • Joining Date: {{ $employee->joining_date ? $employee->joining_date->format('d-M-Y') : 'N/A' }}</span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="assign_policy_id" class="font-weight-bold text-sm">Select Leave Policy <span class="text-danger">*</span></label>
+                        <select name="leave_policy_id" id="assign_policy_id" class="form-control" required>
+                            <option value="">Choose Policy</option>
+                            @foreach($availablePolicies as $pol)
+                                <option value="{{ $pol->id }}" {{ ($employee->currentLeavePolicy && $employee->currentLeavePolicy->leave_policy_id == $pol->id) ? 'selected' : '' }}>
+                                    {{ $pol->name }} (Year {{ $pol->leave_year }})
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="form-group mb-0">
+                        <label for="effective_from" class="font-weight-bold text-sm">Effective From <span class="text-danger">*</span></label>
+                        <input type="date" name="effective_from" id="effective_from" class="form-control" value="{{ $employee->joining_date ? $employee->joining_date->format('Y-m-d') : date('Y-m-d') }}" required>
+                        <small class="text-muted d-block mt-1">Leave balances will be calculated and synchronized from this effective date.</small>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary px-4 font-weight-bold">Assign Policy & Calculate</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Adjust Leave Balance -->
+<div class="modal fade" id="adjustBalanceModal" tabindex="-1" role="dialog" aria-labelledby="adjustBalanceModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form action="{{ route('employees.leave.adjust', $employee->id) }}" method="POST">
+            @csrf
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-warning py-3">
+                    <h5 class="modal-title font-weight-bold text-dark" id="adjustBalanceModalLabel">
+                        <i class="fas fa-sliders-h mr-2"></i> Manual Leave Balance Adjustment
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="p-3 bg-light rounded border mb-3">
+                        <h6 class="font-weight-bold text-dark mb-1">{{ $employee->full_name }}</h6>
+                        <span class="text-xs text-muted">ID: {{ $employee->user->employee_id }}</span>
+                    </div>
+
+                    <div class="form-row mb-3">
+                        <div class="col-md-7">
+                            <label for="adj_leave_type" class="font-weight-bold text-sm">Leave Type <span class="text-danger">*</span></label>
+                            <select name="leave_type_id" id="adj_leave_type" class="form-control form-control-sm font-weight-bold" required>
+                                @foreach($leaveTypes as $lt)
+                                    <option value="{{ $lt->id }}">{{ $lt->name }} ({{ $lt->code }})</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label for="adj_year" class="font-weight-bold text-sm">Year <span class="text-danger">*</span></label>
+                            <input type="number" name="year" id="adj_year" class="form-control form-control-sm font-monospace font-weight-bold" value="{{ date('Y') }}" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="adjustment_amount" class="font-weight-bold text-sm">Adjustment (Days) <span class="text-danger">*</span></label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" step="0.5" name="adjustment_amount" id="adjustment_amount" class="form-control font-monospace font-weight-bold" placeholder="e.g. +2 or -1.5" required>
+                            <div class="input-group-append">
+                                <span class="input-group-text">days</span>
+                            </div>
+                        </div>
+                        <small class="text-muted d-block mt-1">Use positive numbers to add leave, negative numbers to deduct.</small>
+                    </div>
+
+                    <div class="form-group mb-0">
+                        <label for="adj_reason" class="font-weight-bold text-sm text-danger">Adjustment Reason (Mandatory Audit Log) <span class="text-danger">*</span></label>
+                        <textarea name="reason" id="adj_reason" rows="2" class="form-control form-control-sm" placeholder="Reason for manual adjustment (e.g. Special management grant, compensatory off, correction...)" required minlength="5"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light justify-content-between">
+                    <button type="button" class="btn btn-secondary btn-sm px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning btn-sm px-4 font-weight-bold text-dark">Save Adjustment</button>
                 </div>
             </div>
         </form>

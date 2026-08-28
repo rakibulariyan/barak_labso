@@ -99,7 +99,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/employees/{id}/document', [\App\Http\Controllers\EmployeeController::class, 'uploadDocument'])->name('employees.document.upload');
     Route::get('/employees/{id}/idcard', [\App\Http\Controllers\EmployeeController::class, 'generateIdCard'])->name('employees.idcard.download');
     Route::post('/employees/{id}/reset-password', [\App\Http\Controllers\EmployeeController::class, 'resetPassword'])->name('employees.password.reset');
-    Route::post('/employees/{id}/status', [\App\Http\Controllers\EmployeeController::class, 'updateStatus'])->name('employees.status.update');
+    Route::resource('leave-policies', \App\Http\Controllers\LeavePolicyController::class);
+    Route::post('/leave-policies/{id}/toggle', [\App\Http\Controllers\LeavePolicyController::class, 'toggle'])->name('leave-policies.toggle');
+    Route::post('/employees/{id}/assign-policy', [\App\Http\Controllers\LeavePolicyController::class, 'assign'])->name('employees.policy.assign');
+    Route::post('/employees/{id}/adjust-leave-balance', [\App\Http\Controllers\LeavePolicyController::class, 'adjustBalance'])->name('employees.leave.adjust');
     Route::resource('employees', \App\Http\Controllers\EmployeeController::class);
 
     // Reports & Analytics

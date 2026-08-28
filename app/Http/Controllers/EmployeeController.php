@@ -58,8 +58,9 @@ class EmployeeController extends Controller
         $designations = Designation::where('is_active', true)->get();
         $roles = Role::all();
         $managers = Employee::all();
+        $leavePolicies = \App\Models\LeavePolicy::where('is_active', true)->get();
 
-        return view('employees.create', compact('departments', 'designations', 'roles', 'managers'));
+        return view('employees.create', compact('departments', 'designations', 'roles', 'managers', 'leavePolicies'));
     }
 
     public function store(Request $request)
@@ -156,18 +157,14 @@ class EmployeeController extends Controller
                 'created_by' => auth()->id(),
             ]);
 
-            // Seed Leave Balances for the current year
-            $year = date('Y', strtotime($request->joining_date));
-            $leaveTypes = LeaveType::where('is_active', true)->get();
-            foreach ($leaveTypes as $type) {
-                LeaveBalance::create([
-                    'employee_id' => $employee->id,
-                    'leave_type_id' => $type->id,
-                    'year' => $year,
-                    'allocated' => $type->annual_allocation,
-                    'used' => 0,
-                    'pending' => 0,
-                ]);
+            // Assign Leave Policy if selected
+            if ($request->filled('leave_policy_id')) {
+                \App\Services\LeaveBalanceService::assignPolicyToEmployee(
+                    $employee->id,
+                    $request->leave_policy_id,
+                    $request->joining_date,
+                    auth()->id()
+                );
             }
 
             // Audit logging (Never log plaintext passwords)
@@ -256,27 +253,35 @@ class EmployeeController extends Controller
             'manager',
             'salaryRecords.creator',
             'attendances.status',
+            'currentLeavePolicy.policy.rules.leaveType',
             'leaveBalances.leaveType',
             'leaveApplications.leaveType',
             'documents.uploader'
         ])->findOrFail($id);
 
-        $leaveTypes = LeaveType::where('is_active', true)->get();
+        if ($employee->currentLeavePolicy) {
+            \App\Services\LeaveBalanceService::syncEmployeeBalances($employee->id);
+            $employee->load('leaveBalances.leaveType');
+        }
 
-        return view('employees.show', compact('employee', 'leaveTypes'));
+        $leaveTypes = LeaveType::where('is_active', true)->get();
+        $availablePolicies = \App\Models\LeavePolicy::where('is_active', true)->get();
+
+        return view('employees.show', compact('employee', 'leaveTypes', 'availablePolicies'));
     }
 
     public function edit($id)
     {
         $this->authorize('employees.edit');
         
-        $employee = Employee::with(['user', 'currentSalary'])->findOrFail($id);
+        $employee = Employee::with(['user', 'currentSalary', 'currentLeavePolicy'])->findOrFail($id);
         $departments = Department::where('is_active', true)->get();
         $designations = Designation::where('is_active', true)->get();
         $roles = Role::all();
         $managers = Employee::where('id', '!=', $employee->id)->get();
+        $leavePolicies = \App\Models\LeavePolicy::where('is_active', true)->get();
 
-        return view('employees.edit', compact('employee', 'departments', 'designations', 'roles', 'managers'));
+        return view('employees.edit', compact('employee', 'departments', 'designations', 'roles', 'managers', 'leavePolicies'));
     }
 
     public function update(Request $request, $id)
@@ -341,6 +346,19 @@ class EmployeeController extends Controller
                 'pincode' => $request->pincode,
                 'employment_type' => $request->employment_type,
             ]);
+
+            // Assign/Update Leave Policy if changed
+            if ($request->filled('leave_policy_id')) {
+                $currentAssign = $employee->currentLeavePolicy;
+                if (!$currentAssign || $currentAssign->leave_policy_id != $request->leave_policy_id) {
+                    \App\Services\LeaveBalanceService::assignPolicyToEmployee(
+                        $employee->id,
+                        $request->leave_policy_id,
+                        now()->format('Y-m-d'),
+                        auth()->id()
+                    );
+                }
+            }
         });
 
         return redirect()->route('employees.show', $employee->id)->with('success', 'Employee profile updated successfully.');
