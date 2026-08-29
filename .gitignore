@@ -21,6 +21,9 @@
 /storage/*.key
 /storage/pail
 /vendor
+/scratch/
+/Project_reference/
+/referance/
 _ide_helper.php
 Homestead.json
 Homestead.yaml

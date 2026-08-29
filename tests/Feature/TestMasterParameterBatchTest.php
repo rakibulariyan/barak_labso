@@ -24,7 +24,7 @@ class TestMasterParameterBatchTest extends TestCase
         $this->withoutMiddleware();
         $user = User::factory()->create();
 
-        $dept = TestDepartment::create(['name' => 'Biochemistry', 'code' => 'BIO', 'is_active' => true]);
+        $dept = TestDepartment::firstOrCreate(['code' => 'BIO_BATCH'], ['name' => 'Biochemistry Batch', 'is_active' => true]);
 
         $profileTest = Test::create([
             'test_code' => 'THYROID_BATCH',
