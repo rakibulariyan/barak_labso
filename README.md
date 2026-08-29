@@ -1,58 +1,182 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Barak PathLab — Laboratory & Staff Operations Management System (LabSO)
 
 <p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
+  <img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="280" alt="Barak PathLab">
 </p>
 
-## About Laravel
+<p align="center">
+  <strong>An enterprise-grade Laboratory Information Management System (LIMS), Billing, Inventory, Referral Partner Ledger, and Employee Operations Suite built for modern diagnostic pathology centers.</strong>
+</p>
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## 📋 Default Administrator Credentials
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Use the following default administrator credentials to access the administrative dashboard after installation/seeding:
 
-## Learning Laravel
+| Parameter | Value |
+|---|---|
+| **Portal / Admin URL** | `/login` |
+| **Login ID (Employee ID)** | `E0001` |
+| **Default Password** | `Admin@123` |
+| **Access Level** | Super Administrator (Full RBAC Privileges) |
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+> ⚠️ **Security Notice:** Please change this default administrator password immediately upon deploying to a production server via **My Profile** or **Staff Management**.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+---
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## 🚀 Key Modules & System Features
 
-## Agentic Development
+### 1. 🧪 Laboratory Operations & Diagnostics
+- **Dynamic Test Catalog & Profiles**: Multi-parameter test definitions with gender- and age-specific biological reference ranges, units, and custom result flags (Normal, High, Low, Critical).
+- **Patient Registration & Auto-Numbering**: Centralized patient master record with auto-generated unique Patient IDs and barcode tracking.
+- **Sample Collection & Provisioning**: Sample accessioning, barcoding, collection status tracking, and technician assignment.
+- **Laboratory Result Entry & Validation Workflow**: Two-stage validation pipeline:
+  1. *Technician Entry & Preliminary Review*
+  2. *Pathologist / Doctor Verification & Electronic Sign-off*
+- **Dynamic PDF Pathology Reports**: Automatic multi-test grouped reports with page packing, immutable finalized reporting, QR code online verification, and printable letterheads.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### 2. 💳 Billing, Invoices & Settlement Ledger
+- **Multi-Item Point of Sale (POS)**: Test selection with real-time gross, discount, tax, and net payable calculations.
+- **Dual Invoice Generation**: Printable thermal receipts and standard A4 diagnostic invoices.
+- **Multi-Payment Modes**: Cash, UPI, Card, Net Banking, and Partial/Credit Settlement tracking.
+- **Refund & Cancellation Audit**: Immutable financial ledger tracking refunds and adjustments with automated ledger reconciliation.
+
+### 3. 🤝 Referral Partner & Doctor Commission Ledgers
+- **Referral Partner Directory**: Manage referring doctors, clinics, and hospital partners.
+- **Custom Commission Rates**: Percentage-based or fixed test-by-test referral agreements.
+- **Settlement & Payout Vouchers**: Detailed commission settlement ledger with transaction tracking.
+
+### 4. 🪪 Employee Management & Dynamic PVC ID Cards
+- **Staff Master Database**: Designations, departments, contact details, emergency contacts, documents, and joining records.
+- **CR80 PVC Standard ID Cards**: Portrait format ($53.98 \times 85.60\text{ mm}$) featuring:
+  - High-resolution GD PNG QR code for mobile scanner verification.
+  - Proportional profile photo cropping and display.
+  - Dynamic Authorized Signatory / Proprietor signature integration.
+  - Pixel-perfect DomPDF 2-page print layout.
+- **Employee Self-Service Portal**: Staff dashboard for attendance tracking, leave requests, profile updates, and digital ID card downloads.
+
+### 5. 📦 Reagent & Consumables Inventory
+- **Stock Batch & Expiry Management**: Batch-level tracking for reagents, test tubes, cartridges, and consumables.
+- **Low Stock & Expiry Alerts**: Visual triggers for near-expiry and below-threshold supplies.
+- **Purchase Order & Usage Tracking**: Record vendor purchases and associate consumption directly with lab operations.
+
+### 6. 🔐 Security, RBAC & System Audit
+- **Granular Role-Based Access Control (RBAC)**: Matrix permissions controlling access per module and action.
+- **System Audit Logs**: Real-time logging of user actions, financial operations, report sign-offs, and critical system events.
+
+---
+
+## 🛠️ Technology Stack & Requirements
+
+- **PHP**: `^8.2`
+- **Framework**: Laravel 11.x
+- **Database**: MySQL 8.0+ / MariaDB 10.4+
+- **Key PHP Extensions**:
+  - `pdo_mysql`
+  - `gd` *(Required for crisp QR code generation and image cropping)*
+  - `openssl`
+  - `mbstring`
+  - `xml`
+  - `ctype`
+  - `json`
+  - `bcmath`
+- **PDF Engine**: `barryvdh/laravel-dompdf`
+- **Web Server**: Apache / Nginx / XAMPP / Laragon
+
+---
+
+## 📦 Production Deployment & Installation Guide
+
+### Step 1: Clone Repository & Install Dependencies
 
 ```bash
-composer require laravel/boost --dev
+# Clone the repository
+git clone https://github.com/rakibulariyan/barak_labso.git
+cd barak_labso
 
-php artisan boost:install
+# Install PHP production dependencies
+composer install --no-dev --optimize-autoloader
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### Step 2: Configure Environment Variables
 
-## Contributing
+```bash
+# Copy example environment file
+cp .env.example .env
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+# Generate application encryption key
+php artisan key:generate
+```
 
-## Code of Conduct
+Edit your `.env` file with your database and domain credentials:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```env
+APP_NAME="Barak PathLab"
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://your-domain.com
 
-## Security Vulnerabilities
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=barak_labso_db
+DB_USERNAME=your_db_username
+DB_PASSWORD=your_db_password
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+SESSION_DRIVER=database
+QUEUE_CONNECTION=database
+CACHE_STORE=database
+```
 
-## License
+### Step 3: Run Database Migrations & Seed Initial Data
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+# Run database schema migrations with seed data (Default Admin, Roles, Settings)
+php artisan migrate --force --seed
+```
+
+### Step 4: Link Storage for Uploads (Photos, Signatures, Logos)
+
+```bash
+# Create public storage symlink
+php artisan storage:link
+```
+
+### Step 5: Configure Permissions (Linux / Ubuntu / cPanel)
+
+Ensure the web server user (`www-data`, `apache`, or `nobody`) has write permissions to:
+
+```bash
+chmod -R 775 storage bootstrap/cache
+chown -R www-data:www-data storage bootstrap/cache
+```
+
+### Step 6: Optimize Laravel for Production
+
+```bash
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```
+
+---
+
+## ⚙️ Post-Deployment Configuration
+
+1. **Lab Configuration**:
+   - Navigate to **Settings** $\rightarrow$ **Lab Configuration**.
+   - Configure Lab Name, Subtitle, Registration No., Address, Contact Numbers, and Upload Lab Brand Logo.
+2. **Authorized Signatory Setup**:
+   - In **Lab Configuration**, configure **Authorized Signatory**:
+     - *Signatory Name* (e.g. Dr. R. K. Sharma)
+     - *Signatory Designation* (e.g. Proprietor & Chief Pathologist)
+     - *Signature Image Upload* (PNG / JPG transparent signature)
+     - *Toggle*: **Show on Employee ID Card** [✓]
+
+---
+
+## 📄 License & Ownership
+
+Copyright © 2026 **Barak PathLab / Barak LabSO**. All rights reserved.  
+Proprietary software for diagnostic pathology laboratories and medical facilities.
