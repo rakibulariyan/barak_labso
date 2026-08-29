@@ -88,6 +88,8 @@ Use the following default administrator credentials to access the administrative
 
 ## 📦 Production Deployment & Installation Guide
 
+> 📖 **Full Step-by-Step Manual**: For complete setup on **XAMPP (Local)**, **cPanel (Shared Hosting)**, **Ubuntu VPS (Nginx/Apache)**, and **Manual Drag-and-Drop / No-SSH** deployment, see the dedicated [**DEPLOYMENT_GUIDE.md**](DEPLOYMENT_GUIDE.md).
+
 ### Step 1: Clone Repository & Install Dependencies
 
 ```bash
