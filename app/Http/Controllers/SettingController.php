@@ -313,6 +313,7 @@ class SettingController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => $disposition . '; filename="Sample_Calibration_Report.pdf"',
             'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'X-Frame-Options' => 'SAMEORIGIN',
         ]);
     }
 

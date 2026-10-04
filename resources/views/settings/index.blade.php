@@ -488,7 +488,15 @@
                     </div>
                     <p class="font-weight-bold text-muted small">Rendering Sample Diagnostic Report Layout...</p>
                 </div>
-                <iframe id="reportPreviewIframe" src="" style="width: 100%; height: 100%; border: none;"></iframe>
+                <div id="previewErrorMessage" class="position-absolute w-100 h-100 d-none d-flex flex-column align-items-center justify-content-center bg-light p-4 text-center" style="z-index: 9;">
+                    <i class="fas fa-exclamation-triangle fa-3x text-danger mb-3"></i>
+                    <h6 class="font-weight-bold text-dark mb-1">Could not render preview</h6>
+                    <p class="text-muted small err-text mb-3">An unexpected error occurred.</p>
+                    <a href="{{ route('settings.test-print') }}" target="_blank" class="btn btn-primary btn-sm px-3 font-weight-bold">
+                        <i class="fas fa-external-link-alt mr-1"></i> Open Calibration PDF in New Tab
+                    </a>
+                </div>
+                <iframe id="reportPreviewIframe" src="about:blank" style="width: 100%; height: 100%; border: none;"></iframe>
             </div>
             <div class="modal-footer bg-light py-2 justify-content-between">
                 <div class="small text-muted">
@@ -723,6 +731,8 @@ $(document).ready(function() {
         $(this).attr('href', url);
     });
 
+    var activePreviewBlobUrl = null;
+
     // Report Interactive Live Preview Modal
     $('#btnTriggerPreviewModal, #btnOpenReportModal').click(function(e) {
         e.preventDefault();
@@ -731,12 +741,49 @@ $(document).ready(function() {
         var previewUrl = "{{ route('settings.preview') }}?paper_size=" + encodeURIComponent(paperSize) + "&orientation=" + encodeURIComponent(orientation) + "&t=" + new Date().getTime();
         
         $('#previewSpinner').show();
-        $('#reportPreviewIframe').attr('src', previewUrl);
+        $('#previewErrorMessage').addClass('d-none');
+        $('#reportPreviewIframe').attr('src', 'about:blank');
         $('#previewReportModal').modal('show');
 
-        $('#reportPreviewIframe').on('load', function() {
-            $('#previewSpinner').fadeOut(180);
+        // Fetch PDF as Blob to reliably track load status and avoid iframe load event suppression
+        fetch(previewUrl, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(function(res) {
+            if (!res.ok) {
+                throw new Error('HTTP ' + res.status + ': Failed to load calibration report.');
+            }
+            return res.blob();
+        })
+        .then(function(blob) {
+            if (activePreviewBlobUrl) {
+                URL.revokeObjectURL(activePreviewBlobUrl);
+            }
+            activePreviewBlobUrl = URL.createObjectURL(blob);
+            $('#reportPreviewIframe').attr('src', activePreviewBlobUrl + '#toolbar=0&navpanes=0');
+            setTimeout(function() {
+                $('#previewSpinner').fadeOut(180);
+            }, 300);
+        })
+        .catch(function(err) {
+            console.error('PDF preview error:', err);
+            // Fallback: assign direct URL if fetch was blocked (e.g. CORS/mixed content)
+            $('#reportPreviewIframe').attr('src', previewUrl);
+            setTimeout(function() {
+                $('#previewSpinner').fadeOut(180);
+            }, 1000);
         });
+    });
+
+    // Cleanup blob url when modal is closed
+    $('#previewReportModal').on('hidden.bs.modal', function() {
+        $('#reportPreviewIframe').attr('src', 'about:blank');
+        if (activePreviewBlobUrl) {
+            URL.revokeObjectURL(activePreviewBlobUrl);
+            activePreviewBlobUrl = null;
+        }
     });
 });
 </script>
