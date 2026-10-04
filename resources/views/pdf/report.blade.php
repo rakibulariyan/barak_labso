@@ -165,6 +165,7 @@
             letter-spacing: 2px;
             margin-top: 20px;
             color: #555555;
+        }
         @if(\App\Models\Setting::get('report_watermark'))
         .watermark {
             position: fixed;
@@ -205,7 +206,35 @@
         }
         $sampleTypeString = implode(', ', $sampleTypes);
     @endphp
+ 
+    @if(\App\Models\Setting::get('report_header_style', 'letterhead') === 'standard')
+    <table style="width: 100%; border-bottom: 2px solid #000000; margin-bottom: 12px; padding-bottom: 6px;">
+        <tr>
+            <td style="width: 25%; vertical-align: middle;">
+                @php $repLogo = \App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo'); @endphp
+                @if($repLogo && file_exists(public_path('storage/' . $repLogo)))
+                    <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: 50px; max-width: 130px;" alt="Logo">
+                @endif
+            </td>
+            <td style="width: 75%; vertical-align: middle; text-align: right;">
+                <div style="font-size: 15px; font-weight: bold; text-transform: uppercase; color: #000000;">
+                    {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
+                </div>
+                <div style="font-size: 9px; color: #333333; margin-top: 2px;">
+                    {{ \App\Models\Setting::get('lab_address', '') }}
+                    @if(\App\Models\Setting::get('lab_city')), {{ \App\Models\Setting::get('lab_city') }}@endif
+                    @if(\App\Models\Setting::get('lab_state')), {{ \App\Models\Setting::get('lab_state') }}@endif
+                    @if(\App\Models\Setting::get('lab_pincode')) - {{ \App\Models\Setting::get('lab_pincode') }}@endif
+                </div>
+                <div style="font-size: 8.5px; color: #555555; margin-top: 1px;">
+                    Phone: {{ \App\Models\Setting::get('lab_phone', '') }} | Email: {{ \App\Models\Setting::get('lab_email', '') }}
+                </div>
+            </td>
+        </tr>
+    </table>
+    @endif
 
+    @if(\App\Models\Setting::get('report_show_patient_info', '1') == '1')
     <!-- Patient demographics & Order details -->
     <table class="demo-table">
         <tr>
@@ -244,6 +273,7 @@
             <td class="colon">:</td>
             <td class="value">{{ $sampleTypeString }}</td>
         </tr>
+        @if(\App\Models\Setting::get('report_show_doctor_info', '1') == '1')
         <tr>
             <td class="label">Referred By</td>
             <td class="colon">:</td>
@@ -253,7 +283,15 @@
             <td class="colon">:</td>
             <td class="value">{{ $order->patient->patient_id }}</td>
         </tr>
+        @else
+        <tr>
+            <td class="label">Patient ID</td>
+            <td class="colon">:</td>
+            <td class="value" colspan="4">{{ $order->patient->patient_id }}</td>
+        </tr>
+        @endif
     </table>
+    @endif
 
     <div class="report-title-container">
         <span class="report-title">Report</span>
@@ -556,6 +594,54 @@
     @endif
 
     <div class="end-report-text">*** END OF REPORT ***</div>
+
+    <!-- Signatures & Verification Section -->
+    <table style="width: 100%; margin-top: 25px; page-break-inside: avoid; border: none;">
+        <tr>
+            <!-- Left: QR Code Verification -->
+            <td style="width: 40%; vertical-align: bottom;">
+                @if(\App\Models\Setting::get('report_show_qr_code', '1') == '1')
+                    @php
+                        $verifyUrl = url('/portal');
+                        $qrData = \App\Services\QrCodeService::pngDataUri($verifyUrl, 4, 1);
+                    @endphp
+                    <div style="display: inline-block; text-align: center; border: 1px solid #cccccc; padding: 4px; background: #ffffff;">
+                        <img src="{{ $qrData }}" style="width: 58px; height: 58px; display: block;" alt="QR Verification">
+                        <div style="font-size: 7px; font-weight: bold; color: #555; margin-top: 2px; text-transform: uppercase;">Scan to Verify</div>
+                    </div>
+                @endif
+            </td>
+
+            <!-- Right: Pathologist Signature -->
+            <td style="width: 60%; vertical-align: bottom; text-align: right;">
+                @if(\App\Models\Setting::get('report_show_signature', '1') == '1' && \App\Models\Setting::get('report_signature_enabled', '1') == '1')
+                    @php
+                        $sigPath = \App\Models\Setting::get('signatory_signature');
+                    @endphp
+                    <div style="display: inline-block; text-align: center; min-width: 180px;">
+                        @if($sigPath && file_exists(public_path('storage/' . $sigPath)))
+                            <img src="{{ public_path('storage/' . $sigPath) }}" style="max-height: 45px; max-width: 150px; display: block; margin: 0 auto 3px auto;" alt="Signature">
+                        @else
+                            <div style="height: 35px;"></div>
+                        @endif
+                        <div style="border-top: 1px solid #333333; padding-top: 3px; font-size: 11px; font-weight: bold; color: #000000;">
+                            {{ \App\Models\Setting::get('signatory_name', 'Dr. Authorized Signatory') }}
+                        </div>
+                        <div style="font-size: 9px; color: #555555;">
+                            {{ \App\Models\Setting::get('signatory_designation', 'Consultant Pathologist') }}
+                        </div>
+                    </div>
+                @endif
+            </td>
+        </tr>
+    </table>
+
+    <!-- Legal Report Footer Disclaimer -->
+    @if(\App\Models\Setting::get('report_footer'))
+        <div style="position: fixed; bottom: -{{ (float)\App\Models\Setting::get('print_bottom_offset', 30) - 6 }}mm; left: 0; right: 0; text-align: center; font-size: 8px; color: #777777; border-top: 0.5px solid #dddddd; padding-top: 3px;">
+            {{ \App\Models\Setting::get('report_footer') }}
+        </div>
+    @endif
 
 </body>
 </html>

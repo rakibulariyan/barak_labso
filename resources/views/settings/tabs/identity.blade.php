@@ -167,11 +167,26 @@
         </div>
         <div class="card-body">
             <div class="row">
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <div class="form-group mb-3 mb-md-0">
                         <label for="currency_symbol" class="form-label-custom">Currency Symbol <span class="text-danger">*</span></label>
                         <input type="text" name="currency_symbol" id="currency_symbol" class="form-control form-control-custom font-weight-bold" value="{{ old('currency_symbol', \App\Models\Setting::get('currency_symbol', '₹')) }}" required maxlength="8">
-                        <small class="form-text text-muted">Prefixed on prices (₹, $, €, £).</small>
+                        <small class="form-text text-muted">Prefixed on prices.</small>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="form-group mb-3 mb-md-0">
+                        <label for="currency_code" class="form-label-custom">Currency Code</label>
+                        @php $currCode = \App\Models\Setting::get('currency_code', 'INR'); @endphp
+                        <select name="currency_code" id="currency_code" class="form-control form-control-custom">
+                            <option value="INR" {{ $currCode == 'INR' ? 'selected' : '' }}>INR (₹)</option>
+                            <option value="USD" {{ $currCode == 'USD' ? 'selected' : '' }}>USD ($)</option>
+                            <option value="EUR" {{ $currCode == 'EUR' ? 'selected' : '' }}>EUR (€)</option>
+                            <option value="GBP" {{ $currCode == 'GBP' ? 'selected' : '' }}>GBP (£)</option>
+                            <option value="BDT" {{ $currCode == 'BDT' ? 'selected' : '' }}>BDT (৳)</option>
+                            <option value="AED" {{ $currCode == 'AED' ? 'selected' : '' }}>AED (د.إ)</option>
+                        </select>
+                        <small class="form-text text-muted">ISO 4217 code.</small>
                     </div>
                 </div>
                 <div class="col-md-3">

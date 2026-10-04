@@ -175,7 +175,61 @@
             </div>
         </div>
 
-        <!-- 4. Report Watermark Card -->
+        <!-- 4. Invoice & Billing Logo Card -->
+        <div class="col-lg-6 mb-4">
+            <div class="card settings-card h-100">
+                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="m-0 font-weight-bold text-dark">
+                            <i class="fas fa-file-invoice-dollar text-primary mr-2"></i>Invoice Logo
+                        </h6>
+                        <span class="text-muted small">Logo printed on customer receipts and billing statements</span>
+                    </div>
+                    <span class="badge badge-light border text-muted">Invoices</span>
+                </div>
+                <div class="card-body d-flex flex-column justify-content-between">
+                    <div class="upload-dropzone mb-3 text-center p-3 rounded" style="background: #f8fafc; border: 2px dashed #cbd5e1;">
+                        <div class="preview-box d-flex align-items-center justify-content-center mx-auto mb-2" style="min-height: 100px; max-height: 120px;">
+                            @php 
+                                $invoiceLogo = \App\Models\Setting::get('invoice_logo');
+                                $displayInvoiceLogo = $invoiceLogo ?: (\App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo'));
+                            @endphp
+                            @if($displayInvoiceLogo)
+                                <img src="{{ asset('storage/' . $displayInvoiceLogo) }}" alt="Invoice Logo" class="img-fluid rounded brand-preview-img" style="max-height: 90px; max-width: 180px; object-fit: contain;">
+                            @else
+                                <div class="text-muted small d-flex flex-column align-items-center justify-content-center">
+                                    <i class="fas fa-receipt fa-2x mb-1 text-secondary opacity-50"></i>
+                                    <span>Falls back to Report / Primary Logo</span>
+                                </div>
+                            @endif
+                        </div>
+                        <p class="small text-muted mb-0">Recommended: Transparent PNG or SVG (Compact for invoice header)</p>
+                    </div>
+
+                    <div>
+                        <input type="file" name="invoice_logo" id="invoice_logo" class="d-none branding-file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml">
+                        <input type="hidden" name="remove_invoice_logo" id="remove_invoice_logo" value="0">
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 border-top">
+                            <div class="small text-muted">
+                                <span class="font-weight-bold">PNG, JPG, WebP</span> • Max 2 MB
+                            </div>
+                            <div class="btn-group">
+                                <button type="button" class="btn btn-outline-primary btn-sm px-3 trigger-file-upload" data-target="#invoice_logo">
+                                    <i class="fas fa-upload mr-1"></i> {{ $invoiceLogo ? 'Replace' : 'Upload Invoice Logo' }}
+                                </button>
+                                @if($invoiceLogo)
+                                    <button type="button" class="btn btn-outline-danger btn-sm px-2 remove-asset-btn" data-input="#remove_invoice_logo" title="Remove asset">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </button>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. Report Watermark Card -->
         <div class="col-lg-6 mb-4">
             <div class="card settings-card h-100">
                 <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">

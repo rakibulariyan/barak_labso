@@ -81,6 +81,7 @@ class SettingController extends Controller
                 'lab_state' => 'nullable|string|max:100',
                 'lab_pincode' => 'nullable|string|max:20',
                 'currency_symbol' => 'required|string|max:10',
+                'currency_code' => 'nullable|string|max:10',
                 'app_timezone' => 'nullable|string|max:100',
                 'date_format' => 'nullable|string|max:30',
                 'time_format' => 'nullable|string|max:30',
@@ -88,7 +89,7 @@ class SettingController extends Controller
             $keysToSave = [
                 'site_title', 'lab_name', 'lab_short_name', 'lab_phone', 'lab_email',
                 'lab_website', 'lab_emergency_phone', 'lab_address', 'lab_city',
-                'lab_state', 'lab_pincode', 'currency_symbol', 'app_timezone', 'date_format', 'time_format'
+                'lab_state', 'lab_pincode', 'currency_symbol', 'currency_code', 'app_timezone', 'date_format', 'time_format'
             ];
         } elseif ($section === 'branding') {
             $rules = [
@@ -129,8 +130,8 @@ class SettingController extends Controller
             ];
         } elseif ($section === 'signatory') {
             $rules = [
-                'signatory_name' => 'nullable|string|max:255',
-                'signatory_designation' => 'nullable|string|max:255',
+                'signatory_name' => 'required|string|max:255',
+                'signatory_designation' => 'required|string|max:255',
                 'signatory_signature_enabled' => 'nullable|in:0,1',
                 'report_signature_enabled' => 'nullable|in:0,1',
                 'signatory_signature' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048|dimensions:max_width=3000,max_height=1500',
@@ -245,11 +246,17 @@ class SettingController extends Controller
             // Check if removal was requested
             if ($request->input('remove_' . $fileKey) === '1') {
                 $oldVal = Setting::get($fileKey);
+                if ($oldVal && \Illuminate\Support\Facades\Storage::disk('public')->exists($oldVal)) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($oldVal);
+                }
                 Setting::set($fileKey, null);
                 $oldValues[$fileKey] = $oldVal;
                 $newValues[$fileKey] = null;
             } elseif ($request->hasFile($fileKey)) {
                 $oldVal = Setting::get($fileKey);
+                if ($oldVal && \Illuminate\Support\Facades\Storage::disk('public')->exists($oldVal)) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($oldVal);
+                }
                 $path = $request->file($fileKey)->store($folder, 'public');
                 Setting::set($fileKey, $path);
                 $oldValues[$fileKey] = $oldVal;
@@ -461,6 +468,7 @@ class SettingController extends Controller
             'test' => $testCbc,
             'results' => $cbcResults,
             'result_status' => 'approved',
+            'comments' => null,
         ];
 
         // --- 2. PROFILE TEST: Liver Function Test (LFT) ---
@@ -561,6 +569,7 @@ class SettingController extends Controller
             'test' => $testLft,
             'results' => $lftResults,
             'result_status' => 'approved',
+            'comments' => null,
         ];
 
         // --- 3. STANDALONE SINGLE TEST: Fasting Blood Sugar (FBS) ---
@@ -604,6 +613,7 @@ class SettingController extends Controller
             'test' => $testFbs,
             'results' => $fbsResults,
             'result_status' => 'approved',
+            'comments' => null,
         ];
 
         // Complete Order Object

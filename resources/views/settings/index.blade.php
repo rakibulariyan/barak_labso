@@ -356,6 +356,35 @@
              RIGHT: Current Configuration Workspace (Col 9)
              ======================================================== -->
         <div class="col-xl-9 col-lg-8">
+            @if(session('success'))
+                <div class="alert alert-success alert-dismissible fade show shadow-xs mb-3 border-0" role="alert" style="border-left: 4px solid #10b981 !important; border-radius: 8px;">
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-check-circle fa-lg text-success mr-2"></i>
+                        <span class="font-weight-bold text-dark">{{ session('success') }}</span>
+                    </div>
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+            @endif
+
+            @if($errors->any())
+                <div class="alert alert-danger alert-dismissible fade show shadow-xs mb-3 border-0" role="alert" style="border-left: 4px solid #ef4444 !important; border-radius: 8px;">
+                    <div class="d-flex align-items-center mb-1">
+                        <i class="fas fa-exclamation-triangle fa-lg text-danger mr-2"></i>
+                        <span class="font-weight-bold text-dark">Please correct the following errors before continuing:</span>
+                    </div>
+                    <ul class="mb-0 pl-4 small text-danger font-weight-bold">
+                        @foreach($errors->all() as $err)
+                            <li>{{ $err }}</li>
+                        @endforeach
+                    </ul>
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+            @endif
+
             <div class="tab-content" id="settingsTabContent">
                 
                 <!-- Tab: Identity -->
@@ -494,8 +523,34 @@ $(document).ready(function() {
         timerProgressBar: true
     });
 
-    // Handle Mobile Dropdown Navigation Change
+    // Warn user before leaving page if changes are unsaved
+    window.addEventListener('beforeunload', function(e) {
+        if (isDirty) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+
+    // Guard secondary navigation tab links against unsaved changes
+    $('.settings-nav-link').on('click', function(e) {
+        if (isDirty) {
+            if (!confirm('You have unsaved changes in this configuration area. Discard changes and leave?')) {
+                e.preventDefault();
+                return false;
+            }
+            isDirty = false;
+        }
+    });
+
+    // Handle Mobile Dropdown Navigation Change with guard
     $('#mobileSettingsNavSelect').on('change', function() {
+        if (isDirty) {
+            if (!confirm('You have unsaved changes in this configuration area. Discard changes and leave?')) {
+                $(this).val(currentActiveSection);
+                return false;
+            }
+            isDirty = false;
+        }
         var selectedTab = $(this).val();
         window.location.href = "{{ route('settings.index') }}?tab=" + selectedTab;
     });
@@ -514,6 +569,7 @@ $(document).ready(function() {
     $('#btnDiscardChanges, .reset-tab-btn').on('click', function(e) {
         e.preventDefault();
         if (confirm('Discard any unsaved changes in this configuration area?')) {
+            isDirty = false;
             window.location.reload();
         }
     });
@@ -567,9 +623,13 @@ $(document).ready(function() {
             },
             error: function(xhr) {
                 var errorMsg = 'Failed to save configurations. Please verify inputs.';
-                if (xhr.responseJSON && xhr.responseJSON.errors) {
-                    var firstErrKey = Object.keys(xhr.responseJSON.errors)[0];
-                    errorMsg = xhr.responseJSON.errors[firstErrKey][0];
+                if (xhr.responseJSON) {
+                    if (xhr.responseJSON.errors) {
+                        var firstErrKey = Object.keys(xhr.responseJSON.errors)[0];
+                        errorMsg = xhr.responseJSON.errors[firstErrKey][0];
+                    } else if (xhr.responseJSON.message) {
+                        errorMsg = xhr.responseJSON.message;
+                    }
                 }
                 Toast.fire({
                     icon: 'error',

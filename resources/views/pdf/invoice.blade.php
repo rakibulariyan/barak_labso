@@ -192,7 +192,7 @@
         @endphp
 
         @php
-            $reportLogo = \App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo');
+            $reportLogo = \App\Models\Setting::get('invoice_logo') ?: (\App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo'));
         @endphp
         <div class="invoice-container">
             <table class="header-table">
