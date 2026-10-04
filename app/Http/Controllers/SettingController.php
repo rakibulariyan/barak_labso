@@ -10,120 +10,273 @@ use Spatie\Activitylog\Models\Activity;
 
 class SettingController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('settings.view');
-        return view('settings.index');
+
+        $activeTab = $request->query('tab', 'identity');
+        $validTabs = ['identity', 'branding', 'reports', 'print', 'signatory', 'documents', 'numbering', 'localization', 'notifications', 'system'];
+        if (!in_array($activeTab, $validTabs)) {
+            $activeTab = 'identity';
+        }
+
+        // Real database audit info
+        $lastSetting = Setting::orderBy('updated_at', 'desc')->first();
+        $lastActivity = Activity::where('description', 'like', '%Configurations%')->latest()->first();
+
+        // Retrieve actual document prefix configurations from database
+        $prefixConfigs = collect([]);
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('prefix_id_configs')) {
+                $prefixConfigs = \App\Models\PrefixIdConfig::orderBy('id')->get()->map(function ($config) {
+                    $currentNext = \App\Services\PrefixIdService::getCurrentAndNext($config);
+                    $config->period_key = $currentNext['period_key'] ?? '';
+                    $config->current_number = $currentNext['current_number'] ?? 0;
+                    $config->next_number = $currentNext['next_number'] ?? 1;
+                    $config->current_id = $currentNext['current_id'] ?? '';
+                    $config->next_id = $currentNext['next_id'] ?? '';
+                    return $config;
+                });
+            }
+        } catch (\Throwable $e) {
+            // Fail gracefully if schema isn't loaded
+        }
+
+        // Environment & runtime metrics
+        $systemInfo = [
+            'php_version' => PHP_VERSION,
+            'laravel_version' => app()->version(),
+            'environment' => app()->environment(),
+            'debug_mode' => config('app.debug') ? 'Enabled (Warning)' : 'Disabled (Production)',
+            'app_url' => config('app.url'),
+            'timezone' => config('app.timezone'),
+            'db_driver' => config('database.default'),
+            'storage_link' => file_exists(public_path('storage')) ? 'Active & Connected' : 'Unlinked',
+        ];
+
+        return view('settings.index', compact('activeTab', 'lastSetting', 'lastActivity', 'prefixConfigs', 'systemInfo'));
     }
 
     public function update(Request $request)
     {
         $this->authorize('settings.edit');
 
-        $request->validate([
-            'site_title' => 'required|string|max:255',
-            'lab_name' => 'required|string|max:255',
-            'lab_phone' => 'required|string|max:30',
-            'lab_email' => 'required|email|max:255',
-            'lab_address' => 'required|string|max:1000',
-            'report_footer' => 'nullable|string|max:500',
-            'currency_symbol' => 'required|string|max:10',
-            'lab_logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
-            'lab_favicon' => 'nullable|file|mimes:ico,png,jpg,jpeg,svg|max:512',
-            'report_logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
-            'report_watermark' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
-            'print_paper_size' => 'required|in:A4,Letter,Legal,A5',
-            'print_orientation' => 'required|in:portrait,landscape',
-            'print_top_offset' => 'required|numeric|min:0|max:150',
-            'print_bottom_offset' => 'required|numeric|min:0|max:150',
-            'print_left_offset' => 'required|numeric|min:0|max:100',
-            'print_right_offset' => 'required|numeric|min:0|max:100',
-            'print_font_size' => 'required|numeric|min:6|max:30',
-            'print_line_height' => 'required|numeric|min:0.5|max:3.0',
-            'signatory_name' => 'nullable|string|max:255',
-            'signatory_designation' => 'nullable|string|max:255',
-            'signatory_signature_enabled' => 'nullable|in:0,1',
-            'signatory_signature' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048|dimensions:max_width=3000,max_height=1500',
-        ]);
+        $section = $request->input('_section', 'all');
 
-        $keys = [
-            'site_title', 'lab_name', 'lab_phone', 'lab_email', 'lab_address', 'report_footer', 'currency_symbol',
-            'print_paper_size', 'print_orientation', 'print_top_offset', 'print_bottom_offset',
-            'print_left_offset', 'print_right_offset', 'print_font_size', 'print_line_height',
-            'signatory_name', 'signatory_designation'
-        ];
+        $rules = [];
+        $keysToSave = [];
+        $fileKeys = [];
+
+        if ($section === 'identity') {
+            $rules = [
+                'site_title' => 'required|string|max:255',
+                'lab_name' => 'required|string|max:255',
+                'lab_short_name' => 'nullable|string|max:50',
+                'lab_phone' => 'required|string|max:30',
+                'lab_email' => 'required|email|max:255',
+                'lab_website' => 'nullable|string|max:255',
+                'lab_emergency_phone' => 'nullable|string|max:30',
+                'lab_address' => 'required|string|max:1000',
+                'lab_city' => 'nullable|string|max:100',
+                'lab_state' => 'nullable|string|max:100',
+                'lab_pincode' => 'nullable|string|max:20',
+                'currency_symbol' => 'required|string|max:10',
+                'app_timezone' => 'nullable|string|max:100',
+                'date_format' => 'nullable|string|max:30',
+                'time_format' => 'nullable|string|max:30',
+            ];
+            $keysToSave = [
+                'site_title', 'lab_name', 'lab_short_name', 'lab_phone', 'lab_email',
+                'lab_website', 'lab_emergency_phone', 'lab_address', 'lab_city',
+                'lab_state', 'lab_pincode', 'currency_symbol', 'app_timezone', 'date_format', 'time_format'
+            ];
+        } elseif ($section === 'branding') {
+            $rules = [
+                'lab_logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
+                'lab_favicon' => 'nullable|file|mimes:ico,png,jpg,jpeg,svg|max:512',
+                'report_logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
+                'invoice_logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
+                'report_watermark' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
+            ];
+            $fileKeys = ['lab_logo', 'lab_favicon', 'report_logo', 'invoice_logo', 'report_watermark'];
+        } elseif ($section === 'reports') {
+            $rules = [
+                'report_footer' => 'nullable|string|max:500',
+                'report_header_style' => 'nullable|string|in:letterhead,standard',
+                'report_show_patient_info' => 'nullable|in:0,1',
+                'report_show_doctor_info' => 'nullable|in:0,1',
+                'report_show_ref_range' => 'nullable|in:0,1',
+                'report_show_abnormal_flags' => 'nullable|in:0,1',
+                'report_show_signature' => 'nullable|in:0,1',
+                'report_show_qr_code' => 'nullable|in:0,1',
+            ];
+            $keysToSave = ['report_footer', 'report_header_style'];
+        } elseif ($section === 'print') {
+            $rules = [
+                'print_paper_size' => 'required|in:A4,Letter,Legal,A5',
+                'print_orientation' => 'required|in:portrait,landscape',
+                'print_top_offset' => 'required|numeric|min:0|max:150',
+                'print_bottom_offset' => 'required|numeric|min:0|max:150',
+                'print_left_offset' => 'required|numeric|min:0|max:100',
+                'print_right_offset' => 'required|numeric|min:0|max:100',
+                'print_font_size' => 'required|numeric|min:6|max:30',
+                'print_line_height' => 'required|numeric|min:0.5|max:3.0',
+            ];
+            $keysToSave = [
+                'print_paper_size', 'print_orientation', 'print_top_offset',
+                'print_bottom_offset', 'print_left_offset', 'print_right_offset',
+                'print_font_size', 'print_line_height'
+            ];
+        } elseif ($section === 'signatory') {
+            $rules = [
+                'signatory_name' => 'nullable|string|max:255',
+                'signatory_designation' => 'nullable|string|max:255',
+                'signatory_signature_enabled' => 'nullable|in:0,1',
+                'report_signature_enabled' => 'nullable|in:0,1',
+                'signatory_signature' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048|dimensions:max_width=3000,max_height=1500',
+            ];
+            $keysToSave = ['signatory_name', 'signatory_designation'];
+            $fileKeys = ['signatory_signature'];
+        } elseif ($section === 'localization') {
+            $rules = [
+                'currency_symbol' => 'required|string|max:10',
+                'currency_code' => 'nullable|string|max:10',
+                'app_timezone' => 'required|string|max:100',
+                'date_format' => 'required|string|max:30',
+                'time_format' => 'required|string|max:30',
+            ];
+            $keysToSave = ['currency_symbol', 'currency_code', 'app_timezone', 'date_format', 'time_format'];
+        } else {
+            // Full backward compatibility for 'all' / legacy
+            $rules = [
+                'site_title' => 'required|string|max:255',
+                'lab_name' => 'required|string|max:255',
+                'lab_phone' => 'required|string|max:30',
+                'lab_email' => 'required|email|max:255',
+                'lab_address' => 'required|string|max:1000',
+                'report_footer' => 'nullable|string|max:500',
+                'currency_symbol' => 'required|string|max:10',
+                'lab_logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
+                'lab_favicon' => 'nullable|file|mimes:ico,png,jpg,jpeg,svg|max:512',
+                'report_logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
+                'report_watermark' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
+                'print_paper_size' => 'required|in:A4,Letter,Legal,A5',
+                'print_orientation' => 'required|in:portrait,landscape',
+                'print_top_offset' => 'required|numeric|min:0|max:150',
+                'print_bottom_offset' => 'required|numeric|min:0|max:150',
+                'print_left_offset' => 'required|numeric|min:0|max:100',
+                'print_right_offset' => 'required|numeric|min:0|max:100',
+                'print_font_size' => 'required|numeric|min:6|max:30',
+                'print_line_height' => 'required|numeric|min:0.5|max:3.0',
+                'signatory_name' => 'nullable|string|max:255',
+                'signatory_designation' => 'nullable|string|max:255',
+                'signatory_signature_enabled' => 'nullable|in:0,1',
+                'signatory_signature' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048|dimensions:max_width=3000,max_height=1500',
+            ];
+            $keysToSave = [
+                'site_title', 'lab_name', 'lab_phone', 'lab_email', 'lab_address', 'report_footer', 'currency_symbol',
+                'print_paper_size', 'print_orientation', 'print_top_offset', 'print_bottom_offset',
+                'print_left_offset', 'print_right_offset', 'print_font_size', 'print_line_height',
+                'signatory_name', 'signatory_designation'
+            ];
+            $fileKeys = ['lab_logo', 'lab_favicon', 'report_logo', 'report_watermark', 'signatory_signature'];
+        }
+
+        $request->validate($rules);
 
         $oldValues = [];
         $newValues = [];
 
-        foreach ($keys as $key) {
-            $oldVal = Setting::get($key);
-            $newVal = $request->input($key);
-            if ($oldVal != $newVal) {
-                $oldValues[$key] = $oldVal;
-                $newValues[$key] = $newVal;
+        // Save standard string/numeric keys
+        foreach ($keysToSave as $key) {
+            if ($request->has($key)) {
+                $oldVal = Setting::get($key);
+                $newVal = $request->input($key);
+                if ($oldVal != $newVal) {
+                    $oldValues[$key] = $oldVal;
+                    $newValues[$key] = $newVal;
+                }
+                Setting::set($key, $newVal);
             }
-            Setting::set($key, $newVal);
         }
 
-        // Handle signature enabled boolean toggle
-        $sigEnabled = $request->has('signatory_signature_enabled') ? '1' : '0';
-        $oldSigEnabled = Setting::get('signatory_signature_enabled', '1');
-        if ($oldSigEnabled != $sigEnabled) {
-            $oldValues['signatory_signature_enabled'] = $oldSigEnabled;
-            $newValues['signatory_signature_enabled'] = $sigEnabled;
-        }
-        Setting::set('signatory_signature_enabled', $sigEnabled);
+        // Handle specific boolean toggles
+        if ($section === 'signatory' || $section === 'all') {
+            $sigEnabled = $request->has('signatory_signature_enabled') ? '1' : '0';
+            $oldSigEnabled = Setting::get('signatory_signature_enabled', '1');
+            if ($oldSigEnabled != $sigEnabled) {
+                $oldValues['signatory_signature_enabled'] = $oldSigEnabled;
+                $newValues['signatory_signature_enabled'] = $sigEnabled;
+            }
+            Setting::set('signatory_signature_enabled', $sigEnabled);
 
-        if ($request->hasFile('lab_logo')) {
-            $oldLogo = Setting::get('lab_logo');
-            $path = $request->file('lab_logo')->store('uploads/branding', 'public');
-            Setting::set('lab_logo', $path);
-            $oldValues['lab_logo'] = $oldLogo;
-            $newValues['lab_logo'] = $path;
-        }
-
-        if ($request->hasFile('lab_favicon')) {
-            $oldFavicon = Setting::get('lab_favicon');
-            $path = $request->file('lab_favicon')->store('uploads/branding', 'public');
-            Setting::set('lab_favicon', $path);
-            $oldValues['lab_favicon'] = $oldFavicon;
-            $newValues['lab_favicon'] = $path;
+            $repSigEnabled = $request->has('report_signature_enabled') ? '1' : '0';
+            $oldRepSigEnabled = Setting::get('report_signature_enabled', '1');
+            if ($oldRepSigEnabled != $repSigEnabled) {
+                $oldValues['report_signature_enabled'] = $oldRepSigEnabled;
+                $newValues['report_signature_enabled'] = $repSigEnabled;
+            }
+            Setting::set('report_signature_enabled', $repSigEnabled);
         }
 
-        if ($request->hasFile('report_logo')) {
-            $oldReportLogo = Setting::get('report_logo');
-            $path = $request->file('report_logo')->store('uploads/branding', 'public');
-            Setting::set('report_logo', $path);
-            $oldValues['report_logo'] = $oldReportLogo;
-            $newValues['report_logo'] = $path;
+        if ($section === 'reports' || $section === 'all') {
+            $reportToggles = [
+                'report_show_patient_info', 'report_show_doctor_info',
+                'report_show_ref_range', 'report_show_abnormal_flags',
+                'report_show_signature', 'report_show_qr_code'
+            ];
+            foreach ($reportToggles as $tKey) {
+                if ($request->has($tKey . '_present')) {
+                    $val = $request->has($tKey) ? '1' : '0';
+                    $oldVal = Setting::get($tKey, '1');
+                    if ($oldVal != $val) {
+                        $oldValues[$tKey] = $oldVal;
+                        $newValues[$tKey] = $val;
+                    }
+                    Setting::set($tKey, $val);
+                }
+            }
         }
 
-        if ($request->hasFile('report_watermark')) {
-            $oldWatermark = Setting::get('report_watermark');
-            $path = $request->file('report_watermark')->store('uploads/branding', 'public');
-            Setting::set('report_watermark', $path);
-            $oldValues['report_watermark'] = $oldWatermark;
-            $newValues['report_watermark'] = $path;
-        }
+        // Handle file uploads and removals
+        foreach ($fileKeys as $fileKey) {
+            $folder = ($fileKey === 'signatory_signature') ? 'uploads/signatures' : 'uploads/branding';
 
-        if ($request->hasFile('signatory_signature')) {
-            $oldSig = Setting::get('signatory_signature');
-            $path = $request->file('signatory_signature')->store('uploads/signatures', 'public');
-            Setting::set('signatory_signature', $path);
-            $oldValues['signatory_signature'] = $oldSig;
-            $newValues['signatory_signature'] = $path;
+            // Check if removal was requested
+            if ($request->input('remove_' . $fileKey) === '1') {
+                $oldVal = Setting::get($fileKey);
+                Setting::set($fileKey, null);
+                $oldValues[$fileKey] = $oldVal;
+                $newValues[$fileKey] = null;
+            } elseif ($request->hasFile($fileKey)) {
+                $oldVal = Setting::get($fileKey);
+                $path = $request->file($fileKey)->store($folder, 'public');
+                Setting::set($fileKey, $path);
+                $oldValues[$fileKey] = $oldVal;
+                $newValues[$fileKey] = $path;
+            }
         }
 
         // Record audit activity if changes occurred
         if (!empty($newValues)) {
             activity()
                 ->causedBy(Auth::user())
-                ->withProperties(['old' => $oldValues, 'new' => $newValues])
-                ->log('Lab Configurations updated');
+                ->withProperties(['section' => $section, 'old' => $oldValues, 'new' => $newValues])
+                ->log("Lab Configurations ({$section}) updated");
         }
 
-        return redirect()->route('settings.index')->with('success', 'System configurations updated successfully.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => ucfirst($section) . ' configurations saved successfully.',
+                'last_updated' => now()->format('d M Y, h:i A'),
+                'user' => Auth::user()->name ?? 'Administrator',
+            ]);
+        }
+
+        $redirectTab = ($section !== 'all') ? $section : 'identity';
+        return redirect()->route('settings.index', ['tab' => $redirectTab])
+            ->with('success', ucfirst($redirectTab) . ' configurations saved successfully.');
     }
 
     /**
@@ -196,6 +349,7 @@ class SettingController extends Controller
         // --- 1. PROFILE TEST: Complete Blood Count (CBC) ---
         $testCbc = (object)[
             'id' => 101,
+            'test_code' => 'CBC01',
             'name' => 'Complete Blood Count (CBC with ESR)',
             'test_name' => 'Complete Blood Count (CBC with ESR)',
             'method' => 'Automated Hematology Analyzer',
@@ -306,11 +460,13 @@ class SettingController extends Controller
             'id' => 1,
             'test' => $testCbc,
             'results' => $cbcResults,
+            'result_status' => 'approved',
         ];
 
         // --- 2. PROFILE TEST: Liver Function Test (LFT) ---
         $testLft = (object)[
             'id' => 102,
+            'test_code' => 'LFT01',
             'name' => 'Liver Function Test (LFT Profile)',
             'test_name' => 'Liver Function Test (LFT Profile)',
             'method' => 'Photometric / Enzymatic',
@@ -404,11 +560,13 @@ class SettingController extends Controller
             'id' => 2,
             'test' => $testLft,
             'results' => $lftResults,
+            'result_status' => 'approved',
         ];
 
         // --- 3. STANDALONE SINGLE TEST: Fasting Blood Sugar (FBS) ---
         $testFbs = (object)[
             'id' => 103,
+            'test_code' => 'FBS01',
             'name' => 'Fasting Blood Sugar (FBS)',
             'test_name' => 'Fasting Blood Sugar (FBS)',
             'method' => 'GOD-POD Method',
@@ -445,6 +603,7 @@ class SettingController extends Controller
             'id' => 3,
             'test' => $testFbs,
             'results' => $fbsResults,
+            'result_status' => 'approved',
         ];
 
         // Complete Order Object
