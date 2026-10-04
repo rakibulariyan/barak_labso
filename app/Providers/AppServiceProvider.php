@@ -24,6 +24,10 @@ class AppServiceProvider extends ServiceProvider
     {
         \Illuminate\Pagination\Paginator::useBootstrapFour();
 
+        if ($this->app->environment('production')) {
+            \Illuminate\Support\Facades\URL::forceScheme('https');
+        }
+
         // Authoritative Gate::before authorization:
         // 1. Active users with 'admin' role get full super-admin access
         // 2. Active users with assigned permissions pass Gate checks dynamically

@@ -3,6 +3,9 @@
         Options -MultiViews -Indexes
     </IfModule>
 
+    # Deny access to hidden dotfiles (like .git, .env, .htaccess) except .well-known for SSL verification
+    RedirectMatch 404 (^|/)\.(?!well-known)
+
     RewriteEngine On
 
     # Handle Authorization Header
