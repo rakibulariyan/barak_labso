@@ -93,6 +93,11 @@ class EmployeeIdCardController extends Controller
             $employee = $card->employee;
         }
 
+        // A card can outlive a soft-deleted employee: never dereference a null employee.
+        if (!$employee) {
+            abort(404, 'Employee not found for this ID card.');
+        }
+
         // 2. Authorization check: Admin with employees.view or employee downloading their own card
         if (!Auth::user()->can('employees.view')) {
             $authEmployee = Auth::user()->employee;

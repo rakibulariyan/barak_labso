@@ -182,4 +182,117 @@ class EmployeeIdCardService
         $url = self::getVerificationUrl($card->verification_token);
         return QrCodeService::pngDataUri($url, $moduleSize, $margin);
     }
+
+    /**
+     * Resolve a stored image (photo, logo, signature) into a size-limited data URI.
+     *
+     * Full-resolution uploads (phone photos are routinely 2048px+) used to be embedded
+     * byte-for-byte, which produced multi-megabyte ID card PDFs and rendering times
+     * that could trip PHP's max_execution_time. Images are downscaled with GD instead.
+     *
+     * @param  string  $format  'jpeg' (photos), 'png' (transparency-safe) or 'auto'
+     */
+    public static function imageDataUri(?string $relativePath, int $maxDimension = 640, string $format = 'auto'): ?string
+    {
+        if (empty($relativePath)) {
+            return null;
+        }
+
+        $relativePath = ltrim($relativePath, '/');
+        $candidates = [
+            storage_path('app/public/' . $relativePath),
+            public_path('storage/' . $relativePath),
+        ];
+
+        $file = null;
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                $file = $candidate;
+                break;
+            }
+        }
+
+        if (!$file) {
+            return null;
+        }
+
+        $extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+        $raw = @file_get_contents($file);
+
+        if ($raw === false) {
+            return null;
+        }
+
+        if ($extension === 'svg') {
+            return 'data:image/svg+xml;base64,' . base64_encode($raw);
+        }
+
+        $info = @getimagesize($file);
+
+        if (!$info) {
+            return null;
+        }
+
+        $sourceMime = $info['mime'] ?: 'image/png';
+        $width = (int) $info[0];
+        $height = (int) $info[1];
+
+        // Already small enough: embed untouched to preserve quality.
+        if ($width <= $maxDimension && $height <= $maxDimension && strlen($raw) <= 256 * 1024) {
+            return 'data:' . $sourceMime . ';base64,' . base64_encode($raw);
+        }
+
+        if (!function_exists('imagecreatefromstring')) {
+            return 'data:' . $sourceMime . ';base64,' . base64_encode($raw);
+        }
+
+        $source = @imagecreatefromstring($raw);
+
+        if (!$source) {
+            return 'data:' . $sourceMime . ';base64,' . base64_encode($raw);
+        }
+
+        $scale = min($maxDimension / max($width, 1), $maxDimension / max($height, 1), 1);
+        $targetWidth = max(1, (int) round($width * $scale));
+        $targetHeight = max(1, (int) round($height * $scale));
+
+        $canvas = imagecreatetruecolor($targetWidth, $targetHeight);
+
+        $usePng = match ($format) {
+            'png' => true,
+            'jpeg' => false,
+            default => in_array($sourceMime, ['image/png', 'image/gif', 'image/webp'], true),
+        };
+
+        if ($usePng) {
+            imagealphablending($canvas, false);
+            imagesavealpha($canvas, true);
+            $transparent = imagecolorallocatealpha($canvas, 255, 255, 255, 127);
+            imagefilledrectangle($canvas, 0, 0, $targetWidth, $targetHeight, $transparent);
+        } else {
+            $white = imagecolorallocate($canvas, 255, 255, 255);
+            imagefilledrectangle($canvas, 0, 0, $targetWidth, $targetHeight, $white);
+        }
+
+        imagecopyresampled($canvas, $source, 0, 0, 0, 0, $targetWidth, $targetHeight, $width, $height);
+
+        ob_start();
+        if ($usePng) {
+            imagepng($canvas, null, 6);
+            $outputMime = 'image/png';
+        } else {
+            imagejpeg($canvas, null, 88);
+            $outputMime = 'image/jpeg';
+        }
+        $encoded = ob_get_clean();
+
+        imagedestroy($canvas);
+        imagedestroy($source);
+
+        if (!$encoded) {
+            return 'data:' . $sourceMime . ';base64,' . base64_encode($raw);
+        }
+
+        return 'data:' . $outputMime . ';base64,' . base64_encode($encoded);
+    }
 }

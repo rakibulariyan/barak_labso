@@ -330,22 +330,9 @@
 </head>
 <body>
     @php
-        // Resolve Brand Logo Data URI
+        // Resolve Brand Logo Data URI (downscaled so the PDF stays small)
         $labLogoSetting = $labLogo ?? \App\Models\Setting::get('lab_logo');
-        $logoDataUri = null;
-        if (!empty($labLogoSetting)) {
-            $logoStorageP = storage_path('app/public/' . $labLogoSetting);
-            $logoPublicP = public_path('storage/' . $labLogoSetting);
-            $logoFile = file_exists($logoStorageP) ? $logoStorageP : (file_exists($logoPublicP) ? $logoPublicP : null);
-            if ($logoFile) {
-                $ext = strtolower(pathinfo($logoFile, PATHINFO_EXTENSION));
-                $mime = ($ext === 'svg') ? 'image/svg+xml' : (($ext === 'jpg' || $ext === 'jpeg') ? 'image/jpeg' : 'image/png');
-                $rawLogo = @file_get_contents($logoFile);
-                if ($rawLogo) {
-                    $logoDataUri = 'data:' . $mime . ';base64,' . base64_encode($rawLogo);
-                }
-            }
-        }
+        $logoDataUri = \App\Services\EmployeeIdCardService::imageDataUri($labLogoSetting, 320, 'png');
         if (!$logoDataUri) {
             // Elegant Medical Cross Emblem SVG
             $defaultLogoSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="100%" height="100%"><circle cx="16" cy="16" r="15" fill="#ffffff" stroke="#1E3A5F" stroke-width="1.5"/><path d="M16 6 v20 M6 16 h20" stroke="#1F7A4D" stroke-width="4" stroke-linecap="round"/></svg>';
@@ -353,20 +340,7 @@
         }
 
         // Resolve Employee Photo as Data URI or Clean Vector Avatar
-        $photoDataUri = null;
-        if (!empty($employee->photo)) {
-            $storageP = storage_path('app/public/' . $employee->photo);
-            $publicP = public_path('storage/' . $employee->photo);
-            $photoFile = file_exists($storageP) ? $storageP : (file_exists($publicP) ? $publicP : null);
-            if ($photoFile) {
-                $ext = strtolower(pathinfo($photoFile, PATHINFO_EXTENSION));
-                $rawImg = @file_get_contents($photoFile);
-                if ($rawImg) {
-                    $mime = ($ext === 'svg') ? 'image/svg+xml' : (($ext === 'jpg' || $ext === 'jpeg') ? 'image/jpeg' : 'image/png');
-                    $photoDataUri = 'data:' . $mime . ';base64,' . base64_encode($rawImg);
-                }
-            }
-        }
+        $photoDataUri = \App\Services\EmployeeIdCardService::imageDataUri($employee->photo ?? null, 640, 'jpeg');
         // Neutral SVG fallback silhouette if no photo is uploaded
         if (!$photoDataUri) {
             $defaultSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 115" width="100%" height="100%"><rect width="100" height="115" fill="#e2e8f0"/><circle cx="50" cy="42" r="22" fill="#94a3b8"/><path d="M15 110 C15 80 35 70 50 70 C65 70 85 80 85 110 Z" fill="#94a3b8"/></svg>';
@@ -378,20 +352,9 @@
         $sigImageSetting = \App\Models\Setting::get('signatory_signature');
         $sigName = \App\Models\Setting::get('signatory_name');
         $sigDesig = \App\Models\Setting::get('signatory_designation', 'Proprietor / Authorized Signatory');
-        $sigDataUri = null;
-        if ($sigEnabled && !empty($sigImageSetting)) {
-            $sigStorageP = storage_path('app/public/' . $sigImageSetting);
-            $sigPublicP = public_path('storage/' . $sigImageSetting);
-            $sigFile = file_exists($sigStorageP) ? $sigStorageP : (file_exists($sigPublicP) ? $sigPublicP : null);
-            if ($sigFile) {
-                $ext = strtolower(pathinfo($sigFile, PATHINFO_EXTENSION));
-                $mime = ($ext === 'svg') ? 'image/svg+xml' : (($ext === 'jpg' || $ext === 'jpeg') ? 'image/jpeg' : 'image/png');
-                $rawSig = @file_get_contents($sigFile);
-                if ($rawSig) {
-                    $sigDataUri = 'data:' . $mime . ';base64,' . base64_encode($rawSig);
-                }
-            }
-        }
+        $sigDataUri = $sigEnabled
+            ? \App\Services\EmployeeIdCardService::imageDataUri($sigImageSetting, 480, 'png')
+            : null;
     @endphp
 
     <!-- 1. FRONT SIDE (CR80 Portrait 53.98 x 85.60 mm - EXACT PAGE 1) -->

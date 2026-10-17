@@ -709,9 +709,9 @@ CREATE TABLE `in_app_notifications` (
 --
 
 INSERT INTO `in_app_notifications` (`id`, `user_id`, `title`, `message`, `action_url`, `read_at`, `created_at`, `updated_at`) VALUES
-(1, 12, 'Results Submitted', 'Lab order BLS/26/08/00013 has been submitted for verification.', 'http://127.0.0.1:8000/reports/verification?order_id=39', NULL, '2026-08-21 07:41:34', '2026-08-21 07:41:34'),
-(2, 10, 'Report Released', 'Pathology report version 1 for order BLS/26/08/00013 is ready for printing.', 'http://127.0.0.1:8000/reports', NULL, '2026-08-21 07:41:48', '2026-08-21 07:41:48'),
-(7, 16, 'Leave Request Approved', 'Your request for Casual Leave (1.0 days from 30-Aug-2026) has been approved.', 'http://127.0.0.1:8000/portal/leave', NULL, '2026-08-28 13:11:07', '2026-08-28 13:11:07');
+(1, 12, 'Results Submitted', 'Lab order BLS/26/08/00013 has been submitted for verification.', '/reports/verification?order_id=39', NULL, '2026-08-21 07:41:34', '2026-08-21 07:41:34'),
+(2, 10, 'Report Released', 'Pathology report version 1 for order BLS/26/08/00013 is ready for printing.', '/reports', NULL, '2026-08-21 07:41:48', '2026-08-21 07:41:48'),
+(7, 16, 'Leave Request Approved', 'Your request for Casual Leave (1.0 days from 30-Aug-2026) has been approved.', '/portal/leave', NULL, '2026-08-28 13:11:07', '2026-08-28 13:11:07');
 
 -- --------------------------------------------------------
 
