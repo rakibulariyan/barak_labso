@@ -19,20 +19,43 @@ class PaymentCollectionIntegrityTest extends TestCase
     use DatabaseTransactions;
 
     protected User $adminUser;
+    protected Patient $patient;
+    protected LabOrder $order;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->adminUser = User::first() ?: User::factory()->create();
+
+        $this->patient = Patient::first() ?: Patient::create([
+            'patient_id' => 'PID-TEST-PC',
+            'name' => 'Payment Test Patient',
+            'gender' => 'male',
+            'registered_by' => $this->adminUser->id,
+            'mobile' => '9999999999',
+            'is_active' => true,
+        ]);
+
+        $this->order = LabOrder::first() ?: LabOrder::create([
+            'order_number' => 'ORD-TEST-PC',
+            'patient_id' => $this->patient->id,
+            'collection_centre_id' => 1,
+            'registered_at' => now(),
+            'status' => 'pending',
+            'total_amount' => 950.00,
+            'discount_amount' => 0.00,
+            'net_amount' => 950.00,
+            'created_by' => $this->adminUser->id,
+        ]);
     }
 
     public function test_single_source_of_truth_and_partial_payment()
     {
         $invoice = Invoice::create([
             'invoice_number' => 'INV-TEST-001',
-            'lab_order_id' => 1,
-            'patient_id' => 1,
+            'lab_order_id' => $this->order->id,
+            'patient_id' => $this->patient->id,
             'subtotal' => 950.00,
             'discount_amount' => 0,
             'tax_amount' => 0,
@@ -70,8 +93,8 @@ class PaymentCollectionIntegrityTest extends TestCase
     {
         $invoice = Invoice::create([
             'invoice_number' => 'INV-TEST-002',
-            'lab_order_id' => 1,
-            'patient_id' => 1,
+            'lab_order_id' => $this->order->id,
+            'patient_id' => $this->patient->id,
             'subtotal' => 500.00,
             'discount_amount' => 0,
             'tax_amount' => 0,
@@ -92,8 +115,8 @@ class PaymentCollectionIntegrityTest extends TestCase
         // Failed Payment should not affect invoice and collection
         $invoice2 = Invoice::create([
             'invoice_number' => 'INV-TEST-003',
-            'lab_order_id' => 1,
-            'patient_id' => 1,
+            'lab_order_id' => $this->order->id,
+            'patient_id' => $this->patient->id,
             'subtotal' => 300.00,
             'discount_amount' => 0,
             'tax_amount' => 0,
@@ -115,8 +138,8 @@ class PaymentCollectionIntegrityTest extends TestCase
     {
         $invoice = Invoice::create([
             'invoice_number' => 'INV-TEST-004',
-            'lab_order_id' => 1,
-            'patient_id' => 1,
+            'lab_order_id' => $this->order->id,
+            'patient_id' => $this->patient->id,
             'subtotal' => 500.00,
             'discount_amount' => 0,
             'tax_amount' => 0,

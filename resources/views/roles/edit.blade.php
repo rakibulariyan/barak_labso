@@ -23,7 +23,8 @@
         'employees.delete',
         'expenses.delete',
         'orders.cancel',
-        'orders.delete'
+        'orders.delete',
+        'patients.delete'
     ];
 @endphp
 

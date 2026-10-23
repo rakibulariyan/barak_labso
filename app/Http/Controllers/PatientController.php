@@ -21,8 +21,19 @@ class PatientController extends Controller
                     return $row->age_display;
                 })
                 ->addColumn('action', function ($row) {
-                    return '<a href="' . route('patients.show', $row->id) . '" class="btn btn-xs btn-info"><i class="fas fa-eye"></i> History</a>
-                            <a href="' . route('patients.edit', $row->id) . '" class="btn btn-xs btn-primary ml-1"><i class="fas fa-edit"></i> Edit</a>';
+                    $user = auth()->user();
+                    $isAdmin = $user && $user->hasRole('admin');
+                    $actions = '<a href="' . route('patients.show', $row->id) . '" class="btn btn-xs btn-info" title="View Patient History"><i class="fas fa-eye"></i> History</a>';
+
+                    if ($user && ($user->hasPermission('patients.edit') || $isAdmin)) {
+                        $actions .= ' <a href="' . route('patients.edit', $row->id) . '" class="btn btn-xs btn-primary ml-1" title="Edit Patient Info"><i class="fas fa-edit"></i> Edit</a>';
+                    }
+
+                    if ($user && ($user->hasPermission('patients.delete') || $isAdmin)) {
+                        $actions .= ' <button type="button" class="btn btn-xs btn-outline-danger btn-delete-single-patient ml-1" data-id="' . $row->id . '" data-patient-id="' . $row->patient_id . '" data-name="' . e($row->name) . '" title="Delete Patient"><i class="fas fa-trash-alt"></i></button>';
+                    }
+
+                    return $actions;
                 })
                 ->make(true);
         }
@@ -252,18 +263,77 @@ class PatientController extends Controller
         return response()->json(['found' => false, 'patients' => []]);
     }
 
-    public function destroy($id)
+    public function bulkDelete(Request $request)
     {
-        $this->authorize('patients.edit');
-
-        $patient = Patient::findOrFail($id);
-
-        if ($patient->labOrders()->exists() || $patient->invoices()->exists()) {
-            return redirect()->route('patients.index')->with('error', 'Cannot delete patient record with existing orders or invoices.');
+        $user = auth()->user();
+        if (!$user || (!$user->hasRole('admin') && !$user->hasPermission('patients.delete'))) {
+            abort(403, 'Unauthorized action. You do not have permission to delete patient records.');
         }
 
-        $patient->delete();
+        $request->validate([
+            'patient_ids' => 'required|array|min:1',
+            'patient_ids.*' => 'required|integer|exists:patients,id',
+            'deletion_reason' => 'required|string|max:191',
+            'deletion_remarks' => 'nullable|string|max:1000',
+        ]);
 
-        return redirect()->route('patients.index')->with('success', 'Patient record deleted successfully.');
+        if ($request->deletion_reason === 'Other' && empty(trim($request->deletion_remarks ?? ''))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please provide specific remarks when selecting "Other" as the deletion reason.',
+                'errors' => ['deletion_remarks' => ['Remarks are mandatory when "Other" is selected.']],
+            ], 422);
+        }
+
+        $result = \App\Services\PatientDeletionService::bulkDelete(
+            $request->patient_ids,
+            $request->deletion_reason,
+            $request->deletion_remarks,
+            $user
+        );
+
+        if (!$result['success'] && $result['deleted_count'] === 0) {
+            return response()->json($result, 422);
+        }
+
+        return response()->json($result);
+    }
+
+    public function destroy(Request $request, $id)
+    {
+        $user = auth()->user();
+        if (!$user || (!$user->hasRole('admin') && !$user->hasPermission('patients.delete'))) {
+            abort(403, 'Unauthorized action. You do not have permission to delete patient records.');
+        }
+
+        $reason = $request->input('deletion_reason', 'Administrative deletion');
+        $remarks = $request->input('deletion_remarks');
+
+        if ($reason === 'Other' && empty(trim($remarks ?? ''))) {
+            if ($request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Please provide specific remarks when selecting "Other" as the deletion reason.',
+                    'errors' => ['deletion_remarks' => ['Remarks are mandatory when "Other" is selected.']],
+                ], 422);
+            }
+            return redirect()->back()->withErrors(['deletion_remarks' => 'Remarks are mandatory when "Other" is selected.']);
+        }
+
+        $result = \App\Services\PatientDeletionService::bulkDelete([$id], $reason, $remarks, $user);
+
+        if (!$result['success'] && $result['deleted_count'] === 0) {
+            $errorMsg = !empty($result['blocked_details']) ? $result['blocked_details'][0]['error'] : $result['message'];
+            if ($request->ajax()) {
+                return response()->json($result, 422);
+            }
+            return redirect()->route('patients.index')->with('error', $errorMsg);
+        }
+
+        if ($request->ajax()) {
+            return response()->json($result);
+        }
+
+        return redirect()->route('patients.index')->with('success', $result['message']);
     }
 }

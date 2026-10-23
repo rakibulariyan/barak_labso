@@ -99,6 +99,7 @@ class DatabaseSeeder extends Seeder
                     'patients.view' => 'View lists of registered patients',
                     'patients.create' => 'Register new patients',
                     'patients.edit' => 'Edit existing patient info',
+                    'patients.delete' => 'Delete patient records with no dependent clinical history',
                 ]
             ],
             'orders' => [

@@ -24,6 +24,7 @@ Route::middleware('auth')->group(function () {
 
     // --- Dynamic Sidebar Route Placeholders ---
     // Patients
+    Route::post('/patients/bulk-delete', [\App\Http\Controllers\PatientController::class, 'bulkDelete'])->name('patients.bulk-delete');
     Route::get('/patients/search-ajax', [\App\Http\Controllers\PatientController::class, 'searchAjax'])->name('patients.search-ajax');
     Route::resource('patients', \App\Http\Controllers\PatientController::class);
 
