@@ -122,7 +122,12 @@ class TestController extends Controller
             'referenceRanges',
             'prices' => function ($q) {
                 $q->orderBy('effective_from', 'desc');
-            }
+            },
+            'calculators' => function ($q) {
+                $q->orderBy('calculation_priority');
+            },
+            'calculators.targetParameter',
+            'calculators.sources.sourceParameter',
         ])->findOrFail($id);
 
         $departments = \App\Models\TestDepartment::where('is_active', true)->orderBy('name')->get();

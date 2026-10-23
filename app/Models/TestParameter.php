@@ -37,6 +37,16 @@ class TestParameter extends Model
         return $this->hasMany(ReferenceRange::class, 'test_parameter_id');
     }
 
+    public function calculator(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(LabCalculator::class, 'target_parameter_id');
+    }
+
+    public function isCalculated(): bool
+    {
+        return $this->calculator()->where('is_active', true)->exists();
+    }
+
     public function getParameterNameAttribute($value)
     {
         if ($this->parameter_test_id) {

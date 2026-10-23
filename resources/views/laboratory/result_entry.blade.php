@@ -232,15 +232,50 @@
                                     $age    = $order->patient ? $order->patient->getAgeDetailOn($order->created_at)['years'] : 0;
                                     $range  = $res->matchingRange($gender, $age);
                                     $guide  = $range ? $range->formatted_range : '—';
+                                    $calc   = $ot->test->calculators->firstWhere('target_parameter_id', $res->test_parameter_id);
+                                    $isCalc = ($calc && $calc->is_active);
                                 @endphp
-                                <tr>
-                                    <td class="align-middle font-weight-bold {{ $secName ? 'pl-4' : '' }}">{{ $res->display_name }}</td>
+                                <tr id="result-row-{{ $res->id }}" class="{{ $isCalc ? 'table-calculated-row' : '' }}">
+                                    <td class="align-middle font-weight-bold {{ $secName ? 'pl-4' : '' }}">
+                                        {{ $res->display_name }}
+                                        @if($isCalc)
+                                            <span class="badge badge-info-soft ml-1 font-weight-bold" title="Formula: {{ $calc->display_expression }}">
+                                                <i class="fas fa-calculator mr-1"></i> Auto-Calculated
+                                            </span>
+                                        @endif
+                                    </td>
                                     <td>
-                                        <input type="text" name="results[{{ $res->id }}][value]" class="form-control result-value-input"
-                                               value="{{ $res->value }}" data-original-value="{{ $res->value }}" placeholder="Enter diagnostic value">
+                                        <div class="position-relative">
+                                            <input type="text"
+                                                   name="results[{{ $res->id }}][value]"
+                                                   id="result_input_{{ $res->id }}"
+                                                   class="form-control result-value-input {{ $isCalc ? 'bg-light font-weight-bold text-primary border-info calculated-field' : '' }}"
+                                                   value="{{ $res->value }}"
+                                                   data-result-id="{{ $res->id }}"
+                                                   data-param-id="{{ $res->test_parameter_id }}"
+                                                   data-original-value="{{ $res->value }}"
+                                                   data-is-calculated="{{ $isCalc ? '1' : '0' }}"
+                                                   @if($isCalc) readonly @endif
+                                                   placeholder="{{ $isCalc ? 'Auto-calculated by engine' : 'Enter diagnostic value' }}">
+
+                                            @if($isCalc)
+                                                <div class="mt-1 d-flex align-items-center justify-content-between">
+                                                    <span class="calc-indicator-badge text-xs" id="calc_indicator_{{ $res->id }}">
+                                                        @if($res->value !== null && $res->value !== '')
+                                                            <span class="badge badge-success-soft text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Calculated</span>
+                                                        @else
+                                                            <span class="badge badge-secondary-soft text-muted font-weight-bold"><i class="fas fa-clock mr-1"></i> Pending inputs</span>
+                                                        @endif
+                                                    </span>
+                                                    <small class="text-muted text-xs" title="Formula Definition">
+                                                        <code>{{ $calc->display_expression }}</code>
+                                                    </small>
+                                                </div>
+                                            @endif
+                                        </div>
                                     </td>
                                     <td class="align-middle text-muted">{{ $res->display_unit }}</td>
-                                    <td class="align-middle font-weight-bold text-info">{{ $guide }}</td>
+                                    <td class="align-middle font-weight-bold text-info" id="guide_display_{{ $res->id }}">{{ $guide }}</td>
                                 </tr>
                             @endforeach
                         @endforeach
@@ -384,6 +419,101 @@ $(document).ready(function() {
         $('#auditModal').modal('hide');
         $('#resultForm').submit();
     });
+
+    // ===== AJAX Auto-Calculation Engine Integration =====
+    let calculationDebounceTimer = null;
+    let calculationSequence = 0;
+    let latestCompletedSequence = 0;
+
+    // Detect changes on manually entered source fields
+    $(document).on('input change', '.result-value-input:not([readonly])', function() {
+        clearTimeout(calculationDebounceTimer);
+
+        // Show brief calculating state indicator on calculated fields
+        $('.calculated-field').each(function() {
+            const resId = $(this).data('result-id');
+            $('#calc_indicator_' + resId).html('<span class="badge badge-info-soft text-info"><i class="fas fa-spinner fa-spin mr-1"></i> Calculating...</span>');
+        });
+
+        calculationDebounceTimer = setTimeout(function() {
+            triggerAjaxRecalculation();
+        }, 350);
+    });
+
+    function triggerAjaxRecalculation() {
+        const currentSeq = ++calculationSequence;
+
+        // Serialize all current input values
+        const payloadResults = {};
+        $('.result-value-input').each(function() {
+            const resId = $(this).data('result-id');
+            payloadResults[resId] = {
+                value: $(this).val()
+            };
+        });
+
+        $.ajax({
+            url: "{{ route('results.calculate-ajax', $order->id) }}",
+            type: 'POST',
+            data: {
+                results: payloadResults,
+                sequence: currentSeq
+            },
+            dataType: 'json',
+            headers: {
+                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+            },
+            success: function(response) {
+                // Prevent race conditions: discard older AJAX response if a newer one finished
+                if (currentSeq < latestCompletedSequence) {
+                    return;
+                }
+                latestCompletedSequence = currentSeq;
+
+                if (!response.success || !response.calculated_results) {
+                    return;
+                }
+
+                // Update calculated fields dynamically
+                for (const [resId, data] of Object.entries(response.calculated_results)) {
+                    const $input = $('#result_input_' + resId);
+                    const $indicator = $('#calc_indicator_' + resId);
+                    const $guide = $('#guide_display_' + resId);
+
+                    if (data.status === 'calculated') {
+                        $input.val(data.value);
+                        $indicator.html('<span class="badge badge-success-soft text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Calculated</span>');
+                        $input.removeClass('border-danger border-warning').addClass('border-success');
+                    } else if (data.status === 'pending') {
+                        $input.val(''); // Invalidate dependent results: never leave stale calculated values!
+                        $indicator.html('<span class="badge badge-warning-soft text-warning font-weight-bold" title="' + (data.error_message || '') + '"><i class="fas fa-clock mr-1"></i> Pending inputs</span>');
+                        $input.removeClass('border-success border-danger').addClass('border-warning');
+                    } else {
+                        // Error (e.g. division by zero)
+                        $input.val('');
+                        $indicator.html('<span class="badge badge-danger-soft text-danger font-weight-bold" title="' + (data.error_message || '') + '"><i class="fas fa-exclamation-triangle mr-1"></i> ' + (data.error_message || 'Calculation Error') + '</span>');
+                        $input.removeClass('border-success border-warning').addClass('border-danger');
+                    }
+
+                    if (data.range_guide) {
+                        $guide.text(data.range_guide);
+                    }
+                }
+            },
+            error: function(xhr) {
+                // Fallback offline indicator
+                $('.calculated-field').each(function() {
+                    const resId = $(this).data('result-id');
+                    $('#calc_indicator_' + resId).html('<span class="badge badge-danger-soft text-danger"><i class="fas fa-exclamation-circle mr-1"></i> Calculation Offline</span>');
+                });
+            }
+        });
+    }
+
+    // Run initial calculation on page load if inputs exist
+    if ($('.calculated-field').length > 0) {
+        triggerAjaxRecalculation();
+    }
 });
 </script>
 <style>
@@ -392,5 +522,32 @@ $(document).ready(function() {
 }
 .matrix-btn-pos.active { background-color: #28a745 !important; border-color: #28a745 !important; color: #fff !important; }
 .matrix-btn-neg.active { background-color: #dc3545 !important; border-color: #dc3545 !important; color: #fff !important; }
+
+.table-calculated-row {
+    background-color: rgba(23, 162, 184, 0.03);
+}
+.badge-info-soft {
+    background-color: #e0f2fe;
+    color: #0369a1;
+}
+.badge-success-soft {
+    background-color: #dcfce7;
+    color: #15803d;
+}
+.badge-warning-soft {
+    background-color: #fef9c3;
+    color: #a16207;
+}
+.badge-danger-soft {
+    background-color: #fee2e2;
+    color: #b91c1c;
+}
+.badge-secondary-soft {
+    background-color: #f1f5f9;
+    color: #475569;
+}
+.calculated-field:focus {
+    box-shadow: 0 0 0 0.2rem rgba(23, 162, 184, 0.25);
+}
 </style>
 @endpush

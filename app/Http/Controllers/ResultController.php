@@ -8,12 +8,22 @@ use App\Models\Result;
 use App\Models\ResultVersion;
 use App\Models\ReferenceRange;
 use App\Models\MatrixColumn;
+use App\Models\CalculationProvenance;
+use App\Models\LabCalculator;
+use App\Services\CalculatorEngineService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class ResultController extends Controller
 {
+    protected CalculatorEngineService $calculatorEngine;
+
+    public function __construct(CalculatorEngineService $calculatorEngine)
+    {
+        $this->calculatorEngine = $calculatorEngine;
+    }
+
     // Search queue of orders needing results
     public function entry(Request $request)
     {
@@ -62,11 +72,14 @@ class ResultController extends Controller
             'referralPartner',
             'orderTests.test.testDepartment',
             'orderTests.test.matrixColumns',
+            'orderTests.test.calculators.sources',
+            'orderTests.test.calculators.targetParameter',
             'orderTests.test.parameters.parameterTest.referenceRanges',
             'orderTests.results.parameter.parameterTest',
             'orderTests.results.parameter.reportSection',
             'orderTests.results.matrixColumn',
-            'orderTests.results.orderTest.test'
+            'orderTests.results.orderTest.test',
+            'orderTests.results.calculator',
         ])
         ->find($orderId);
 
@@ -123,17 +136,121 @@ class ResultController extends Controller
         return view('laboratory.result_entry', compact('order'));
     }
 
+    /**
+     * AJAX debounced auto-calculation for Technician Result Entry.
+     */
+    public function calculateAjax(Request $request, $orderId)
+    {
+        $this->authorize('results.enter');
+
+        $order = LabOrder::with([
+            'patient',
+            'orderTests.test.calculators.sources',
+            'orderTests.results.parameter.parameterTest.referenceRanges',
+            'orderTests.results.parameter.referenceRanges',
+            'orderTests.results.orderTest.test.referenceRanges',
+        ])->findOrFail($orderId);
+
+        if (in_array($order->status, ['released', 'cancelled', 'verified'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Results cannot be recalculated for a ' . $order->status . ' request.',
+            ], 422);
+        }
+
+        $patient = $order->patient;
+        $gender = $patient ? ($patient->gender ?: 'all') : 'all';
+        $ageDetail = $patient ? $patient->getAgeDetailOn($order->created_at) : ['years' => 0];
+        $age = $ageDetail['years'];
+
+        $submittedResults = $request->input('results', []);
+        $calculatedResults = [];
+
+        foreach ($order->orderTests as $ot) {
+            if ($ot->result_status === 'cancelled') {
+                continue;
+            }
+
+            $test = $ot->test;
+            if (!$test || $test->calculators->where('is_active', true)->isEmpty()) {
+                continue;
+            }
+
+            // Build map of [parameter_id => entered_value] and [parameter_id => result_id]
+            $paramValues = [];
+            $paramToResult = [];
+
+            foreach ($ot->results as $res) {
+                if ($res->test_parameter_id) {
+                    $pid = $res->test_parameter_id;
+                    $paramToResult[$pid] = $res;
+                    // Check if technician submitted a value in current payload
+                    if (isset($submittedResults[$res->id]['value'])) {
+                        $paramValues[$pid] = $submittedResults[$res->id]['value'];
+                    } elseif ($res->value !== null) {
+                        $paramValues[$pid] = $res->value;
+                    } else {
+                        $paramValues[$pid] = null;
+                    }
+                }
+            }
+
+            // Execute engine recalculation
+            $calcOutputs = $this->calculatorEngine->recalculateTestCalculators($test->id, $paramValues);
+
+            foreach ($calcOutputs as $targetParamId => $output) {
+                if (isset($paramToResult[$targetParamId])) {
+                    $targetResult = $paramToResult[$targetParamId];
+
+                    $flagData = [
+                        'flag' => 'normal',
+                        'normal_range' => $targetResult->normal_range,
+                    ];
+
+                    if ($output['status'] === 'calculated' && is_numeric($output['formatted_value'])) {
+                        $flagData = $this->evaluateReferenceRangeFlag(
+                            $targetResult,
+                            $output['formatted_value'],
+                            $gender,
+                            $age
+                        );
+                    }
+
+                    $calculatedResults[$targetResult->id] = [
+                        'result_id' => $targetResult->id,
+                        'parameter_id' => $targetParamId,
+                        'parameter_name' => $targetResult->display_name,
+                        'status' => $output['status'],
+                        'value' => $output['formatted_value'] ?? null,
+                        'formatted_value' => $output['formatted_value'] ?? null,
+                        'computed_value' => $output['computed_value'] ?? $output['value'] ?? null,
+                        'flag' => $flagData['flag'],
+                        'range_guide' => $flagData['normal_range'] ?: ($targetResult->normal_range ?? '—'),
+                        'error_message' => $output['error_message'] ?? null,
+                        'missing_parameters' => $output['missing_parameters'] ?? [],
+                    ];
+                }
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'request_seq' => $request->input('request_seq'),
+            'calculated_results' => $calculatedResults,
+        ]);
+    }
+
     // Saves entered parameter results & triggers auto-flag comparative analysis
     public function storeResult(Request $request, $orderId)
     {
         $this->authorize('results.enter');
 
-        $order = LabOrder::find($orderId);
+        $order = LabOrder::with(['patient', 'orderTests.test.calculators.sources', 'orderTests.results.parameter'])->find($orderId);
         if (!$order) {
             return redirect()->route('results.entry')->with('error', 'Test Request not found.');
         }
 
-        if (in_array($order->status, ['released', 'cancelled'])) {
+        if (in_array($order->status, ['released', 'cancelled', 'verified'])) {
             return redirect()->route('orders.show', $order->id)->with('error', 'Results cannot be entered for a ' . $order->status . ' request.');
         }
 
@@ -145,84 +262,121 @@ class ResultController extends Controller
             'test_comments.*' => 'nullable|string|max:2000',
         ]);
 
-        $order = LabOrder::findOrFail($orderId);
-
         DB::transaction(function () use ($request, $order) {
             $patient = $order->patient;
-            $gender = $patient->gender ?: 'all';
-            $ageDetail = $patient->getAgeDetailOn($order->created_at);
+            $gender = $patient ? ($patient->gender ?: 'all') : 'all';
+            $ageDetail = $patient ? $patient->getAgeDetailOn($order->created_at) : ['years' => 0];
             $age = $ageDetail['years'];
 
+            // 1. Authoritative server recalculation for all tests in the order
+            $calculatedOutputsByResultId = [];
+
+            foreach ($order->orderTests as $ot) {
+                if ($ot->result_status === 'cancelled') {
+                    continue;
+                }
+                $test = $ot->test;
+                if (!$test || $test->calculators->where('is_active', true)->isEmpty()) {
+                    continue;
+                }
+
+                $paramValues = [];
+                $paramToResult = [];
+                foreach ($ot->results as $res) {
+                    if ($res->test_parameter_id) {
+                        $pid = $res->test_parameter_id;
+                        $paramToResult[$pid] = $res;
+                        if (isset($request->results[$res->id]['value'])) {
+                            $paramValues[$pid] = $request->results[$res->id]['value'];
+                        } elseif ($res->value !== null) {
+                            $paramValues[$pid] = $res->value;
+                        } else {
+                            $paramValues[$pid] = null;
+                        }
+                    }
+                }
+
+                $calcOutputs = $this->calculatorEngine->recalculateTestCalculators($test->id, $paramValues);
+                foreach ($calcOutputs as $targetParamId => $output) {
+                    if (isset($paramToResult[$targetParamId])) {
+                        $calculatedOutputsByResultId[$paramToResult[$targetParamId]->id] = [
+                            'output' => $output,
+                            'calculator' => LabCalculator::find($output['calculator_id']),
+                            'param_values' => $paramValues,
+                        ];
+                    }
+                }
+            }
+
+            // 2. Persist submitted & calculated results
             foreach ($request->results as $resultId => $data) {
                 $result = Result::with('parameter')->findOrFail($resultId);
                 $oldValue = $result->value;
                 $newValue = $data['value'];
+                $isCalculated = false;
+                $calcStatus = null;
+                $calculatorId = null;
 
-                // Comparative reference ranges evaluation
-                $flag = 'normal';
-                
-                if (is_numeric($newValue)) {
-                    $val = floatval($newValue);
-                    
-                    // Fetch matching range configuration
-                    $range = $result->matchingRange($gender, $age);
+                // If this parameter is governed by an active calculator, enforce server calculation
+                if (isset($calculatedOutputsByResultId[$resultId])) {
+                    $calcData = $calculatedOutputsByResultId[$resultId];
+                    $calcOutput = $calcData['output'];
+                    $calculator = $calcData['calculator'];
 
-                    if ($range) {
-                        if ($range->critical_low !== null && $val <= floatval($range->critical_low)) {
-                            $flag = 'critical_low';
-                        } elseif ($range->critical_high !== null && $val >= floatval($range->critical_high)) {
-                            $flag = 'critical_high';
-                        } else {
-                            $refType = $range->reference_type ?: 'between';
-                            if ($refType === 'less_than') {
-                                if ($val >= floatval($range->normal_max)) {
-                                    $flag = 'high';
-                                }
-                            } elseif ($refType === 'less_than_equal') {
-                                if ($val > floatval($range->normal_max)) {
-                                    $flag = 'high';
-                                }
-                            } elseif ($refType === 'greater_than') {
-                                if ($val <= floatval($range->normal_min)) {
-                                    $flag = 'low';
-                                }
-                            } elseif ($refType === 'greater_than_equal') {
-                                if ($val < floatval($range->normal_min)) {
-                                    $flag = 'low';
-                                }
-                            } elseif ($refType === 'between') {
-                                if ($range->normal_min !== null && $val < floatval($range->normal_min)) {
-                                    $flag = 'low';
-                                } elseif ($range->normal_max !== null && $val > floatval($range->normal_max)) {
-                                    $flag = 'high';
-                                }
-                            }
-                        }
+                    $isCalculated = true;
+                    $calcStatus = $calcOutput['status'];
+                    $calculatorId = $calcOutput['calculator_id'];
 
-                        // Snapshot range limits on result row for the report template
-                        $result->normal_range = $range->formatted_range;
+                    if ($calcOutput['status'] === 'calculated' && $calcOutput['formatted_value'] !== null) {
+                        $newValue = $calcOutput['formatted_value'];
+                    } elseif ($calcOutput['status'] === 'pending' || $calcOutput['status'] === 'error') {
+                        // Do not keep stale calculated value if upstream inputs are missing/invalid
+                        $newValue = null;
+                    }
+
+                    // Record Calculation Provenance log
+                    if ($calculator) {
+                        CalculationProvenance::create([
+                            'result_id' => $result->id,
+                            'calculator_id' => $calculator->id,
+                            'calculator_version' => $calculator->version,
+                            'formula_snapshot' => $calculator->formula_expression,
+                            'input_snapshots' => $calcOutput['inputs_used'] ?? [],
+                            'calculated_value' => $newValue,
+                            'status' => $calcOutput['status'] === 'calculated' ? 'success' : $calcOutput['status'],
+                            'error_message' => $calcOutput['error_message'],
+                            'executed_by' => Auth::id(),
+                            'executed_at' => now(),
+                        ]);
                     }
                 }
+
+                // Reference ranges & flag evaluation
+                $flagData = $this->evaluateReferenceRangeFlag($result, $newValue, $gender, $age);
 
                 // Update result row
                 $resultUpdateData = [
                     'value' => $newValue,
-                    'flag' => $flag,
+                    'flag' => $flagData['flag'],
+                    'normal_range' => $flagData['normal_range'],
+                    'is_calculated' => $isCalculated,
+                    'calculation_status' => $calcStatus,
+                    'calculator_id' => $calculatorId,
                     'entered_by' => Auth::id(),
-                    'entered_at' => now()
+                    'entered_at' => now(),
                 ];
                 if (isset($data['comment'])) {
                     $resultUpdateData['comment'] = $data['comment'];
                 }
                 $result->update($resultUpdateData);
 
-                // Record correction audit version log if value is changed
+                // Record correction audit version log if value was changed
                 if ($oldValue !== null && $oldValue !== $newValue) {
                     ResultVersion::create([
                         'result_id' => $result->id,
                         'old_value' => $oldValue,
                         'new_value' => $newValue,
-                        'correction_reason' => $request->correction_reason ?: 'Revised result entry',
+                        'correction_reason' => $request->correction_reason ?: ($isCalculated ? 'Recalculated by formula engine' : 'Revised result entry'),
                         'corrected_by' => Auth::id(),
                     ]);
                 }
@@ -257,5 +411,58 @@ class ResultController extends Controller
         });
 
         return redirect()->route('results.entry')->with('success', 'Diagnostic results saved and submitted to Pathologist for verification.');
+    }
+
+    /**
+     * Evaluate reference range flag and formatted range for a result value.
+     */
+    protected function evaluateReferenceRangeFlag($result, $value, string $gender, int $age): array
+    {
+        $flag = 'normal';
+        $normalRange = $result->normal_range;
+
+        if (is_numeric($value)) {
+            $val = floatval($value);
+            $range = $result->matchingRange($gender, $age);
+
+            if ($range) {
+                if ($range->critical_low !== null && $val <= floatval($range->critical_low)) {
+                    $flag = 'critical_low';
+                } elseif ($range->critical_high !== null && $val >= floatval($range->critical_high)) {
+                    $flag = 'critical_high';
+                } else {
+                    $refType = $range->reference_type ?: 'between';
+                    if ($refType === 'less_than') {
+                        if ($val >= floatval($range->normal_max)) {
+                            $flag = 'high';
+                        }
+                    } elseif ($refType === 'less_than_equal') {
+                        if ($val > floatval($range->normal_max)) {
+                            $flag = 'high';
+                        }
+                    } elseif ($refType === 'greater_than') {
+                        if ($val <= floatval($range->normal_min)) {
+                            $flag = 'low';
+                        }
+                    } elseif ($refType === 'greater_than_equal') {
+                        if ($val < floatval($range->normal_min)) {
+                            $flag = 'low';
+                        }
+                    } elseif ($refType === 'between') {
+                        if ($range->normal_min !== null && $val < floatval($range->normal_min)) {
+                            $flag = 'low';
+                        } elseif ($range->normal_max !== null && $val > floatval($range->normal_max)) {
+                            $flag = 'high';
+                        }
+                    }
+                }
+                $normalRange = $range->formatted_range;
+            }
+        }
+
+        return [
+            'flag' => $flag,
+            'normal_range' => $normalRange,
+        ];
     }
 }

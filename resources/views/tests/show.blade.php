@@ -322,7 +322,25 @@
                                                             <tr data-id="{{ $param->id }}">
                                                                 <td class="drag-handle text-muted" style="cursor: move;"><i class="fas fa-grip-vertical"></i></td>
                                                                 <td class="index-num font-weight-bold">{{ $index + 1 }}</td>
-                                                                <td><strong>{{ $param->parameter_name }}</strong></td>
+                                                                <td>
+                                                                    <strong>{{ $param->parameter_name }}</strong>
+                                                                    @php
+                                                                        $pCalc = $test->calculators->firstWhere('target_parameter_id', $param->id);
+                                                                    @endphp
+                                                                    @if($pCalc && $pCalc->is_active)
+                                                                        <span class="badge badge-info-soft ml-1 font-weight-bold" title="Auto-Calculated: {{ $pCalc->display_expression }}">
+                                                                            <i class="fas fa-calculator mr-1"></i> Auto-Calculated
+                                                                        </span>
+                                                                    @elseif($pCalc)
+                                                                        <span class="badge badge-warning-soft ml-1" title="Formula Inactive: {{ $pCalc->display_expression }}">
+                                                                            <i class="fas fa-calculator mr-1"></i> Formula Inactive
+                                                                        </span>
+                                                                    @else
+                                                                        <span class="badge badge-light-soft text-muted ml-1" title="Manually entered by technician">
+                                                                            <i class="fas fa-keyboard mr-1"></i> Manual
+                                                                        </span>
+                                                                    @endif
+                                                                </td>
                                                                 <td><span class="badge badge-light-soft text-uppercase">{{ $param->result_type }}</span></td>
                                                                 <td class="font-weight-bold">{{ $param->unit ?: '—' }}</td>
                                                                 <td><span class="badge badge-pill badge-{{ $param->is_active ? 'success' : 'danger' }}-soft">{{ $param->is_active ? 'Active' : 'Inactive' }}</span></td>
@@ -375,7 +393,25 @@
                                                             <tr data-id="{{ $param->id }}">
                                                                 <td class="drag-handle text-muted" style="cursor: move;"><i class="fas fa-grip-vertical"></i></td>
                                                                 <td class="index-num font-weight-bold">{{ $index + 1 }}</td>
-                                                                <td><strong>{{ $param->parameter_name }}</strong></td>
+                                                                <td>
+                                                                    <strong>{{ $param->parameter_name }}</strong>
+                                                                    @php
+                                                                        $pCalc = $test->calculators->firstWhere('target_parameter_id', $param->id);
+                                                                    @endphp
+                                                                    @if($pCalc && $pCalc->is_active)
+                                                                        <span class="badge badge-info-soft ml-1 font-weight-bold" title="Auto-Calculated: {{ $pCalc->display_expression }}">
+                                                                            <i class="fas fa-calculator mr-1"></i> Auto-Calculated
+                                                                        </span>
+                                                                    @elseif($pCalc)
+                                                                        <span class="badge badge-warning-soft ml-1" title="Formula Inactive: {{ $pCalc->display_expression }}">
+                                                                            <i class="fas fa-calculator mr-1"></i> Formula Inactive
+                                                                        </span>
+                                                                    @else
+                                                                        <span class="badge badge-light-soft text-muted ml-1" title="Manually entered by technician">
+                                                                            <i class="fas fa-keyboard mr-1"></i> Manual
+                                                                        </span>
+                                                                    @endif
+                                                                </td>
                                                                 <td><span class="badge badge-light-soft text-uppercase">{{ $param->result_type }}</span></td>
                                                                 <td class="font-weight-bold">{{ $param->unit ?: '—' }}</td>
                                                                 <td><span class="badge badge-pill badge-{{ $param->is_active ? 'success' : 'danger' }}-soft">{{ $param->is_active ? 'Active' : 'Inactive' }}</span></td>
@@ -400,6 +436,119 @@
                             @endif
                         </div>
                     </div>
+
+                    <!-- CALCULATED PARAMETERS & FORMULAS SECTION -->
+                    @if($test->test_type === 'parameterized')
+                        <div class="card shadow-sm border-0 mt-4">
+                            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="m-0 font-weight-bold text-primary text-uppercase" style="letter-spacing: 0.5px;">
+                                        <i class="fas fa-calculator mr-2"></i> Calculated Parameters & Formulas
+                                        <span class="badge badge-primary ml-2">{{ $test->calculators->count() }}</span>
+                                    </h6>
+                                    <small class="text-muted">Database-driven clinical calculations, decimal precision, and chained formula dependencies.</small>
+                                </div>
+                                @can('settings.edit')
+                                    <button type="button" class="btn btn-primary btn-sm btn-custom px-3" onclick="openAddCalculatorDrawer()">
+                                        <i class="fas fa-plus mr-1"></i> Add Calculator
+                                    </button>
+                                @endcan
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive">
+                                    <table class="table table-custom table-hover mb-0" id="calculatorsTable">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 50px;">#</th>
+                                                <th>Target Parameter</th>
+                                                <th>Calculation Formula</th>
+                                                <th>Source Parameters</th>
+                                                <th>Decimal Precision</th>
+                                                <th>Calculation Status</th>
+                                                <th class="text-right">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="calculators-list-body">
+                                            @forelse($test->calculators as $index => $calc)
+                                                <tr data-calc-id="{{ $calc->id }}">
+                                                    <td class="font-weight-bold text-muted">{{ $index + 1 }}</td>
+                                                    <td>
+                                                        <div class="font-weight-bold text-dark">{{ $calc->targetParameter->parameter_name ?? '—' }}</div>
+                                                        <small class="text-muted">Unit: <strong class="text-dark">{{ $calc->targetParameter->unit ?: '—' }}</strong></small>
+                                                    </td>
+                                                    <td>
+                                                        <code class="p-1 px-2 rounded bg-light border text-primary font-weight-bold" style="font-size: 0.9rem;">
+                                                            {{ $calc->display_expression }}
+                                                        </code>
+                                                        <div class="text-xs text-muted mt-1">Priority: {{ $calc->calculation_priority }} &bull; v{{ $calc->version }}</div>
+                                                    </td>
+                                                    <td>
+                                                        @foreach($calc->sources as $source)
+                                                            <span class="badge badge-light border text-dark mb-1">
+                                                                <i class="fas fa-tag mr-1 text-info"></i>{{ $source->sourceParameter->parameter_name ?? "Param #{$source->source_parameter_id}" }}
+                                                            </span>
+                                                        @endforeach
+                                                    </td>
+                                                    <td>
+                                                        <span class="badge badge-light-soft font-weight-bold">
+                                                            {{ $calc->decimal_precision }} Decimals ({{ str_replace('_', ' ', ucfirst($calc->rounding_mode)) }})
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <span class="badge badge-pill badge-{{ $calc->is_active ? 'success' : 'secondary' }}-soft">
+                                                            <i class="fas fa-circle mr-1" style="font-size: 0.5rem;"></i> {{ $calc->is_active ? 'Active' : 'Inactive' }}
+                                                        </span>
+                                                    </td>
+                                                    <td class="text-right text-nowrap">
+                                                        <!-- Test Formula -->
+                                                        <button type="button" class="btn btn-sm btn-light btn-custom text-info mr-1" title="Test Formula Simulation" onclick='openTestFormulaModal({!! json_encode($calc) !!})'>
+                                                            <i class="fas fa-vial"></i> Test
+                                                        </button>
+                                                        <!-- Dependencies -->
+                                                        <button type="button" class="btn btn-sm btn-light btn-custom text-secondary mr-1" title="View Dependencies" onclick="viewCalculatorDependencies({{ $calc->id }})">
+                                                            <i class="fas fa-project-diagram"></i>
+                                                        </button>
+                                                        <!-- Version History -->
+                                                        <button type="button" class="btn btn-sm btn-light btn-custom text-secondary mr-1" title="View Formula History" onclick="viewCalculatorHistory({{ $calc->id }})">
+                                                            <i class="fas fa-history"></i>
+                                                        </button>
+                                                        @can('settings.edit')
+                                                            <!-- Edit -->
+                                                            <button type="button" class="btn btn-sm btn-light btn-custom text-primary mr-1" title="Edit Calculator" onclick='openEditCalculatorDrawer({!! json_encode($calc) !!})'>
+                                                                <i class="fas fa-edit"></i>
+                                                            </button>
+                                                            <!-- Toggle Active -->
+                                                            <form action="{{ route('calculators.toggle', [$test->id, $calc->id]) }}" method="POST" class="d-inline-block">
+                                                                @csrf
+                                                                <button type="submit" class="btn btn-sm btn-light btn-custom text-{{ $calc->is_active ? 'warning' : 'success' }} mr-1" title="{{ $calc->is_active ? 'Deactivate' : 'Activate' }}">
+                                                                    <i class="fas fa-{{ $calc->is_active ? 'toggle-on' : 'toggle-off' }}"></i>
+                                                                </button>
+                                                            </form>
+                                                            <!-- Delete -->
+                                                            <form action="{{ route('calculators.destroy', [$test->id, $calc->id]) }}" method="POST" class="d-inline-block" onsubmit="return confirm('Are you sure you want to delete this calculator? This will also remove formula version history.');">
+                                                                @csrf
+                                                                @method('DELETE')
+                                                                <button type="submit" class="btn btn-sm btn-light btn-custom text-danger" title="Delete Calculator">
+                                                                    <i class="fas fa-trash-alt"></i>
+                                                                </button>
+                                                            </form>
+                                                        @endcan
+                                                    </td>
+                                                </tr>
+                                            @empty
+                                                <tr>
+                                                    <td colspan="7" class="text-center py-4 text-muted">
+                                                        <i class="fas fa-calculator fa-2x mb-2 text-muted opacity-50 d-block"></i>
+                                                        No automated calculators configured yet for this test.
+                                                    </td>
+                                                </tr>
+                                            @endforelse
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
                 </div>
 
                 <!-- Reference Ranges Tab -->
@@ -867,6 +1016,295 @@
     </div>
 </div>
 
+<!-- ==================== SLIDE-OVER DRAWER FOR CALCULATOR BUILDER ==================== -->
+<div class="drawer-backdrop" id="calcDrawerBackdrop" onclick="closeCalculatorDrawer()"></div>
+<div class="drawer drawer-wide" id="calculatorDrawer">
+    <div class="p-4 d-flex justify-content-between align-items-center border-bottom border-secondary">
+        <div>
+            <h5 class="m-0 font-weight-bold text-white" id="calcDrawerTitle">
+                <i class="fas fa-calculator mr-2 text-primary"></i> Add Calculator
+            </h5>
+            <small class="text-white-50">Build and validate database-driven calculation formula</small>
+        </div>
+        <button type="button" class="close text-white" onclick="closeCalculatorDrawer()">&times;</button>
+    </div>
+    <div class="p-4">
+        <form id="calculatorForm" method="POST" action="{{ route('calculators.store', $test->id) }}">
+            @csrf
+            <input type="hidden" name="_method" id="calcFormMethod" value="POST">
+            <input type="hidden" name="calculator_id" id="calc_id" value="">
+
+            <!-- Calculator Name -->
+            <div class="form-group mb-3">
+                <label class="text-white-50 small font-weight-bold">Calculator Name *</label>
+                <input type="text" name="name" id="calc_name" class="form-control bg-dark border-secondary text-white" placeholder="e.g. Indirect Bilirubin" required>
+            </div>
+
+            <!-- Laboratory Test (Read-only) -->
+            <div class="form-group mb-3">
+                <label class="text-white-50 small font-weight-bold">Laboratory Test</label>
+                <input type="text" class="form-control bg-dark border-secondary text-white-50" value="{{ $test->test_name }} ({{ $test->test_code }})" readonly>
+            </div>
+
+            <!-- Target Parameter -->
+            <div class="form-group mb-3">
+                <label class="text-white-50 small font-weight-bold">Target Parameter (To Calculate) *</label>
+                <select name="target_parameter_id" id="calc_target_param" class="form-control bg-dark border-secondary text-white" required onchange="onTargetParamChanged()">
+                    <option value="">-- Select Target Parameter --</option>
+                    @foreach($test->parameters as $p)
+                        <option value="{{ $p->id }}" data-name="{{ $p->parameter_name }}" data-unit="{{ $p->unit }}">
+                            {{ $p->parameter_name }} ({{ $p->unit ?: 'no unit' }})
+                        </option>
+                    @endforeach
+                </select>
+                <small class="text-muted d-block mt-1">Select the parameter whose value will be computed automatically by this formula.</small>
+            </div>
+
+            <!-- Source Parameter Insertion -->
+            <div class="form-group mb-3">
+                <label class="text-white-50 small font-weight-bold d-flex justify-content-between align-items-center">
+                    <span>Source Parameters (Click to Insert)</span>
+                    <span class="badge badge-secondary text-xs">{{ $test->parameters->count() }} parameters</span>
+                </label>
+                <div class="p-2 bg-dark rounded border border-secondary" style="max-height: 120px; overflow-y: auto;">
+                    @foreach($test->parameters as $p)
+                        <button type="button" class="btn btn-outline-info btn-xs mr-1 mb-1 font-weight-bold"
+                                onclick="insertFormulaToken('[PARAM:{{ $p->id }}]', '{{ addslashes($p->parameter_name) }}')">
+                            <i class="fas fa-plus-circle mr-1"></i> {{ $p->parameter_name }}
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+
+            <!-- Operator and Function Keypad -->
+            <div class="form-group mb-2">
+                <label class="text-white-50 small font-weight-bold">Operators & Approved Functions</label>
+                <div class="d-flex flex-wrap gap-1 mb-1">
+                    <button type="button" class="btn btn-secondary btn-sm px-2 font-weight-bold" onclick="insertFormulaToken(' + ')">+</button>
+                    <button type="button" class="btn btn-secondary btn-sm px-2 font-weight-bold" onclick="insertFormulaToken(' - ')">−</button>
+                    <button type="button" class="btn btn-secondary btn-sm px-2 font-weight-bold" onclick="insertFormulaToken(' * ')">×</button>
+                    <button type="button" class="btn btn-secondary btn-sm px-2 font-weight-bold" onclick="insertFormulaToken(' / ')">÷</button>
+                    <button type="button" class="btn btn-secondary btn-sm px-2 font-weight-bold" onclick="insertFormulaToken('(')">(</button>
+                    <button type="button" class="btn btn-secondary btn-sm px-2 font-weight-bold" onclick="insertFormulaToken(')')">)</button>
+                    <button type="button" class="btn btn-secondary btn-sm px-2 font-weight-bold" onclick="insertFormulaToken(' ^ ')">^</button>
+                    <button type="button" class="btn btn-secondary btn-sm px-2 font-weight-bold" onclick="insertFormulaToken(', ')">,</button>
+                    <button type="button" class="btn btn-dark btn-sm px-2 border-secondary font-weight-bold text-info" onclick="insertFormulaToken('ROUND(', '', true)">ROUND(x, d)</button>
+                    <button type="button" class="btn btn-dark btn-sm px-2 border-secondary font-weight-bold text-info" onclick="insertFormulaToken('ABS(', '', true)">ABS(x)</button>
+                    <button type="button" class="btn btn-dark btn-sm px-2 border-secondary font-weight-bold text-info" onclick="insertFormulaToken('SQRT(', '', true)">SQRT(x)</button>
+                    <button type="button" class="btn btn-dark btn-sm px-2 border-secondary font-weight-bold text-info" onclick="insertFormulaToken('MIN(', '', true)">MIN(a, b)</button>
+                    <button type="button" class="btn btn-dark btn-sm px-2 border-secondary font-weight-bold text-info" onclick="insertFormulaToken('MAX(', '', true)">MAX(a, b)</button>
+                    <button type="button" class="btn btn-dark btn-sm px-2 border-secondary font-weight-bold text-info" onclick="insertFormulaToken('POW(', '', true)">POW(b, e)</button>
+                    <button type="button" class="btn btn-outline-danger btn-sm px-2 ml-auto" onclick="clearFormulaExpression()" title="Clear formula">Clear</button>
+                </div>
+            </div>
+
+            <!-- Formula Expression Editor -->
+            <div class="form-group mb-3">
+                <label class="text-white-50 small font-weight-bold">Formula Definition (Expression) *</label>
+                <textarea name="formula_expression" id="calc_formula_expression" rows="3" class="form-control bg-dark border-secondary text-white font-monospace" placeholder="e.g. [PARAM:36] - [PARAM:37]" required oninput="onFormulaInputChanged()"></textarea>
+                <small class="text-muted d-block mt-1">Stores stable parameter IDs: <code>[PARAM:id]</code>. Never relies on volatile parameter display names.</small>
+            </div>
+
+            <!-- Live Formula Preview -->
+            <div class="form-group mb-3">
+                <label class="text-white-50 small font-weight-bold">Live Formula Preview</label>
+                <div id="calc_formula_preview" class="p-2 rounded bg-dark border border-secondary text-success font-weight-bold" style="min-height: 40px; word-break: break-all;">
+                    <span class="text-muted font-italic font-weight-normal">Formula preview will appear here as you construct...</span>
+                </div>
+                <div id="calc_validation_alert" class="mt-2 text-xs" style="display: none;"></div>
+            </div>
+
+            <!-- Precision, Rounding & Priority Grid -->
+            <div class="row">
+                <div class="col-6">
+                    <div class="form-group mb-3">
+                        <label class="text-white-50 small font-weight-bold">Decimal Precision</label>
+                        <input type="number" name="decimal_precision" id="calc_precision" class="form-control bg-dark border-secondary text-white" min="0" max="6" value="2" required>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="form-group mb-3">
+                        <label class="text-white-50 small font-weight-bold">Rounding Mode</label>
+                        <select name="rounding_mode" id="calc_rounding" class="form-control bg-dark border-secondary text-white">
+                            <option value="half_up">Half Up (Standard)</option>
+                            <option value="half_even">Half Even (Bankers)</option>
+                            <option value="floor">Floor (Truncate down)</option>
+                            <option value="ceil">Ceil (Round up)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-6">
+                    <div class="form-group mb-3">
+                        <label class="text-white-50 small font-weight-bold">Priority Order</label>
+                        <input type="number" name="calculation_priority" id="calc_priority" class="form-control bg-dark border-secondary text-white" min="1" max="100" value="1" required>
+                        <small class="text-muted d-block">Lower numbers run first (e.g. 1 before 2 for chained formulas).</small>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="form-group mb-3">
+                        <label class="text-white-50 small font-weight-bold d-block">Status</label>
+                        <div class="custom-control custom-switch mt-2">
+                            <input type="checkbox" name="is_active" class="custom-control-input" id="calc_is_active" value="1" checked>
+                            <label class="custom-control-label text-white" for="calc_is_active">Enable Automatic Calculation</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Change Summary (Only shown when editing) -->
+            <div class="form-group mb-3" id="calc_change_summary_group" style="display: none;">
+                <label class="text-white-50 small font-weight-bold">Change Reason / Audit Summary</label>
+                <input type="text" name="change_summary" id="calc_change_summary" class="form-control bg-dark border-secondary text-white" placeholder="e.g. Updated formula to reflect revised clinical reference guidelines">
+            </div>
+
+            <!-- Description -->
+            <div class="form-group mb-3">
+                <label class="text-white-50 small font-weight-bold">Clinical Notes / Literature Reference</label>
+                <textarea name="description" id="calc_description" rows="2" class="form-control bg-dark border-secondary text-white" placeholder="Optional notes for pathologist or administrative review..."></textarea>
+            </div>
+
+            <!-- Drawer Action Buttons -->
+            <div class="mt-4 border-top border-secondary pt-3 d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-outline-info btn-sm px-3" onclick="testCurrentDrawerFormula()">
+                    <i class="fas fa-vial mr-1"></i> Test Formula
+                </button>
+                <div>
+                    <button type="button" class="btn btn-secondary btn-sm px-3 mr-2" onclick="closeCalculatorDrawer()">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm px-4 font-weight-bold" id="calcDrawerSubmitBtn">Save Calculator</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== MODAL: TEST FORMULA SIMULATION ==================== -->
+<div class="modal fade" id="testFormulaModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title font-weight-bold">
+                    <i class="fas fa-vial mr-2"></i> Test Calculator Formula Simulation
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="alert alert-light border mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="text-muted text-xs text-uppercase font-weight-bold">Target Parameter</span>
+                            <h6 class="font-weight-bold text-dark mb-0" id="testModalTargetName">—</h6>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-muted text-xs text-uppercase font-weight-bold">Settings</span>
+                            <div class="text-sm font-weight-bold text-dark" id="testModalSettingsSummary">—</div>
+                        </div>
+                    </div>
+                    <hr class="my-2">
+                    <div>
+                        <span class="text-muted text-xs text-uppercase font-weight-bold">Formula</span>
+                        <div class="font-monospace text-primary font-weight-bold mt-1" id="testModalFormulaDisplay">—</div>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm border mb-3">
+                    <div class="card-header bg-light py-2">
+                        <h6 class="m-0 font-weight-bold text-dark text-sm">
+                            <i class="fas fa-keyboard mr-1 text-primary"></i> Simulation Sample Values
+                        </h6>
+                    </div>
+                    <div class="card-body p-3">
+                        <p class="text-muted small mb-3">Enter sample numeric inputs to test calculation output, precision, rounding, and edge cases (e.g. division by zero).</p>
+                        <form id="testFormulaInputsForm">
+                            <div class="row" id="testFormulaInputsContainer">
+                                <!-- Dynamically populated parameter input fields -->
+                            </div>
+                        </form>
+                        <div class="text-right mt-2">
+                            <button type="button" class="btn btn-info btn-sm px-4 font-weight-bold" id="btnExecuteSimulation" onclick="executeFormulaSimulation()">
+                                <i class="fas fa-play mr-1"></i> Run Calculation Test
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Simulation Output Box -->
+                <div id="testSimulationResultBox" style="display: none;">
+                    <div class="card border-0 shadow-sm" id="testResultCard">
+                        <div class="card-body p-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="font-weight-bold text-uppercase text-xs" id="testResultStatusBadge">Result Status</span>
+                                <span class="text-xs text-muted" id="testTimestamp">Just now</span>
+                            </div>
+                            <div class="d-flex align-items-baseline">
+                                <div class="display-4 font-weight-bold mr-3" id="testResultValueDisplay">0.00</div>
+                                <div class="text-muted font-weight-bold" id="testResultUnitDisplay">unit</div>
+                            </div>
+                            <div id="testResultErrorAlert" class="alert alert-danger py-2 px-3 mt-2 text-sm" style="display: none;"></div>
+                            <div class="mt-2 text-xs text-muted" id="testResultDetails"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-secondary py-2 px-3 mb-0 text-xs text-muted">
+                    <i class="fas fa-shield-alt mr-1 text-info"></i> Simulation only: No clinical records, patient orders, or released diagnostic reports will be modified.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL: FORMULA DEPENDENCIES ==================== -->
+<div class="modal fade" id="dependenciesModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-md" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title font-weight-bold">
+                    <i class="fas fa-project-diagram mr-2 text-primary"></i> Parameter Dependencies
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body p-4" id="dependenciesModalBody">
+                <div class="text-center py-4 text-muted">
+                    <i class="fas fa-spinner fa-spin fa-2x"></i>
+                    <p class="mt-2 mb-0">Loading dependency hierarchy...</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL: FORMULA VERSION HISTORY ==================== -->
+<div class="modal fade" id="formulaHistoryModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title font-weight-bold">
+                    <i class="fas fa-history mr-2 text-primary"></i> Formula Version History & Provenance
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body p-4" id="formulaHistoryModalBody">
+                <div class="text-center py-4 text-muted">
+                    <i class="fas fa-spinner fa-spin fa-2x"></i>
+                    <p class="mt-2 mb-0">Loading formula version audit history...</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- ==================== PRICING UPDATE MODAL ==================== -->
 <div class="modal fade" id="priceChangeModal" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog" role="document">
@@ -1117,6 +1555,14 @@
     .drawer.open {
         right: 0;
     }
+    .drawer-wide {
+        width: 520px;
+        right: -540px;
+        max-width: 95vw;
+    }
+    .drawer-wide.open {
+        right: 0;
+    }
     .drawer-backdrop {
         position: fixed;
         top: 0;
@@ -1132,6 +1578,15 @@
     }
     .btn-custom {
         border-radius: 0.5rem;
+    }
+    .btn-xs {
+        padding: 0.2rem 0.45rem;
+        font-size: 0.75rem;
+        line-height: 1.2;
+        border-radius: 0.25rem;
+    }
+    .font-monospace {
+        font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
     }
 </style>
 
@@ -1694,6 +2149,498 @@
                 }
             });
         });
+
+        // Intercept Calculator Form submission
+        $('#calculatorForm').on('submit', function(e) {
+            e.preventDefault();
+            const form = $(this);
+            const submitBtn = $('#calcDrawerSubmitBtn');
+            const originalBtnText = submitBtn.text();
+
+            submitBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Saving Calculator...');
+
+            $.ajax({
+                url: form.attr('action'),
+                type: 'POST',
+                data: form.serialize(),
+                dataType: 'json',
+                headers: {
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                },
+                success: function(res) {
+                    submitBtn.prop('disabled', false).text(originalBtnText);
+                    if (res.success) {
+                        closeCalculatorDrawer();
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Success',
+                            text: res.message,
+                            timer: 1500,
+                            showConfirmButton: false
+                        }).then(() => {
+                            window.location.reload();
+                        });
+                    }
+                },
+                error: function(xhr) {
+                    submitBtn.prop('disabled', false).text(originalBtnText);
+                    let errMsg = 'Failed to save calculator.';
+                    if (xhr.responseJSON && xhr.responseJSON.message) {
+                        errMsg = xhr.responseJSON.message;
+                    }
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Validation Failed',
+                        text: errMsg
+                    });
+                }
+            });
+        });
     });
+
+    // ==========================================
+    // CALCULATOR BUILDER & FORMULA ENGINE SCRIPTS
+    // ==========================================
+    const testParametersMap = {
+        @foreach($test->parameters as $p)
+            {{ $p->id }}: { id: {{ $p->id }}, name: "{{ addslashes($p->parameter_name) }}", unit: "{{ addslashes($p->unit ?? '') }}" },
+        @endforeach
+    };
+
+    let activeSimulationSources = [];
+
+    function openAddCalculatorDrawer() {
+        document.getElementById('calcDrawerTitle').innerHTML = '<i class="fas fa-calculator mr-2 text-primary"></i> Add Calculator';
+        document.getElementById('calcDrawerSubmitBtn').innerText = 'Save Calculator';
+        document.getElementById('calculatorForm').action = "{{ route('calculators.store', $test->id) }}";
+        document.getElementById('calcFormMethod').value = 'POST';
+        document.getElementById('calc_id').value = '';
+        document.getElementById('calc_name').value = '';
+        document.getElementById('calc_target_param').value = '';
+        document.getElementById('calc_formula_expression').value = '';
+        document.getElementById('calc_precision').value = 2;
+        document.getElementById('calc_rounding').value = 'half_up';
+        document.getElementById('calc_priority').value = 1;
+        document.getElementById('calc_is_active').checked = true;
+        document.getElementById('calc_description').value = '';
+        document.getElementById('calc_change_summary_group').style.display = 'none';
+        document.getElementById('calc_validation_alert').style.display = 'none';
+
+        updateFormulaLivePreview();
+
+        document.getElementById('calculatorDrawer').classList.add('open');
+        document.getElementById('calcDrawerBackdrop').classList.add('open');
+    }
+
+    function openEditCalculatorDrawer(calc) {
+        document.getElementById('calcDrawerTitle').innerHTML = '<i class="fas fa-calculator mr-2 text-primary"></i> Edit Calculator: ' + calc.name;
+        document.getElementById('calcDrawerSubmitBtn').innerText = 'Update Calculator';
+        document.getElementById('calculatorForm').action = "{{ url('tests/' . $test->id . '/calculators') }}/" + calc.id;
+        document.getElementById('calcFormMethod').value = 'PUT';
+        document.getElementById('calc_id').value = calc.id;
+        document.getElementById('calc_name').value = calc.name;
+        document.getElementById('calc_target_param').value = calc.target_parameter_id;
+        document.getElementById('calc_formula_expression').value = calc.formula_expression;
+        document.getElementById('calc_precision').value = calc.decimal_precision || 2;
+        document.getElementById('calc_rounding').value = calc.rounding_mode || 'half_up';
+        document.getElementById('calc_priority').value = calc.calculation_priority || 1;
+        document.getElementById('calc_is_active').checked = Boolean(calc.is_active);
+        document.getElementById('calc_description').value = calc.description || '';
+        document.getElementById('calc_change_summary_group').style.display = 'block';
+        document.getElementById('calc_change_summary').value = '';
+        document.getElementById('calc_validation_alert').style.display = 'none';
+
+        updateFormulaLivePreview();
+
+        document.getElementById('calculatorDrawer').classList.add('open');
+        document.getElementById('calcDrawerBackdrop').classList.add('open');
+    }
+
+    function closeCalculatorDrawer() {
+        document.getElementById('calculatorDrawer').classList.remove('open');
+        document.getElementById('calcDrawerBackdrop').classList.remove('open');
+    }
+
+    function insertFormulaToken(token, paramName, isFunction) {
+        const textarea = document.getElementById('calc_formula_expression');
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        const val = textarea.value;
+
+        textarea.value = val.substring(0, start) + token + val.substring(end);
+        textarea.focus();
+        const nextPos = start + token.length;
+        textarea.setSelectionRange(nextPos, nextPos);
+
+        onFormulaInputChanged();
+    }
+
+    function clearFormulaExpression() {
+        document.getElementById('calc_formula_expression').value = '';
+        onFormulaInputChanged();
+    }
+
+    function onFormulaInputChanged() {
+        updateFormulaLivePreview();
+    }
+
+    function onTargetParamChanged() {
+        updateFormulaLivePreview();
+    }
+
+    function updateFormulaLivePreview() {
+        const rawExpr = document.getElementById('calc_formula_expression').value;
+        const previewEl = document.getElementById('calc_formula_preview');
+        const alertEl = document.getElementById('calc_validation_alert');
+        const targetId = parseInt(document.getElementById('calc_target_param').value, 10);
+
+        if (!rawExpr.trim()) {
+            previewEl.innerHTML = '<span class="text-muted font-italic font-weight-normal">Formula preview will appear here as you construct...</span>';
+            alertEl.style.display = 'none';
+            return;
+        }
+
+        let hasSelfReference = false;
+        const rendered = rawExpr.replace(/\[(?:PARAM|P):(\d+)\]/gi, function(match, idStr) {
+            const id = parseInt(idStr, 10);
+            if (targetId && id === targetId) {
+                hasSelfReference = true;
+                return '<span class="badge badge-danger text-white py-1 px-2 mx-1"><i class="fas fa-exclamation-circle mr-1"></i> ' + (testParametersMap[id] ? testParametersMap[id].name : 'Param #' + id) + ' (SELF)</span>';
+            }
+            if (testParametersMap[id]) {
+                return '<span class="badge badge-info text-white py-1 px-2 mx-1"><i class="fas fa-tag mr-1"></i> ' + testParametersMap[id].name + '</span>';
+            }
+            return '<span class="badge badge-warning text-dark py-1 px-2 mx-1">Param #' + id + '</span>';
+        });
+
+        previewEl.innerHTML = rendered;
+
+        if (hasSelfReference) {
+            alertEl.className = 'mt-2 text-xs alert alert-danger py-1 px-2';
+            alertEl.innerHTML = '<i class="fas fa-times-circle mr-1"></i> Self-reference error: Target parameter cannot reference itself in the formula.';
+            alertEl.style.display = 'block';
+        } else {
+            alertEl.style.display = 'none';
+        }
+    }
+
+    function testCurrentDrawerFormula() {
+        const rawExpr = document.getElementById('calc_formula_expression').value;
+        if (!rawExpr.trim()) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'No Formula Entered',
+                text: 'Please define an expression before running simulation testing.'
+            });
+            return;
+        }
+
+        const targetSelect = document.getElementById('calc_target_param');
+        const targetId = targetSelect.value;
+        const targetName = targetSelect.options[targetSelect.selectedIndex]?.text || 'Target Parameter';
+        const precision = document.getElementById('calc_precision').value || 2;
+        const rounding = document.getElementById('calc_rounding').value || 'half_up';
+
+        setupAndOpenTestModal(targetName, rawExpr, precision, rounding, targetId);
+    }
+
+    function openTestFormulaModal(calc) {
+        setupAndOpenTestModal(
+            calc.target_parameter?.parameter_name || ('Param #' + calc.target_parameter_id),
+            calc.formula_expression,
+            calc.decimal_precision || 2,
+            calc.rounding_mode || 'half_up',
+            calc.target_parameter_id
+        );
+    }
+
+    function setupAndOpenTestModal(targetName, formulaExpr, precision, rounding, targetId) {
+        document.getElementById('testModalTargetName').innerText = targetName;
+        document.getElementById('testModalSettingsSummary').innerText = precision + ' Decimals (' + rounding.replace('_', ' ') + ')';
+
+        // Extract source IDs from formulaExpr
+        const sourceIds = [];
+        const regex = /\[(?:PARAM|P):(\d+)\]/gi;
+        let match;
+        while ((match = regex.exec(formulaExpr)) !== null) {
+            const id = parseInt(match[1], 10);
+            if (!sourceIds.includes(id)) {
+                sourceIds.push(id);
+            }
+        }
+
+        // Render readable formula
+        let readable = formulaExpr.replace(/\[(?:PARAM|P):(\d+)\]/gi, function(m, idStr) {
+            const id = parseInt(idStr, 10);
+            return testParametersMap[id] ? '[' + testParametersMap[id].name + ']' : m;
+        });
+        document.getElementById('testModalFormulaDisplay').innerText = readable;
+
+        // Render input fields
+        const container = document.getElementById('testFormulaInputsContainer');
+        container.innerHTML = '';
+        activeSimulationSources = sourceIds;
+
+        if (sourceIds.length === 0) {
+            container.innerHTML = '<div class="col-12 text-muted">No source parameters found in formula.</div>';
+        } else {
+            sourceIds.forEach(id => {
+                const p = testParametersMap[id];
+                const pName = p ? p.name : ('Param #' + id);
+                const pUnit = p && p.unit ? p.unit : '';
+
+                const col = document.createElement('div');
+                col.className = 'col-md-6 mb-3';
+                col.innerHTML = `
+                    <label class="font-weight-bold text-dark text-xs mb-1">
+                        ${pName} ${pUnit ? '<span class="text-muted">(' + pUnit + ')</span>' : ''}
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <input type="number" step="any" class="form-control simulation-param-input"
+                               id="sim_param_${id}" data-param-id="${id}" placeholder="e.g. 1.5">
+                        ${pUnit ? '<div class="input-group-append"><span class="input-group-text bg-light text-xs font-weight-bold">' + pUnit + '</span></div>' : ''}
+                    </div>
+                `;
+                container.appendChild(col);
+            });
+        }
+
+        // Store formula context in modal dataset
+        const modal = document.getElementById('testFormulaModal');
+        modal.dataset.formula = formulaExpr;
+        modal.dataset.targetId = targetId || '';
+        modal.dataset.precision = precision;
+        modal.dataset.rounding = rounding;
+
+        // Reset output box
+        document.getElementById('testSimulationResultBox').style.display = 'none';
+        document.getElementById('testResultErrorAlert').style.display = 'none';
+
+        $('#testFormulaModal').modal('show');
+    }
+
+    function executeFormulaSimulation() {
+        const modal = document.getElementById('testFormulaModal');
+        const formula = modal.dataset.formula;
+        const targetId = modal.dataset.targetId;
+        const precision = modal.dataset.precision;
+        const rounding = modal.dataset.rounding;
+
+        const sampleValues = {};
+        activeSimulationSources.forEach(id => {
+            const input = document.getElementById('sim_param_' + id);
+            if (input && input.value !== '') {
+                sampleValues[id] = input.value;
+            }
+        });
+
+        const btn = document.getElementById('btnExecuteSimulation');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Calculating...';
+
+        $.ajax({
+            url: "{{ route('calculators.test-formula', $test->id) }}",
+            type: 'POST',
+            data: {
+                formula_expression: formula,
+                target_parameter_id: targetId,
+                decimal_precision: precision,
+                rounding_mode: rounding,
+                sample_values: sampleValues
+            },
+            headers: {
+                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+            },
+            success: function(res) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-play mr-1"></i> Run Calculation Test';
+                renderSimulationResults(res);
+            },
+            error: function(xhr) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-play mr-1"></i> Run Calculation Test';
+                const res = xhr.responseJSON || { success: false, status: 'error', error_message: 'Server calculation failure' };
+                renderSimulationResults(res);
+            }
+        });
+    }
+
+    function renderSimulationResults(res) {
+        const box = document.getElementById('testSimulationResultBox');
+        const card = document.getElementById('testResultCard');
+        const statusBadge = document.getElementById('testResultStatusBadge');
+        const valueDisplay = document.getElementById('testResultValueDisplay');
+        const unitDisplay = document.getElementById('testResultUnitDisplay');
+        const errorAlert = document.getElementById('testResultErrorAlert');
+        const detailsEl = document.getElementById('testResultDetails');
+
+        box.style.display = 'block';
+
+        if (res.status === 'calculated') {
+            card.className = 'card border-success shadow-sm bg-light-green';
+            statusBadge.className = 'badge badge-success px-2 py-1';
+            statusBadge.innerText = 'CALCULATED SUCCESSFULLY';
+            valueDisplay.className = 'display-4 font-weight-bold text-success mr-3';
+            valueDisplay.innerText = res.formatted_value;
+            unitDisplay.innerText = '';
+            errorAlert.style.display = 'none';
+
+            let usedSummary = [];
+            if (res.inputs_used) {
+                for (const [id, val] of Object.entries(res.inputs_used)) {
+                    const pName = testParametersMap[id] ? testParametersMap[id].name : 'Param #' + id;
+                    usedSummary.push(`<strong>${pName}</strong>: ${val}`);
+                }
+            }
+            detailsEl.innerHTML = 'Inputs evaluated: ' + (usedSummary.length ? usedSummary.join(' &bull; ') : 'None') +
+                ' &bull; Precision: ' + res.precision + ' decimals &bull; Rounding: ' + res.rounding_mode;
+        } else if (res.status === 'pending') {
+            card.className = 'card border-warning shadow-sm bg-light-yellow';
+            statusBadge.className = 'badge badge-warning text-dark px-2 py-1';
+            statusBadge.innerText = 'PENDING INPUTS';
+            valueDisplay.className = 'display-4 font-weight-bold text-warning mr-3';
+            valueDisplay.innerText = '—';
+            errorAlert.className = 'alert alert-warning py-2 px-3 mt-2 text-sm';
+            errorAlert.innerHTML = '<i class="fas fa-clock mr-1"></i> ' + (res.error_message || 'Waiting for required source inputs.');
+            errorAlert.style.display = 'block';
+            detailsEl.innerHTML = 'Missing parameter(s): #' + (res.missing_parameters ? res.missing_parameters.join(', #') : '');
+        } else {
+            card.className = 'card border-danger shadow-sm bg-light-red';
+            statusBadge.className = 'badge badge-danger px-2 py-1';
+            statusBadge.innerText = 'CALCULATION ERROR';
+            valueDisplay.className = 'display-4 font-weight-bold text-danger mr-3';
+            valueDisplay.innerText = 'ERR';
+            errorAlert.className = 'alert alert-danger py-2 px-3 mt-2 text-sm';
+            errorAlert.innerHTML = '<i class="fas fa-exclamation-triangle mr-1"></i> ' + (res.error_message || res.message || 'Syntax or numerical calculation error.');
+            errorAlert.style.display = 'block';
+            detailsEl.innerHTML = 'Check mathematical expression, parentheses, and division by zero.';
+        }
+    }
+
+    function viewCalculatorDependencies(calcId) {
+        $('#dependenciesModal').modal('show');
+        const body = document.getElementById('dependenciesModalBody');
+        body.innerHTML = '<div class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin fa-2x"></i><p class="mt-2 mb-0">Loading dependency hierarchy...</p></div>';
+
+        $.ajax({
+            url: "{{ url('tests/' . $test->id . '/calculators') }}/" + calcId + "/dependencies",
+            type: 'GET',
+            dataType: 'json',
+            success: function(res) {
+                if (!res.success) {
+                    body.innerHTML = '<div class="alert alert-danger">Failed to load dependencies.</div>';
+                    return;
+                }
+
+                let sourcesHtml = res.sources.map(s => `
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2">
+                        <span><i class="fas fa-arrow-right text-info mr-2"></i><strong>${s.name}</strong></span>
+                        <span class="badge badge-light border">${s.unit || 'no unit'}</span>
+                    </li>
+                `).join('');
+
+                let upstreamHtml = res.upstream_calculators.length ? res.upstream_calculators.map(c => `
+                    <span class="badge badge-secondary p-2 mr-1 mb-1 font-weight-bold">
+                        <i class="fas fa-calculator mr-1"></i>${c.name} (${c.target})
+                    </span>
+                `).join('') : '<span class="text-muted text-sm font-italic">No upstream calculators (all inputs are manually entered).</span>';
+
+                let downstreamHtml = res.downstream_calculators.length ? res.downstream_calculators.map(c => `
+                    <span class="badge badge-primary p-2 mr-1 mb-1 font-weight-bold">
+                        <i class="fas fa-calculator mr-1"></i>${c.name} (${c.target})
+                    </span>
+                `).join('') : '<span class="text-muted text-sm font-italic">No downstream calculators depend on this parameter.</span>';
+
+                body.innerHTML = `
+                    <div class="mb-3 border-bottom pb-2">
+                        <span class="text-muted text-xs text-uppercase font-weight-bold">Target Parameter</span>
+                        <h5 class="font-weight-bold text-primary mt-1 mb-0">${res.calculator.target}</h5>
+                        <code class="d-inline-block mt-1 font-weight-bold text-dark">${res.calculator.formula}</code>
+                    </div>
+
+                    <div class="mb-3">
+                        <h6 class="font-weight-bold text-dark text-xs text-uppercase mb-2">Direct Source Parameters (Inputs)</h6>
+                        <ul class="list-group shadow-none border">
+                            ${sourcesHtml}
+                        </ul>
+                    </div>
+
+                    <div class="mb-3">
+                        <h6 class="font-weight-bold text-dark text-xs text-uppercase mb-1">Upstream Calculators Feeding This Formula</h6>
+                        <div class="mt-2">${upstreamHtml}</div>
+                    </div>
+
+                    <div>
+                        <h6 class="font-weight-bold text-dark text-xs text-uppercase mb-1">Downstream Calculators Depending on This Output</h6>
+                        <div class="mt-2">${downstreamHtml}</div>
+                    </div>
+                `;
+            },
+            error: function() {
+                body.innerHTML = '<div class="alert alert-danger">Error retrieving calculator dependencies.</div>';
+            }
+        });
+    }
+
+    function viewCalculatorHistory(calcId) {
+        $('#formulaHistoryModal').modal('show');
+        const body = document.getElementById('formulaHistoryModalBody');
+        body.innerHTML = '<div class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin fa-2x"></i><p class="mt-2 mb-0">Loading formula version audit history...</p></div>';
+
+        $.ajax({
+            url: "{{ url('tests/' . $test->id . '/calculators') }}/" + calcId + "/history",
+            type: 'GET',
+            dataType: 'json',
+            success: function(res) {
+                if (!res.success || !res.versions.length) {
+                    body.innerHTML = '<div class="alert alert-info">No formula version records found.</div>';
+                    return;
+                }
+
+                let rows = res.versions.map(v => `
+                    <tr>
+                        <td class="font-weight-bold text-center">v${v.version}</td>
+                        <td>
+                            <code class="text-primary font-weight-bold">${v.display_expression}</code>
+                            ${v.change_summary ? '<div class="text-xs text-muted mt-1"><i class="fas fa-comment mr-1"></i>' + v.change_summary + '</div>' : ''}
+                        </td>
+                        <td>${v.decimal_precision} Decimals (${v.rounding_mode})</td>
+                        <td>${v.created_by}</td>
+                        <td class="text-muted text-sm">${v.created_at}</td>
+                    </tr>
+                `).join('');
+
+                body.innerHTML = `
+                    <div class="mb-3 pb-2 border-bottom d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="text-muted text-xs text-uppercase font-weight-bold">Calculator Name</span>
+                            <h5 class="font-weight-bold text-dark mb-0">${res.calculator_name}</h5>
+                        </div>
+                        <span class="badge badge-info px-3 py-2 font-weight-bold">Current: v${res.current_version}</span>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover mb-0 text-sm">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th style="width: 70px;" class="text-center">Version</th>
+                                    <th>Formula Snapshot</th>
+                                    <th>Precision</th>
+                                    <th>Changed By</th>
+                                    <th>Date & Time</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${rows}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            },
+            error: function() {
+                body.innerHTML = '<div class="alert alert-danger">Error retrieving formula history.</div>';
+            }
+        });
+    }
 </script>
 @endsection

@@ -75,4 +75,9 @@ class Test extends Model
     {
         return $this->hasMany(OrderTest::class);
     }
+
+    public function calculators(): HasMany
+    {
+        return $this->hasMany(LabCalculator::class)->orderBy('calculation_priority');
+    }
 }

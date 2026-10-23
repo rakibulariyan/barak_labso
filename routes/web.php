@@ -45,6 +45,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/results/entry', [\App\Http\Controllers\ResultController::class, 'entry'])->name('results.entry');
     Route::get('/results/entry/{orderId}', [\App\Http\Controllers\ResultController::class, 'editResult'])->name('results.edit');
     Route::post('/results/entry/{orderId}', [\App\Http\Controllers\ResultController::class, 'storeResult'])->name('results.store');
+    Route::post('/results/{orderId}/calculate-ajax', [\App\Http\Controllers\ResultController::class, 'calculateAjax'])->name('results.calculate-ajax');
     // Laboratory Verification & Reports
     Route::get('/reports/verification', [\App\Http\Controllers\VerificationController::class, 'verificationQueue'])->name('reports.verification');
     Route::get('/reports/verification/{orderId}', [\App\Http\Controllers\VerificationController::class, 'review'])->name('reports.review');
@@ -173,6 +174,15 @@ Route::middleware('auth')->group(function () {
     Route::put('/tests/matrix-columns/{colId}', [\App\Http\Controllers\TestController::class, 'updateMatrixColumn'])->name('tests.update-matrix-column');
     Route::delete('/tests/matrix-columns/{colId}', [\App\Http\Controllers\TestController::class, 'deleteMatrixColumn'])->name('tests.delete-matrix-column');
     Route::post('/tests/matrix-columns/reorder', [\App\Http\Controllers\TestController::class, 'reorderMatrixColumns'])->name('tests.reorder-matrix-columns');
+
+    // Laboratory Test Calculators & Formula Engine
+    Route::post('/tests/{id}/calculators', [\App\Http\Controllers\CalculatorController::class, 'store'])->name('calculators.store');
+    Route::put('/tests/{id}/calculators/{calculatorId}', [\App\Http\Controllers\CalculatorController::class, 'update'])->name('calculators.update');
+    Route::delete('/tests/{id}/calculators/{calculatorId}', [\App\Http\Controllers\CalculatorController::class, 'destroy'])->name('calculators.destroy');
+    Route::post('/tests/{id}/calculators/{calculatorId}/toggle', [\App\Http\Controllers\CalculatorController::class, 'toggle'])->name('calculators.toggle');
+    Route::post('/tests/{id}/calculators/test-formula', [\App\Http\Controllers\CalculatorController::class, 'testFormula'])->name('calculators.test-formula');
+    Route::get('/tests/{id}/calculators/{calculatorId}/dependencies', [\App\Http\Controllers\CalculatorController::class, 'dependencies'])->name('calculators.dependencies');
+    Route::get('/tests/{id}/calculators/{calculatorId}/history', [\App\Http\Controllers\CalculatorController::class, 'history'])->name('calculators.history');
 
     // Audit Logs
     Route::get('/audit/logs', [\App\Http\Controllers\AuditController::class, 'index'])->name('audit.logs');

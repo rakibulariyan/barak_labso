@@ -6,6 +6,9 @@ use App\Models\LabOrder;
 use App\Models\OrderTest;
 use App\Models\Report;
 use App\Models\Result;
+use App\Models\CalculationProvenance;
+use App\Models\LabCalculator;
+use App\Services\CalculatorEngineService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +17,13 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class VerificationController extends Controller
 {
+    protected CalculatorEngineService $calculatorEngine;
+
+    public function __construct(CalculatorEngineService $calculatorEngine)
+    {
+        $this->calculatorEngine = $calculatorEngine;
+    }
+
     // Pathologist queue of orders awaiting verification
     public function verificationQueue(Request $request)
     {
@@ -88,6 +98,36 @@ class VerificationController extends Controller
         $order = LabOrder::findOrFail($orderId);
 
         DB::transaction(function () use ($request, $order) {
+            // Revalidate all calculated parameters authoritatively before report release
+            $order->load(['orderTests.test.calculators.sources', 'orderTests.results.parameter']);
+            foreach ($order->orderTests as $ot) {
+                if ($ot->test && $ot->test->calculators->where('is_active', true)->isNotEmpty()) {
+                    $paramValues = [];
+                    $paramToResult = [];
+                    foreach ($ot->results as $res) {
+                        if ($res->test_parameter_id) {
+                            $paramToResult[$res->test_parameter_id] = $res;
+                            $paramValues[$res->test_parameter_id] = $res->value;
+                        }
+                    }
+
+                    $calcOutputs = $this->calculatorEngine->recalculateTestCalculators($ot->test_id, $paramValues);
+                    foreach ($calcOutputs as $targetParamId => $output) {
+                        if (isset($paramToResult[$targetParamId])) {
+                            $targetResult = $paramToResult[$targetParamId];
+                            if ($output['status'] === 'calculated' && $output['formatted_value'] !== null) {
+                                $targetResult->update([
+                                    'value' => $output['formatted_value'],
+                                    'is_calculated' => true,
+                                    'calculation_status' => 'calculated',
+                                    'calculator_id' => $output['calculator_id'],
+                                ]);
+                            }
+                        }
+                    }
+                }
+            }
+
             // Update order status to verified
             $order->update(['status' => 'verified']);
 

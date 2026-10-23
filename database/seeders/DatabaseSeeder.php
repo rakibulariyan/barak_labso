@@ -181,6 +181,17 @@ class DatabaseSeeder extends Seeder
                     'roles.delete' => 'Remove custom roles',
                 ]
             ],
+            'calculators' => [
+                'name' => 'Laboratory Calculators',
+                'permissions' => [
+                    'calculators.view' => 'View configured calculators and dependency graph',
+                    'calculators.create' => 'Create new dynamic test calculators',
+                    'calculators.edit' => 'Edit formulas, rounding rules and calculation priority',
+                    'calculators.test' => 'Test formulas with simulation values',
+                    'calculators.activate' => 'Activate or deactivate laboratory calculators',
+                    'calculators.history' => 'View formula version history and audit logs',
+                ]
+            ],
             'portal' => [
                 'name' => 'My Portal Access',
                 'permissions' => [

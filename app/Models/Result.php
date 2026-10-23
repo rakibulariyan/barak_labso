@@ -16,6 +16,9 @@ class Result extends Model
         'unit',
         'flag',
         'normal_range',
+        'is_calculated',
+        'calculation_status',
+        'calculator_id',
         'comment',
         'entered_by',
         'entered_at',
@@ -25,6 +28,7 @@ class Result extends Model
     {
         return [
             'entered_at' => 'datetime',
+            'is_calculated' => 'boolean',
         ];
     }
 
@@ -41,6 +45,16 @@ class Result extends Model
     public function matrixColumn(): BelongsTo
     {
         return $this->belongsTo(MatrixColumn::class, 'matrix_column_id');
+    }
+
+    public function calculator(): BelongsTo
+    {
+        return $this->belongsTo(LabCalculator::class, 'calculator_id');
+    }
+
+    public function provenances(): HasMany
+    {
+        return $this->hasMany(CalculationProvenance::class, 'result_id')->latest();
     }
 
     public function enteredBy(): BelongsTo
