@@ -10,18 +10,30 @@
 
 @section('content')
 <div class="card card-primary card-outline">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="m-0 font-weight-bold"><i class="fas fa-file-medical mr-2 text-primary"></i>All Registrations</h5>
-        @can('orders.create')
-            <a href="{{ route('registration.create') }}" class="btn btn-primary btn-sm ml-auto">
-                <i class="fas fa-user-plus mr-1"></i> New Registration
-            </a>
-        @endcan
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
+        <h5 class="m-0 font-weight-bold text-dark">
+            <i class="fas fa-file-medical mr-2 text-primary"></i>All Registrations
+        </h5>
+        <div class="d-flex align-items-center ml-auto mt-2 mt-sm-0">
+            @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermission('orders.delete'))
+                <button type="button" class="btn btn-danger btn-sm mr-2 shadow-sm font-weight-bold" id="btnBulkDelete" disabled>
+                    <i class="fas fa-trash-alt mr-1"></i> Bulk Delete (<span id="bulkDeleteCount">0</span>)
+                </button>
+            @endif
+            @can('orders.create')
+                <a href="{{ route('registration.create') }}" class="btn btn-primary btn-sm shadow-sm font-weight-bold">
+                    <i class="fas fa-user-plus mr-1"></i> New Registration
+                </a>
+            @endcan
+        </div>
     </div>
     <div class="card-body">
         <table id="orders-table" class="table table-bordered table-striped table-hover w-100">
             <thead>
                 <tr>
+                    <th width="30" class="text-center align-middle p-2">
+                        <input type="checkbox" id="selectAllOrders" class="cursor-pointer" title="Select / Deselect all on this page">
+                    </th>
                     <th>Test Request ID</th>
                     <th>Patient Name</th>
                     <th>Referral Partner</th>
@@ -33,6 +45,84 @@
                 </tr>
             </thead>
         </table>
+    </div>
+</div>
+
+<!-- Bulk / Single Delete Modal -->
+<div class="modal fade" id="bulkDeleteModal" tabindex="-1" role="dialog" aria-labelledby="bulkDeleteModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white py-3">
+                <h5 class="modal-title font-weight-bold" id="bulkDeleteModalLabel">
+                    <i class="fas fa-trash-alt mr-2"></i> Delete Test Request(s)
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <form id="bulkDeleteForm" method="POST" action="{{ route('orders.bulk-delete') }}">
+                @csrf
+                <div class="modal-body p-4">
+                    <!-- Warning Banner -->
+                    <div class="alert alert-warning border-left-warning shadow-sm mb-3">
+                        <div class="d-flex align-items-center mb-1">
+                            <i class="fas fa-exclamation-triangle fa-lg text-warning mr-2"></i>
+                            <strong class="text-dark">Permanent Deletion Warning</strong>
+                        </div>
+                        <p class="mb-0 text-xs text-dark">
+                            You are about to permanently delete <strong id="modal_bulk_count">0</strong> selected test request(s).
+                            All associated test line items, results, report records, and request billing/payment details will be permanently removed.
+                            <strong>Master test catalogue (tests table) and patient identity records (name, profile, contact) will NOT be deleted.</strong>
+                        </p>
+                    </div>
+
+                    <!-- Selected Orders List Preview -->
+                    <div class="form-group mb-3">
+                        <label class="font-weight-bold text-xs text-uppercase text-muted mb-1">Selected Requests (<span id="modal_preview_count">0</span>)</label>
+                        <div id="modal_selected_list" class="border rounded p-2 bg-light text-sm d-flex flex-wrap" style="max-height: 100px; overflow-y: auto;">
+                            <!-- Injected by JavaScript -->
+                        </div>
+                    </div>
+
+                    <!-- Hidden Inputs Container -->
+                    <div id="bulk_hidden_inputs"></div>
+
+                    <!-- Mandatory Deletion Reason -->
+                    <div class="form-group mb-3">
+                        <label for="bulk_deletion_reason" class="font-weight-bold text-sm">
+                            Reason for Deletion <span class="text-danger">*</span>
+                        </label>
+                        <select name="deletion_reason" id="bulk_deletion_reason" class="form-control text-sm" required>
+                            <option value="">Select Reason ▼</option>
+                            <option value="Duplicate registration">Duplicate registration</option>
+                            <option value="Incorrect patient registration">Incorrect patient registration</option>
+                            <option value="Test request entered by mistake">Test request entered by mistake</option>
+                            <option value="Request cancelled by the patient">Request cancelled by the patient</option>
+                            <option value="Other">Other</option>
+                        </select>
+                        <div class="invalid-feedback d-none" id="bulk_reason_error">Please select a reason for deletion.</div>
+                    </div>
+
+                    <!-- Remarks Textarea -->
+                    <div class="form-group mb-0">
+                        <label for="bulk_deletion_remarks" class="font-weight-bold text-sm">
+                            Remarks / Explanation <span class="text-danger d-none" id="bulk_remarks_star">*</span>
+                        </label>
+                        <textarea name="deletion_remarks" id="bulk_deletion_remarks" rows="2" class="form-control text-sm" placeholder="Provide justification or context for this deletion..."></textarea>
+                        <div class="invalid-feedback d-none" id="bulk_remarks_error">Remarks are required when "Other" is selected.</div>
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-light px-4 py-3 justify-content-between">
+                    <button type="button" class="btn btn-secondary px-4 font-weight-bold" data-dismiss="modal">
+                        <i class="fas fa-times mr-1"></i> Cancel
+                    </button>
+                    <button type="submit" class="btn btn-danger px-4 font-weight-bold" id="btnConfirmBulkDelete">
+                        <i class="fas fa-trash-alt mr-1"></i> Confirm Delete
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 
@@ -133,18 +223,33 @@
 @push('scripts')
 <script>
 $(document).ready(function() {
+    // Current selected orders mapping: { orderId: orderNumber }
+    var selectedOrders = {};
+
     var table = $('#orders-table').DataTable({
         processing: true,
         serverSide: true,
         ajax: "{{ route('orders.index') }}",
-        order: [[6, 'desc']],
+        order: [[7, 'desc']],
         columns: [
-            { data: 'order_number', name: 'order_number', className: 'font-weight-bold' },
-            { data: 'patient.name', name: 'patient.name' },
-            { data: 'referral_partner.name', name: 'referralPartner.name', defaultContent: 'Direct' },
+            { 
+                data: 'id', 
+                name: 'checkbox', 
+                orderable: false, 
+                searchable: false, 
+                className: 'text-center align-middle',
+                render: function(data, type, row) {
+                    var isChecked = selectedOrders.hasOwnProperty(data) ? 'checked' : '';
+                    return '<input type="checkbox" class="order-row-checkbox cursor-pointer" value="' + data + '" data-order-number="' + row.order_number + '" ' + isChecked + '>';
+                }
+            },
+            { data: 'order_number', name: 'order_number', className: 'font-weight-bold align-middle' },
+            { data: 'patient.name', name: 'patient.name', className: 'align-middle' },
+            { data: 'referral_partner.name', name: 'referralPartner.name', defaultContent: 'Direct', className: 'align-middle' },
             { 
                 data: 'net_amount', 
                 name: 'net_amount',
+                className: 'align-middle',
                 render: function(data) {
                     return '₹' + parseFloat(data).toFixed(2);
                 }
@@ -152,31 +257,249 @@ $(document).ready(function() {
             { 
                 data: 'status', 
                 name: 'status',
+                className: 'align-middle',
                 render: function(data) {
                     var badge = 'secondary';
                     if (data === 'processing') badge = 'info';
+                    if (data === 'resulted') badge = 'primary';
+                    if (data === 'verified') badge = 'warning';
                     if (data === 'released') badge = 'success';
                     if (data === 'cancelled') badge = 'danger';
                     return '<span class="badge badge-' + badge + '">' + data.charAt(0).toUpperCase() + data.slice(1) + '</span>';
                 }
             },
-            { data: 'creator.name', name: 'creator.name' },
+            { data: 'creator.name', name: 'creator.name', className: 'align-middle' },
             { 
                 data: 'created_at', 
                 name: 'created_at',
+                className: 'align-middle',
                 render: function(data) {
                     if(!data) return '-';
                     var date = new Date(data);
                     return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
                 }
             },
-            { data: 'action', name: 'action', orderable: false, searchable: false }
+            { data: 'action', name: 'action', orderable: false, searchable: false, className: 'align-middle' }
         ]
     });
 
+    function updateBulkDeleteUI() {
+        var count = Object.keys(selectedOrders).length;
+        $('#bulkDeleteCount').text(count);
+        $('#btnBulkDelete').prop('disabled', count === 0);
+
+        // Synchronize header checkbox with visible rows
+        var visibleCheckboxes = $('#orders-table tbody input.order-row-checkbox');
+        if (visibleCheckboxes.length > 0 && visibleCheckboxes.length === visibleCheckboxes.filter(':checked').length) {
+            $('#selectAllOrders').prop('checked', true);
+        } else {
+            $('#selectAllOrders').prop('checked', false);
+        }
+    }
+
+    // Header Select-All Checkbox (Current visible page only)
+    $('#selectAllOrders').on('change', function() {
+        var isChecked = $(this).is(':checked');
+        $('#orders-table tbody input.order-row-checkbox').each(function() {
+            var id = $(this).val();
+            var orderNum = $(this).data('order-number');
+            $(this).prop('checked', isChecked);
+            if (isChecked) {
+                selectedOrders[id] = orderNum;
+            } else {
+                delete selectedOrders[id];
+            }
+        });
+        updateBulkDeleteUI();
+    });
+
+    // Individual Row Checkbox
+    $(document).on('change', '.order-row-checkbox', function() {
+        var id = $(this).val();
+        var orderNum = $(this).data('order-number');
+        if ($(this).is(':checked')) {
+            selectedOrders[id] = orderNum;
+        } else {
+            delete selectedOrders[id];
+        }
+        updateBulkDeleteUI();
+    });
+
+    // Re-apply selection state when DataTable redraws (search, sort, pagination)
+    table.on('draw', function() {
+        $('#orders-table tbody input.order-row-checkbox').each(function() {
+            var id = $(this).val();
+            if (selectedOrders.hasOwnProperty(id)) {
+                $(this).prop('checked', true);
+            }
+        });
+        updateBulkDeleteUI();
+    });
+
+    // Open Bulk Delete Modal
+    $('#btnBulkDelete').on('click', function(e) {
+        e.preventDefault();
+        var count = Object.keys(selectedOrders).length;
+        if (count === 0) return;
+
+        openDeleteModal(selectedOrders);
+    });
+
+    // Open Single Delete Modal from Action Column
+    $(document).on('click', '.btn-delete-single-order', function(e) {
+        e.preventDefault();
+        var orderId = $(this).data('id');
+        var orderNumber = $(this).data('order-number');
+
+        var singleOrder = {};
+        singleOrder[orderId] = orderNumber;
+        openDeleteModal(singleOrder);
+    });
+
+    function openDeleteModal(ordersMap) {
+        var ids = Object.keys(ordersMap);
+        var count = ids.length;
+
+        $('#modal_bulk_count').text(count);
+        $('#modal_preview_count').text(count);
+
+        // Build preview badges
+        var badgesHtml = '';
+        var hiddenInputsHtml = '';
+        $.each(ordersMap, function(id, orderNumber) {
+            badgesHtml += '<span class="badge badge-secondary m-1 py-1 px-2 font-weight-normal"><i class="fas fa-file-alt mr-1"></i>' + orderNumber + '</span>';
+            hiddenInputsHtml += '<input type="hidden" name="order_ids[]" value="' + id + '">';
+        });
+
+        $('#modal_selected_list').html(badgesHtml);
+        $('#bulk_hidden_inputs').html(hiddenInputsHtml);
+
+        // Reset form controls
+        $('#bulk_deletion_reason').val('');
+        $('#bulk_deletion_remarks').val('');
+        $('#bulk_reason_error').addClass('d-none');
+        $('#bulk_remarks_error').addClass('d-none');
+        $('#bulk_remarks_star').addClass('d-none');
+        $('#bulk_deletion_reason').removeClass('is-invalid');
+        $('#bulk_deletion_remarks').removeClass('is-invalid');
+        $('#btnConfirmBulkDelete').prop('disabled', false).html('<i class="fas fa-trash-alt mr-1"></i> Confirm Delete');
+
+        $('#bulkDeleteModal').modal('show');
+    }
+
+    // Toggle Remarks requirement on Reason change
+    $('#bulk_deletion_reason').on('change', function() {
+        var reason = $(this).val();
+        $(this).removeClass('is-invalid');
+        $('#bulk_reason_error').addClass('d-none');
+
+        if (reason === 'Other') {
+            $('#bulk_remarks_star').removeClass('d-none');
+            $('#bulk_deletion_remarks').attr('required', true);
+        } else {
+            $('#bulk_remarks_star').addClass('d-none');
+            $('#bulk_deletion_remarks').removeAttr('required');
+        }
+    });
+
+    $('#bulk_deletion_remarks').on('input', function() {
+        $(this).removeClass('is-invalid');
+        $('#bulk_remarks_error').addClass('d-none');
+    });
+
+    // Submit Bulk Delete Form via AJAX
+    $('#bulkDeleteForm').on('submit', function(e) {
+        e.preventDefault();
+
+        var reason = $('#bulk_deletion_reason').val();
+        if (!reason) {
+            $('#bulk_deletion_reason').addClass('is-invalid');
+            $('#bulk_reason_error').removeClass('d-none');
+            $('#bulk_deletion_reason').focus();
+            return false;
+        }
+
+        var remarks = $.trim($('#bulk_deletion_remarks').val());
+        if (reason === 'Other' && !remarks) {
+            $('#bulk_deletion_remarks').addClass('is-invalid');
+            $('#bulk_remarks_error').removeClass('d-none');
+            $('#bulk_deletion_remarks').focus();
+            return false;
+        }
+
+        var hiddenIds = $('#bulk_hidden_inputs input[name="order_ids[]"]');
+        if (hiddenIds.length === 0) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'No Requests Selected',
+                text: 'Please select at least one test request to delete.',
+            });
+            return false;
+        }
+
+        $('#btnConfirmBulkDelete').prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Deleting...');
+
+        var formData = $(this).serialize();
+
+        $.ajax({
+            url: $(this).attr('action'),
+            type: 'POST',
+            data: formData,
+            dataType: 'json',
+            success: function(response) {
+                $('#bulkDeleteModal').modal('hide');
+
+                // Clear selection
+                selectedOrders = {};
+                updateBulkDeleteUI();
+
+                // Reload DataTables without changing page
+                table.ajax.reload(null, false);
+
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Deleted Successfully',
+                    text: response.message,
+                    timer: 3000,
+                    showConfirmButton: false
+                });
+            },
+            error: function(xhr) {
+                $('#btnConfirmBulkDelete').prop('disabled', false).html('<i class="fas fa-trash-alt mr-1"></i> Confirm Delete');
+
+                var title = 'Deletion Blocked';
+                var htmlContent = '';
+
+                if (xhr.responseJSON) {
+                    var data = xhr.responseJSON;
+                    if (data.ineligible_errors && data.ineligible_errors.length > 0) {
+                        htmlContent = '<p class="text-danger font-weight-bold mb-2">' + data.message + '</p>' +
+                                      '<div class="text-left bg-light p-3 rounded border text-xs text-dark" style="max-height: 200px; overflow-y: auto;">' +
+                                      data.ineligible_errors.join('<br>') +
+                                      '</div>';
+                    } else if (data.message) {
+                        htmlContent = '<p class="text-dark">' + data.message + '</p>';
+                    }
+                } else {
+                    htmlContent = 'An unexpected server error occurred. No records were modified.';
+                }
+
+                Swal.fire({
+                    icon: 'error',
+                    title: title,
+                    html: htmlContent,
+                    confirmButtonText: 'Understood'
+                });
+            }
+        });
+    });
+
+    // ==========================================
+    // Existing Single Request Cancel Modal Logic
+    // ==========================================
     var currentTotalActive = 0;
 
-    function updateSelectedCounters() {
+    function updateCancelSelectedCounters() {
         var checkedCount = $('#modal_tests_container input.modal-test-checkbox:checked').length;
         $('#modal_selected_counter').text('Selected: ' + checkedCount + ' of ' + currentTotalActive + ' tests');
 
@@ -251,7 +574,7 @@ $(document).ready(function() {
 
                 currentTotalActive = activeCount;
                 $('#modal_tests_container').html(html);
-                updateSelectedCounters();
+                updateCancelSelectedCounters();
 
                 if (currentTotalActive === 0) {
                     $('#modalConfirmBtn').prop('disabled', true);
@@ -265,17 +588,17 @@ $(document).ready(function() {
     });
 
     $(document).on('change', '.modal-test-checkbox', function() {
-        updateSelectedCounters();
+        updateCancelSelectedCounters();
     });
 
     $('#modalSelectAllBtn').click(function() {
         $('#modal_tests_container input.modal-test-checkbox:not(:disabled)').prop('checked', true);
-        updateSelectedCounters();
+        updateCancelSelectedCounters();
     });
 
     $('#modalClearBtn').click(function() {
         $('#modal_tests_container input.modal-test-checkbox').prop('checked', false);
-        updateSelectedCounters();
+        updateCancelSelectedCounters();
     });
 
     $('#modal_cancellation_reason').change(function() {
@@ -290,7 +613,7 @@ $(document).ready(function() {
         $('#reason_error').addClass('d-none');
     });
 
-    // Form Submit Handler
+    // Form Submit Handler for Test Cancellation
     $('#cancelTestsForm').submit(function(e) {
         e.preventDefault();
 
@@ -357,5 +680,8 @@ $(document).ready(function() {
 <style>
 .cursor-pointer { cursor: pointer; }
 .opacity-75 { opacity: 0.65; }
+.border-left-warning {
+    border-left: 4px solid #f6c23e !important;
+}
 </style>
 @endpush

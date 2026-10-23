@@ -80,6 +80,11 @@ class LabOrderController extends Controller
                         }
                     }
 
+                    // 7. Delete Test Request [Only if not released and user has orders.delete permission]
+                    if ($row->status !== 'released' && ($user->hasPermission('orders.delete') || $isAdmin)) {
+                        $actions .= '<button type="button" class="btn btn-xs btn-outline-danger btn-delete-single-order mr-1" data-id="' . $row->id . '" data-order-number="' . $row->order_number . '" title="Delete Test Request"><i class="fas fa-trash-alt"></i></button>';
+                    }
+
                     return $actions;
                 })
                 ->make(true);
@@ -663,13 +668,76 @@ class LabOrderController extends Controller
         });
     }
 
-    public function destroy($id)
+    public function bulkDelete(Request $request)
     {
-        $this->authorize('orders.cancel');
-        $request = request();
-        if (!$request->filled('cancellation_reason')) {
-            $request->merge(['cancellation_reason' => 'Administrative cancellation']);
+        $user = auth()->user();
+        if (!$user || (!$user->hasRole('admin') && !$user->hasPermission('orders.delete'))) {
+            abort(403, 'Unauthorized action. You do not have permission to delete test requests.');
         }
-        return $this->cancel($request, $id);
+
+        $request->validate([
+            'order_ids' => 'required|array|min:1',
+            'order_ids.*' => 'required|integer|exists:lab_orders,id',
+            'deletion_reason' => 'required|string|max:191',
+            'deletion_remarks' => 'nullable|string|max:1000',
+        ]);
+
+        if ($request->deletion_reason === 'Other' && empty(trim($request->deletion_remarks ?? ''))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please provide specific remarks when selecting "Other" as the deletion reason.',
+                'errors' => ['deletion_remarks' => ['Remarks are mandatory when "Other" is selected.']],
+            ], 422);
+        }
+
+        $result = \App\Services\LabOrderDeletionService::bulkDelete(
+            $request->order_ids,
+            $request->deletion_reason,
+            $request->deletion_remarks,
+            $user
+        );
+
+        if (!$result['success']) {
+            return response()->json($result, 422);
+        }
+
+        return response()->json($result);
+    }
+
+    public function destroy(Request $request, $id)
+    {
+        $user = auth()->user();
+        if (!$user || (!$user->hasRole('admin') && !$user->hasPermission('orders.delete'))) {
+            abort(403, 'Unauthorized action. You do not have permission to delete test requests.');
+        }
+
+        $reason = $request->input('deletion_reason', 'Administrative deletion');
+        $remarks = $request->input('deletion_remarks');
+
+        if ($reason === 'Other' && empty(trim($remarks ?? ''))) {
+            if ($request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Please provide specific remarks when selecting "Other" as the deletion reason.',
+                    'errors' => ['deletion_remarks' => ['Remarks are mandatory when "Other" is selected.']],
+                ], 422);
+            }
+            return redirect()->back()->withErrors(['deletion_remarks' => 'Remarks are mandatory when "Other" is selected.']);
+        }
+
+        $result = \App\Services\LabOrderDeletionService::bulkDelete([$id], $reason, $remarks, $user);
+
+        if (!$result['success']) {
+            if ($request->ajax()) {
+                return response()->json($result, 422);
+            }
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        if ($request->ajax()) {
+            return response()->json($result);
+        }
+
+        return redirect()->route('orders.index')->with('success', $result['message']);
     }
 }

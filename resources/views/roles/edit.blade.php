@@ -22,7 +22,8 @@
         'employees.salary.edit',
         'employees.delete',
         'expenses.delete',
-        'orders.cancel'
+        'orders.cancel',
+        'orders.delete'
     ];
 @endphp
 

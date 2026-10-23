@@ -108,6 +108,7 @@ class DatabaseSeeder extends Seeder
                     'orders.create' => 'Create new orders with test selections',
                     'orders.edit' => 'Edit pending orders',
                     'orders.cancel' => 'Cancel order registrations',
+                    'orders.delete' => 'Delete test request registrations and unfinalized records',
                 ]
             ],
             'billing' => [
