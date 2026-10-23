@@ -114,33 +114,59 @@ class BillingController extends Controller
         return redirect()->back()->with('success', 'Refund issued successfully.');
     }
 
-    // Generate Plain Lab Copy A5 size for Collection Room Technicians
-    public function printLabCopy($id)
+    // Generate Plain Lab Copy (Half-A4 size, 2 copies per A4 portrait sheet)
+    public function printLabCopy(Request $request, $id)
     {
         $this->authorize('billing.view');
-        $invoice = Invoice::with(['patient', 'labOrder.orderTests.test'])->findOrFail($id);
 
-        if ($invoice->labOrder && $invoice->labOrder->status === 'cancelled') {
-            return redirect()->back()->with('error', 'Lab Copy is not available for a cancelled test request.');
+        if ($request->filled('ids')) {
+            $ids = array_filter(explode(',', $request->query('ids')));
+            $invoices = Invoice::with(['patient', 'labOrder.orderTests.test', 'items'])
+                ->whereIn('id', $ids)
+                ->get();
+            if ($invoices->isEmpty()) {
+                $invoices = collect([Invoice::with(['patient', 'labOrder.orderTests.test', 'items'])->findOrFail($id)]);
+            }
+        } else {
+            $invoice = Invoice::with(['patient', 'labOrder.orderTests.test', 'items'])->findOrFail($id);
+            if ($invoice->labOrder && $invoice->labOrder->status === 'cancelled') {
+                return redirect()->back()->with('error', 'Lab Copy is not available for a cancelled test request.');
+            }
+            $invoices = collect([$invoice]);
         }
 
-        $pdf = Pdf::loadView('pdf.lab_copy', compact('invoice'))
-            ->setPaper([0, 0, 595.28, 420.95]);
+        $pdf = Pdf::loadView('pdf.lab_copy', [
+            'invoices' => $invoices,
+            'invoice' => $invoices->first(),
+        ])->setPaper('a4', 'portrait');
 
-        $filename = 'LabCopy_' . str_replace('/', '_', $invoice->labOrder->order_number) . '.pdf';
+        $filename = 'LabCopy_' . str_replace('/', '_', $invoices->first()->labOrder->order_number ?? $invoices->first()->invoice_number) . '.pdf';
         return $pdf->stream($filename);
     }
 
-    // Generate Detailed Patient Invoice A4 size
-    public function printPatientInvoice($id)
+    // Generate Detailed Patient Invoice / Receipt (Half-A4 size, 2 invoices per A4 portrait sheet)
+    public function printPatientInvoice(Request $request, $id)
     {
         $this->authorize('billing.view');
-        $invoice = Invoice::with(['patient', 'labOrder.orderTests.test', 'payments'])->findOrFail($id);
 
-        $pdf = Pdf::loadView('pdf.invoice', compact('invoice'))
-            ->setPaper([0, 0, 595.28, 420.95]);
+        if ($request->filled('ids')) {
+            $ids = array_filter(explode(',', $request->query('ids')));
+            $invoices = Invoice::with(['patient', 'labOrder.orderTests.test', 'items', 'payments'])
+                ->whereIn('id', $ids)
+                ->get();
+            if ($invoices->isEmpty()) {
+                $invoices = collect([Invoice::with(['patient', 'labOrder.orderTests.test', 'items', 'payments'])->findOrFail($id)]);
+            }
+        } else {
+            $invoices = collect([Invoice::with(['patient', 'labOrder.orderTests.test', 'items', 'payments'])->findOrFail($id)]);
+        }
 
-        $filename = 'Invoice_' . str_replace('/', '_', $invoice->invoice_number) . '.pdf';
+        $pdf = Pdf::loadView('pdf.invoice', [
+            'invoices' => $invoices,
+            'invoice' => $invoices->first(),
+        ])->setPaper('a4', 'portrait');
+
+        $filename = 'Invoice_' . str_replace('/', '_', $invoices->first()->invoice_number) . '.pdf';
         return $pdf->stream($filename);
     }
 }
