@@ -3,13 +3,62 @@
 <head>
     <meta charset="utf-8">
     <title>Pathology Report - {{ $order->order_number }}</title>
+    @php
+        $effectiveHeaderStyle = $headerStyle ?? request('header_style') ?? \App\Models\Setting::get('report_header_style', 'letterhead');
+        if ($effectiveHeaderStyle === 'without_header') {
+            $effectiveHeaderStyle = 'none';
+        } elseif ($effectiveHeaderStyle === 'with_header') {
+            $effectiveHeaderStyle = 'standard';
+        }
+
+        $showPatientInfo = \App\Models\Setting::get('report_show_patient_info', '1') == '1';
+        $showDoctorInfo = \App\Models\Setting::get('report_show_doctor_info', '1') == '1';
+
+        $configuredTopOffset = (float)\App\Models\Setting::get('print_top_offset', 45);
+        $bottomOffsetMm = (float)\App\Models\Setting::get('print_bottom_offset', 30);
+        $leftOffsetMm = (float)\App\Models\Setting::get('print_left_offset', 15);
+        $rightOffsetMm = (float)\App\Models\Setting::get('print_right_offset', 15);
+
+        // Header height & margin geometry
+        $demographicsMm = $showPatientInfo ? 27 : 0;
+
+        if ($effectiveHeaderStyle === 'standard') {
+            // Software letterhead (~18mm) + demographics (~27mm)
+            $headerTotalMm = 18 + $demographicsMm;
+            $pageMarginTopMm = $headerTotalMm + 8;
+            $headerTopOffsetMm = -($pageMarginTopMm - 3);
+        } elseif ($effectiveHeaderStyle === 'letterhead') {
+            // Pre-printed physical stationery clearance: top $configuredTopOffset is left clear
+            $pageMarginTopMm = $configuredTopOffset + $demographicsMm + 6;
+            $headerTopOffsetMm = -($demographicsMm + 4);
+        } else { // 'none'
+            $headerTotalMm = $demographicsMm;
+            $pageMarginTopMm = $headerTotalMm + 7;
+            $headerTopOffsetMm = -($pageMarginTopMm - 3);
+        }
+
+        $sampleTypes = [];
+        foreach ($order->orderTests as $ot) {
+            if ($ot->result_status === 'cancelled') {
+                continue;
+            }
+            if ($ot->test->sample_type) {
+                $sampleTypes[] = $ot->test->sample_type;
+            }
+        }
+        $sampleTypes = array_unique($sampleTypes);
+        if (empty($sampleTypes)) {
+            $sampleTypes[] = 'Blood'; // default fallback
+        }
+        $sampleTypeString = implode(', ', $sampleTypes);
+    @endphp
     <style>
         @page {
             size: {{ strtolower(\App\Models\Setting::get('print_paper_size', 'A4')) }} {{ \App\Models\Setting::get('print_orientation', 'portrait') }};
-            margin-top: {{ \App\Models\Setting::get('print_top_offset', '45') }}mm;
-            margin-bottom: {{ \App\Models\Setting::get('print_bottom_offset', '30') }}mm;
-            margin-left: {{ \App\Models\Setting::get('print_left_offset', '15') }}mm;
-            margin-right: {{ \App\Models\Setting::get('print_right_offset', '15') }}mm;
+            margin-top: {{ $pageMarginTopMm }}mm;
+            margin-bottom: {{ $bottomOffsetMm }}mm;
+            margin-left: {{ $leftOffsetMm }}mm;
+            margin-right: {{ $rightOffsetMm }}mm;
         }
         body {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
@@ -19,17 +68,23 @@
             margin: 0;
             padding: 0;
         }
+        header.report-header {
+            position: fixed;
+            top: {{ $headerTopOffsetMm }}mm;
+            left: 0;
+            right: 0;
+        }
         .demo-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 14px;
+            margin-bottom: 2px;
             border-bottom: 1.5px solid #000000;
-            padding-bottom: 8px;
+            padding-bottom: 3px;
         }
         .demo-table td {
-            padding: 3px 0;
+            padding: 2px 0;
             vertical-align: middle;
-            font-size: 10.5px;
+            font-size: 10px;
             color: #000000;
         }
         .demo-table td.label {
@@ -49,17 +104,17 @@
         }
         .report-title-container {
             text-align: center;
-            margin-top: 10px;
-            margin-bottom: 12px;
+            margin-top: 3px;
+            margin-bottom: 4px;
         }
         .report-title {
-            font-size: 13px;
+            font-size: 12px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 1.5px;
             color: #000000;
             border-bottom: 1.5px solid #000000;
-            padding-bottom: 2px;
+            padding-bottom: 1px;
             display: inline-block;
         }
         .test-header {
@@ -166,6 +221,17 @@
             margin-top: 20px;
             color: #555555;
         }
+        footer.page-footer {
+            position: fixed;
+            bottom: -{{ (float)$bottomOffsetMm - 6 }}mm;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 8px;
+            color: #777777;
+            border-top: 0.5px solid #dddddd;
+            padding-top: 3px;
+        }
         @if(\App\Models\Setting::get('report_watermark'))
         .watermark {
             position: fixed;
@@ -190,112 +256,98 @@
     </div>
     @endif
 
-    @php
-        $sampleTypes = [];
-        foreach ($order->orderTests as $ot) {
-            if ($ot->result_status === 'cancelled') {
-                continue;
-            }
-            if ($ot->test->sample_type) {
-                $sampleTypes[] = $ot->test->sample_type;
-            }
-        }
-        $sampleTypes = array_unique($sampleTypes);
-        if (empty($sampleTypes)) {
-            $sampleTypes[] = 'Blood'; // default fallback
-        }
-        $sampleTypeString = implode(', ', $sampleTypes);
-    @endphp
- 
-    @if(\App\Models\Setting::get('report_header_style', 'letterhead') === 'standard')
-    <table style="width: 100%; border-bottom: 2px solid #000000; margin-bottom: 12px; padding-bottom: 6px;">
-        <tr>
-            <td style="width: 25%; vertical-align: middle;">
-                @php $repLogo = \App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo'); @endphp
-                @if($repLogo && file_exists(public_path('storage/' . $repLogo)))
-                    <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: 50px; max-width: 130px;" alt="Logo">
-                @endif
-            </td>
-            <td style="width: 75%; vertical-align: middle; text-align: right;">
-                <div style="font-size: 15px; font-weight: bold; text-transform: uppercase; color: #000000;">
-                    {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
-                </div>
-                <div style="font-size: 9px; color: #333333; margin-top: 2px;">
-                    {{ \App\Models\Setting::get('lab_address', '') }}
-                    @if(\App\Models\Setting::get('lab_city')), {{ \App\Models\Setting::get('lab_city') }}@endif
-                    @if(\App\Models\Setting::get('lab_state')), {{ \App\Models\Setting::get('lab_state') }}@endif
-                    @if(\App\Models\Setting::get('lab_pincode')) - {{ \App\Models\Setting::get('lab_pincode') }}@endif
-                </div>
-                <div style="font-size: 8.5px; color: #555555; margin-top: 1px;">
-                    Phone: {{ \App\Models\Setting::get('lab_phone', '') }} | Email: {{ \App\Models\Setting::get('lab_email', '') }}
-                </div>
-            </td>
-        </tr>
-    </table>
-    @endif
-
-    @if(\App\Models\Setting::get('report_show_patient_info', '1') == '1')
-    <!-- Patient demographics & Order details -->
-    <table class="demo-table">
-        <tr>
-            <td class="label">Test Request Id</td>
-            <td class="colon">:</td>
-            <td class="value font-weight-bold">{{ $order->order_number }}</td>
-            
-            <td class="label">Test Registered On</td>
-            <td class="colon">:</td>
-            <td class="value">{{ ($order->registered_at ?? $order->created_at)->format('d-m-Y h:i:sA') }}</td>
-        </tr>
-        <tr>
-            <td class="label">Patient Name</td>
-            <td class="colon">:</td>
-            <td class="value font-weight-bold">{{ $order->patient->name }}</td>
-            
-            <td class="label">Collected At</td>
-            <td class="colon">:</td>
-            <td class="value">{{ $order->collectionCentre->name ?? 'N/A' }}</td>
-        </tr>
-        <tr>
-            <td class="label">Age</td>
-            <td class="colon">:</td>
-            <td class="value">{{ $order->patient->getAgeDisplayOn($order->created_at) }}</td>
-            
-            <td class="label">Sample Collected on</td>
-            <td class="colon">:</td>
-            <td class="value">{{ ($order->sample_collected_at ?? ($order->registered_at ?? $order->created_at))->format('d-m-Y h:i:sA') }}</td>
-        </tr>
-        <tr>
-            <td class="label">Gender</td>
-            <td class="colon">:</td>
-            <td class="value">{{ ucfirst($order->patient->gender) }}</td>
-            
-            <td class="label">Sample Type</td>
-            <td class="colon">:</td>
-            <td class="value">{{ $sampleTypeString }}</td>
-        </tr>
-        @if(\App\Models\Setting::get('report_show_doctor_info', '1') == '1')
-        <tr>
-            <td class="label">Referred By</td>
-            <td class="colon">:</td>
-            <td class="value">{{ $order->referralPartner->name ?? 'Self / Direct' }}</td>
-            
-            <td class="label">Patient ID</td>
-            <td class="colon">:</td>
-            <td class="value">{{ $order->patient->patient_id }}</td>
-        </tr>
-        @else
-        <tr>
-            <td class="label">Patient ID</td>
-            <td class="colon">:</td>
-            <td class="value" colspan="4">{{ $order->patient->patient_id }}</td>
-        </tr>
+    <!-- Repeating Page Header (repeats on every page) -->
+    <header class="report-header">
+        @if($effectiveHeaderStyle === 'standard')
+        <table style="width: 100%; border-bottom: 2px solid #000000; margin-bottom: 5px; padding-bottom: 3px;">
+            <tr>
+                <td style="width: 25%; vertical-align: middle;">
+                    @php $repLogo = \App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo'); @endphp
+                    @if($repLogo && file_exists(public_path('storage/' . $repLogo)))
+                        <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: 42px; max-width: 120px;" alt="Logo">
+                    @endif
+                </td>
+                <td style="width: 75%; vertical-align: middle; text-align: right;">
+                    <div style="font-size: 14px; font-weight: bold; text-transform: uppercase; color: #000000;">
+                        {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
+                    </div>
+                    <div style="font-size: 8.5px; color: #333333; margin-top: 1px;">
+                        {{ \App\Models\Setting::get('lab_address', '') }}
+                        @if(\App\Models\Setting::get('lab_city')), {{ \App\Models\Setting::get('lab_city') }}@endif
+                        @if(\App\Models\Setting::get('lab_state')), {{ \App\Models\Setting::get('lab_state') }}@endif
+                        @if(\App\Models\Setting::get('lab_pincode')) - {{ \App\Models\Setting::get('lab_pincode') }}@endif
+                    </div>
+                    <div style="font-size: 8px; color: #555555; margin-top: 1px;">
+                        Phone: {{ \App\Models\Setting::get('lab_phone', '') }} | Email: {{ \App\Models\Setting::get('lab_email', '') }}
+                    </div>
+                </td>
+            </tr>
+        </table>
         @endif
-    </table>
-    @endif
 
-    <div class="report-title-container">
-        <span class="report-title">Report</span>
-    </div>
+        @if($showPatientInfo)
+        <!-- Patient demographics & Order details -->
+        <table class="demo-table">
+            <tr>
+                <td class="label">Test Request Id</td>
+                <td class="colon">:</td>
+                <td class="value font-weight-bold">{{ $order->order_number }}</td>
+                
+                <td class="label">Test Registered On</td>
+                <td class="colon">:</td>
+                <td class="value">{{ ($order->registered_at ?? $order->created_at)->format('d-m-Y h:i:sA') }}</td>
+            </tr>
+            <tr>
+                <td class="label">Patient Name</td>
+                <td class="colon">:</td>
+                <td class="value font-weight-bold">{{ $order->patient->name }}</td>
+                
+                <td class="label">Collected At</td>
+                <td class="colon">:</td>
+                <td class="value">{{ $order->collectionCentre->name ?? 'N/A' }}</td>
+            </tr>
+            <tr>
+                <td class="label">Age</td>
+                <td class="colon">:</td>
+                <td class="value">{{ $order->patient->getAgeDisplayOn($order->created_at) }}</td>
+                
+                <td class="label">Sample Collected on</td>
+                <td class="colon">:</td>
+                <td class="value">{{ ($order->sample_collected_at ?? ($order->registered_at ?? $order->created_at))->format('d-m-Y h:i:sA') }}</td>
+            </tr>
+            <tr>
+                <td class="label">Gender</td>
+                <td class="colon">:</td>
+                <td class="value">{{ ucfirst($order->patient->gender) }}</td>
+                
+                <td class="label">Sample Type</td>
+                <td class="colon">:</td>
+                <td class="value">{{ $sampleTypeString }}</td>
+            </tr>
+            @if($showDoctorInfo)
+            <tr>
+                <td class="label">Referred By</td>
+                <td class="colon">:</td>
+                <td class="value">{{ $order->referralPartner->name ?? 'Self / Direct' }}</td>
+                
+                <td class="label">Patient ID</td>
+                <td class="colon">:</td>
+                <td class="value">{{ $order->patient->patient_id }}</td>
+            </tr>
+            @else
+            <tr>
+                <td class="label">Patient ID</td>
+                <td class="colon">:</td>
+                <td class="value" colspan="4">{{ $order->patient->patient_id }}</td>
+            </tr>
+            @endif
+        </table>
+        @endif
+
+        <div class="report-title-container">
+            <span class="report-title">Report</span>
+        </div>
+    </header>
 
     <!-- Content-Aware Page Budgeting & Dynamic Block Packing -->
     @php
@@ -325,13 +377,10 @@
         }
 
         // 2. Calculate printable height per A4 page in points (210mm x 297mm = 595.28pt x 841.89pt)
-        $topOffsetMm = (float)\App\Models\Setting::get('print_top_offset', 45);
-        $bottomOffsetMm = (float)\App\Models\Setting::get('print_bottom_offset', 30);
         $totalA4HeightPt = 841.89;
-        $printablePageHeight = $totalA4HeightPt - (($topOffsetMm + $bottomOffsetMm) * 2.83465); // ~629 pt
+        $printablePageHeight = $totalA4HeightPt - (($pageMarginTopMm + $bottomOffsetMm) * 2.83465);
 
-        $demographicsHeightPt = 170; // Patient header + report title
-        $footerHeightPt = !empty($comment) ? 90 : 40;
+        $footerHeightPt = !empty($comment) ? 95 : 55;
 
         // 3. Build atomic report blocks with calculated height
         $reportBlocks = [];
@@ -370,7 +419,7 @@
         }
 
         // 4. Page-Packing: evaluate available space & mark atomic page breaks
-        $currentAvailableSpace = $printablePageHeight - $demographicsHeightPt;
+        $currentAvailableSpace = $printablePageHeight;
 
         foreach ($reportBlocks as $index => &$block) {
             $neededHeight = $block['height'];
@@ -638,9 +687,9 @@
 
     <!-- Legal Report Footer Disclaimer -->
     @if(\App\Models\Setting::get('report_footer'))
-        <div style="position: fixed; bottom: -{{ (float)\App\Models\Setting::get('print_bottom_offset', 30) - 6 }}mm; left: 0; right: 0; text-align: center; font-size: 8px; color: #777777; border-top: 0.5px solid #dddddd; padding-top: 3px;">
+        <footer class="page-footer">
             {{ \App\Models\Setting::get('report_footer') }}
-        </div>
+        </footer>
     @endif
 
 </body>

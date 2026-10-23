@@ -300,9 +300,10 @@ class VerificationController extends Controller
 
         $filename = 'Report_' . str_replace('/', '_', $order->order_number) . '_V' . $report->version . '.pdf';
         $disposition = ($request->query('action') === 'download') ? 'attachment' : 'inline';
+        $headerStyleOverride = $request->query('header_style');
 
-        // 1. If stored immutable PDF exists on disk, serve it directly without querying master data
-        if ($report->file_path && Storage::disk('public')->exists($report->file_path)) {
+        // 1. If stored immutable PDF exists on disk and no header_style override is requested, serve it directly
+        if (!$headerStyleOverride && $report->file_path && Storage::disk('public')->exists($report->file_path)) {
             $pdfContent = Storage::disk('public')->get($report->file_path);
 
             return response($pdfContent, 200, [
@@ -312,7 +313,7 @@ class VerificationController extends Controller
             ]);
         }
 
-        // 2. Controlled recovery: If the stored file is missing from disk, generate once and persist
+        // 2. Generate PDF report dynamically with requested configuration
         $orderWithDetails = LabOrder::with([
             'patient',
             'referralPartner',
@@ -329,15 +330,20 @@ class VerificationController extends Controller
             'order' => $orderWithDetails,
             'version' => $report->version,
             'pathologist' => $report->verifier ?: Auth::user(),
-            'comment' => $report->pathologist_comment
+            'comment' => $report->pathologist_comment,
+            'headerStyle' => $headerStyleOverride,
         ])->setPaper('a4', 'portrait');
 
         $pdfOutput = $pdf->output();
-        $filePath = $report->file_path ?: ('reports/' . str_replace('/', '_', $order->order_number) . '_V' . $report->version . '.pdf');
-        Storage::disk('public')->put($filePath, $pdfOutput);
 
-        if ($report->file_path !== $filePath) {
-            $report->update(['file_path' => $filePath]);
+        // Only persist to disk if this is the default generation (no temporary header_style override)
+        if (!$headerStyleOverride) {
+            $filePath = $report->file_path ?: ('reports/' . str_replace('/', '_', $order->order_number) . '_V' . $report->version . '.pdf');
+            Storage::disk('public')->put($filePath, $pdfOutput);
+
+            if ($report->file_path !== $filePath) {
+                $report->update(['file_path' => $filePath]);
+            }
         }
 
         return response($pdfOutput, 200, [
