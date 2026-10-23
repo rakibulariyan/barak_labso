@@ -126,6 +126,14 @@
                                                 <i class="fas fa-power-off"></i>
                                             </button>
                                         </form>
+                                        <button type="button" class="btn btn-outline-danger btn-xs ml-1 btn-delete-policy"
+                                            data-id="{{ $pol->id }}"
+                                            data-name="{{ $pol->name }}"
+                                            data-year="{{ $pol->leave_year }}"
+                                            data-staff="{{ $pol->currentEmployees->count() }}"
+                                            title="Delete Policy">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
                                     @endcan
                                 </div>
                             </td>
@@ -140,4 +148,74 @@
         </div>
     </div>
 </div>
+
+<!-- Modal: Delete Leave Policy Confirmation -->
+@can('employees.leave.approve')
+<div class="modal fade" id="deletePolicyModal" tabindex="-1" role="dialog" aria-labelledby="deletePolicyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form id="deletePolicyForm" method="POST" action="">
+            @csrf
+            @method('DELETE')
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-danger text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="deletePolicyModalLabel">
+                        <i class="fas fa-exclamation-triangle mr-2"></i> Delete Leave Policy
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-sm text-dark mb-2">
+                        Are you sure you want to delete the leave policy <strong class="text-danger" id="delete_policy_name"></strong> (<span id="delete_policy_year"></span>)?
+                    </p>
+                    <div class="alert alert-warning text-xs mb-0">
+                        <i class="fas fa-shield-alt mr-1"></i>
+                        Policies currently assigned to staff members cannot be deleted. If in use, please deactivate the policy instead.
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2 justify-content-between">
+                    <button type="button" class="btn btn-secondary btn-sm px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm px-4 font-weight-bold">
+                        <i class="fas fa-trash-alt mr-1"></i> Confirm Delete
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
+
 @endsection
+
+@push('scripts')
+<script>
+$(document).ready(function() {
+    $('.btn-delete-policy').on('click', function(e) {
+        e.preventDefault();
+        var id = $(this).data('id');
+        var name = $(this).data('name');
+        var year = $(this).data('year');
+        var staff = parseInt($(this).data('staff') || 0);
+
+        if (staff > 0) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Policy In Use',
+                    text: 'Leave Policy "' + name + '" is currently assigned to ' + staff + ' staff member(s). In-use policies cannot be deleted. You can deactivate it instead.'
+                });
+            } else {
+                alert('Leave Policy "' + name + '" is currently assigned to ' + staff + ' staff member(s). You can deactivate it instead.');
+            }
+            return;
+        }
+
+        $('#deletePolicyForm').attr('action', "{{ url('/leave-policies') }}/" + id);
+        $('#delete_policy_name').text(name);
+        $('#delete_policy_year').text(year);
+        $('#deletePolicyModal').modal('show');
+    });
+});
+</script>
+@endpush

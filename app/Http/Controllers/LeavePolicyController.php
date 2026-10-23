@@ -239,4 +239,40 @@ class LeavePolicyController extends Controller
 
         return redirect()->back()->with('success', 'Leave balance adjusted successfully.');
     }
+
+    public function destroy(Request $request, $id)
+    {
+        $this->authorize('employees.leave.approve');
+
+        $policy = LeavePolicy::withCount('currentEmployees')->findOrFail($id);
+
+        if ($policy->current_employees_count > 0) {
+            $msg = "Cannot delete leave policy '{$policy->name}' because it is currently assigned to {$policy->current_employees_count} active employee(s). Please unassign employees or deactivate the policy instead.";
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->route('leave-policies.index')->with('error', $msg);
+        }
+
+        $policyName = $policy->name;
+        $policyYear = $policy->leave_year;
+
+        DB::transaction(function () use ($policy) {
+            $policy->rules()->delete();
+            $policy->delete();
+        });
+
+        if (function_exists('activity')) {
+            activity('leave_policy')
+                ->causedBy(Auth::user())
+                ->withProperties(['name' => $policyName, 'year' => $policyYear])
+                ->log("Administrator deleted unassigned leave policy '{$policyName}' ({$policyYear})");
+        }
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => "Leave policy '{$policyName}' deleted successfully."]);
+        }
+
+        return redirect()->route('leave-policies.index')->with('success', "Leave policy '{$policyName}' deleted successfully.");
+    }
 }

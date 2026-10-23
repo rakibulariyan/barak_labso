@@ -99,9 +99,23 @@ class TestDepartmentController extends Controller
     public function destroy($id)
     {
         $this->authorize('settings.edit');
-        $dept = TestDepartment::findOrFail($id);
-        $dept->update(['is_active' => false]);
-        return redirect()->route('test-departments.index')->with('success', 'Test Department deactivated successfully.');
+        $dept = TestDepartment::withCount('tests')->findOrFail($id);
+        
+        if ($dept->tests_count > 0) {
+            $dept->update(['is_active' => false]);
+            return redirect()->route('test-departments.index')->with('success', "Test Department '{$dept->name}' is referenced by {$dept->tests_count} test(s) and has been deactivated.");
+        }
+
+        $deptName = $dept->name;
+        $dept->delete();
+
+        if (function_exists('activity')) {
+            activity('settings')
+                ->causedBy(auth()->user())
+                ->log("Deleted unreferenced test department '{$deptName}'");
+        }
+
+        return redirect()->route('test-departments.index')->with('success', "Test Department '{$deptName}' deleted successfully.");
     }
 
     public function toggle($id)

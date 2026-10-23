@@ -318,6 +318,64 @@ class ReferralPartnerController extends Controller
         return redirect()->route('partners.index')->with('success', 'Referral Partner details and commission configuration updated successfully.');
     }
 
+    public function partnerDestroy(Request $request, $id)
+    {
+        $this->authorize('referrals.manage');
+
+        $partner = ReferralPartner::findOrFail($id);
+
+        // System master walk-in partner protection
+        if ($partner->id === 1 || strtolower(trim($partner->name)) === 'self') {
+            $msg = "System default referral partner 'Self' is required for internal operations and cannot be deleted.";
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->route('partners.index')->with('error', $msg);
+        }
+
+        // Check referential integrity with lab orders, referrals, and settlements
+        $hasOrders = \App\Models\LabOrder::where('referral_partner_id', $partner->id)
+            ->orWhere('secondary_referral_partner_id', $partner->id)
+            ->exists();
+        $hasReferrals = $partner->referrals()->exists();
+        $hasSettlements = $partner->settlements()->exists();
+
+        if ($hasOrders || $hasReferrals || $hasSettlements) {
+            $dependencies = [];
+            if ($hasOrders) $dependencies[] = 'associated patient lab orders';
+            if ($hasReferrals) $dependencies[] = 'commission referral records';
+            if ($hasSettlements) $dependencies[] = 'payout settlements';
+
+            $msg = "Cannot delete referral partner '{$partner->name}' because they have linked historical records (" . implode(', ', $dependencies) . "). Please deactivate the partner instead.";
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->route('partners.index')->with('error', $msg);
+        }
+
+        $partnerName = $partner->name;
+        $partnerId = $partner->partner_id;
+
+        DB::transaction(function () use ($partner) {
+            $partner->incentiveRules()->delete();
+            $partner->delete();
+        });
+
+        if (function_exists('activity')) {
+            activity('referrals')
+                ->causedBy(Auth::user())
+                ->withProperties(['partner_id' => $partnerId, 'name' => $partnerName])
+                ->log("Administrator deleted unreferenced referral partner {$partnerName} ({$partnerId})");
+        }
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => "Referral partner '{$partnerName}' deleted successfully."]);
+        }
+
+        return redirect()->route('partners.index')->with('success', "Referral partner '{$partnerName}' deleted successfully.");
+    }
+
     public function settlementIndex()
     {
         $this->authorize('referrals.view');

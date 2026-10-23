@@ -185,8 +185,34 @@ class TestController extends Controller
     {
         $this->authorize('settings.edit');
         $test = Test::findOrFail($id);
-        $test->update(['is_active' => false]);
-        return redirect()->route('tests.index')->with('success', 'Test deactivated successfully.');
+        
+        $isUsedInOrders = DB::table('order_tests')->where('test_id', $test->id)->exists();
+        $isUsedAsParam = DB::table('test_parameters')->where('parameter_test_id', $test->id)->exists();
+
+        if ($isUsedInOrders || $isUsedAsParam) {
+            $test->update(['is_active' => false]);
+            $reason = $isUsedInOrders ? 'is associated with existing patient orders' : 'is used as a parameter in profile tests';
+            return redirect()->route('tests.show', $test->id)->with('success', "Test '{$test->test_name}' {$reason} and has been deactivated.");
+        }
+
+        $testName = $test->test_name;
+        $testCode = $test->test_code;
+
+        DB::transaction(function () use ($test) {
+            $test->prices()->delete();
+            $test->parameters()->delete();
+            $test->reportSections()->delete();
+            $test->delete();
+        });
+
+        if (function_exists('activity')) {
+            activity('settings')
+                ->causedBy(auth()->user())
+                ->withProperties(['test_code' => $testCode, 'test_name' => $testName])
+                ->log("Deleted unreferenced test {$testName} ({$testCode})");
+        }
+
+        return redirect()->route('tests.index')->with('success', "Test '{$testName}' ({$testCode}) deleted successfully.");
     }
 
     public function changePrice(Request $request, $id)

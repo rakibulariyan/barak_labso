@@ -153,6 +153,16 @@
                                             <a href="{{ route('partners.edit', $partner->id) }}" class="btn btn-outline-primary btn-xs px-2 shadow-none ml-1" title="Edit Commission Configuration" data-toggle="tooltip" aria-label="Edit Commission Configuration">
                                                 <i class="fas fa-cog"></i>
                                             </a>
+                                            @if($partner->id !== 1 && strtolower(trim($partner->name)) !== 'self')
+                                                <button type="button" class="btn btn-outline-danger btn-xs px-2 shadow-none ml-1 btn-delete-partner" 
+                                                    data-id="{{ $partner->id }}" 
+                                                    data-name="{{ $partner->name }}"
+                                                    data-code="{{ $partner->partner_id }}"
+                                                    data-patients="{{ $patientsCount }}"
+                                                    title="Delete Referral Partner" data-toggle="tooltip">
+                                                    <i class="fas fa-trash-alt"></i>
+                                                </button>
+                                            @endif
                                         @endcan
                                     </div>
                                 </td>
@@ -172,7 +182,76 @@
         </div>
     </div>
 </div>
+<!-- Modal: Delete Referral Partner Confirmation -->
+@can('referrals.manage')
+<div class="modal fade" id="deletePartnerModal" tabindex="-1" role="dialog" aria-labelledby="deletePartnerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form id="deletePartnerForm" method="POST" action="">
+            @csrf
+            @method('DELETE')
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-danger text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="deletePartnerModalLabel">
+                        <i class="fas fa-exclamation-triangle mr-2"></i> Delete Referral Partner
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-sm text-dark mb-2">
+                        Are you sure you want to delete the partner <strong class="text-danger" id="delete_partner_name"></strong> (<span id="delete_partner_code"></span>)?
+                    </p>
+                    <div class="alert alert-warning text-xs mb-0">
+                        <i class="fas fa-shield-alt mr-1"></i>
+                        Partners with existing patient referrals or payout settlements cannot be deleted to protect financial audit integrity. If referenced, please deactivate the partner instead.
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2 justify-content-between">
+                    <button type="button" class="btn btn-secondary btn-sm px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm px-4 font-weight-bold">
+                        <i class="fas fa-trash-alt mr-1"></i> Confirm Delete
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
+
 @endsection
+
+@push('scripts')
+<script>
+$(document).ready(function() {
+    $('.btn-delete-partner').on('click', function(e) {
+        e.preventDefault();
+        var id = $(this).data('id');
+        var name = $(this).data('name');
+        var code = $(this).data('code');
+        var patients = parseInt($(this).data('patients') || 0);
+
+        if (patients > 0) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Partner In Use',
+                    text: 'Partner "' + name + '" has ' + patients + ' linked patient referral(s). Active referral partners cannot be deleted to preserve audit trails. You can deactivate this partner in Edit settings.'
+                });
+            } else {
+                alert('Partner "' + name + '" has ' + patients + ' linked patient referral(s). You can deactivate this partner instead.');
+            }
+            return;
+        }
+
+        $('#deletePartnerForm').attr('action', "{{ url('/partners') }}/" + id);
+        $('#delete_partner_name').text(name);
+        $('#delete_partner_code').text(code);
+        $('#deletePartnerModal').modal('show');
+    });
+});
+</script>
+@endpush
 
 @push('styles')
 <style>

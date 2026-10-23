@@ -70,6 +70,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/partners/{id}/statement', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerStatementPdf'])->name('partners.statement');
     Route::get('/partners/{id}/edit', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerEdit'])->name('partners.edit');
     Route::put('/partners/{id}', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerUpdate'])->name('partners.update');
+    Route::delete('/partners/{id}', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerDestroy'])->name('partners.destroy');
     Route::get('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementIndex'])->name('settlements.index');
     Route::post('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementStore'])->name('settlements.store');
     Route::post('/settlements/{id}/void', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementVoid'])->name('settlements.void');
@@ -79,6 +80,9 @@ Route::middleware('auth')->group(function () {
     // Inventory
     Route::get('/inventory/items', [\App\Http\Controllers\InventoryController::class, 'itemIndex'])->name('inventory.items.index');
     Route::post('/inventory/items', [\App\Http\Controllers\InventoryController::class, 'itemStore'])->name('inventory.items.store');
+    Route::put('/inventory/items/{id}', [\App\Http\Controllers\InventoryController::class, 'itemUpdate'])->name('inventory.items.update');
+    Route::post('/inventory/items/{id}/toggle', [\App\Http\Controllers\InventoryController::class, 'itemToggle'])->name('inventory.items.toggle');
+    Route::delete('/inventory/items/{id}', [\App\Http\Controllers\InventoryController::class, 'itemDestroy'])->name('inventory.items.destroy');
     Route::get('/inventory/stock', [\App\Http\Controllers\InventoryController::class, 'stockIndex'])->name('inventory.stock.index');
     Route::get('/inventory/purchases', [\App\Http\Controllers\InventoryController::class, 'purchaseIndex'])->name('inventory.purchases.index');
     Route::post('/inventory/purchases', [\App\Http\Controllers\InventoryController::class, 'purchaseStore'])->name('inventory.purchases.store');
@@ -87,9 +91,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionStore'])->name('inventory.consumptions.store');
 
     // Expenses
+    Route::post('/expenses/bulk-delete', [\App\Http\Controllers\ExpenseController::class, 'bulkDelete'])->name('expenses.bulk-delete');
     Route::get('/expenses', [\App\Http\Controllers\ExpenseController::class, 'index'])->name('expenses.index');
     Route::get('/expenses/create', [\App\Http\Controllers\ExpenseController::class, 'create'])->name('expenses.create');
     Route::post('/expenses', [\App\Http\Controllers\ExpenseController::class, 'store'])->name('expenses.store');
+    Route::get('/expenses/{id}/edit', [\App\Http\Controllers\ExpenseController::class, 'edit'])->name('expenses.edit');
+    Route::put('/expenses/{id}', [\App\Http\Controllers\ExpenseController::class, 'update'])->name('expenses.update');
+    Route::delete('/expenses/{id}', [\App\Http\Controllers\ExpenseController::class, 'destroy'])->name('expenses.destroy');
 
     // Employees & HR Management
     Route::get('/employees/attendance/settings', [\App\Http\Controllers\AttendanceController::class, 'settings'])->name('attendance.settings');

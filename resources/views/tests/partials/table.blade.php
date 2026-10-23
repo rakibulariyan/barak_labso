@@ -37,15 +37,26 @@
                                 <span class="badge badge-pill badge-danger-soft">Inactive</span>
                             @endif
                         </td>
-                        <td class="text-right">
-                            <a href="{{ route('tests.show', $test->id) }}" class="btn btn-sm btn-info btn-custom px-3">
-                                <i class="fas fa-eye mr-1"></i> View
-                            </a>
+                        <td class="text-right text-nowrap">
+                            <div class="btn-group btn-group-sm">
+                                <a href="{{ route('tests.show', $test->id) }}" class="btn btn-sm btn-info btn-custom px-2" title="View / Edit Test">
+                                    <i class="fas fa-eye mr-1"></i> View
+                                </a>
+                                @can('settings.edit')
+                                    <form action="{{ route('tests.destroy', $test->id) }}" method="POST" class="d-inline ml-1" onsubmit="return confirm('Are you sure you want to delete or deactivate test {{ addslashes($test->test_name) }}? Unreferenced tests will be permanently removed; referenced tests will be safely deactivated.');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-danger btn-custom px-2" title="Delete / Deactivate Test">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </form>
+                                @endcan
+                            </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="text-center py-5 text-muted">
+                        <td colspan="8" class="text-center py-5 text-muted">
                             <i class="fas fa-flask fa-3x mb-3 text-light"></i>
                             <p class="mb-0">No tests registered matching your filters.</p>
                         </td>

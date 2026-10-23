@@ -132,6 +132,55 @@ $(document).ready(function() {
             { data: 'action', name: 'action', orderable: false, searchable: false }
         ]
     });
+
+    $(document).on('click', '.btn-delete-emp', function(e) {
+        e.preventDefault();
+        var id = $(this).data('id');
+        var name = $(this).data('name');
+        var empid = $(this).data('empid');
+
+        $('#deleteEmpForm').attr('action', "{{ url('/employees') }}/" + id);
+        $('#delete_emp_name').text(name);
+        $('#delete_emp_id').text(empid);
+        $('#deleteEmpModal').modal('show');
+    });
 });
 </script>
 @endpush
+
+<!-- Modal: Delete Employee Confirmation -->
+@can('employees.delete')
+<div class="modal fade" id="deleteEmpModal" tabindex="-1" role="dialog" aria-labelledby="deleteEmpModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form id="deleteEmpForm" method="POST" action="">
+            @csrf
+            @method('DELETE')
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-danger text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="deleteEmpModalLabel">
+                        <i class="fas fa-exclamation-triangle mr-2"></i> Delete Employee Record
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-sm text-dark mb-2">
+                        Are you sure you want to delete employee <strong class="text-danger" id="delete_emp_name"></strong> (<span id="delete_emp_id"></span>)?
+                    </p>
+                    <div class="alert alert-warning text-xs mb-0">
+                        <i class="fas fa-shield-alt mr-1"></i>
+                        Deleting an employee will deactivate their login user account and soft-delete their staff profile while preserving historical audit logs.
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2 justify-content-between">
+                    <button type="button" class="btn btn-secondary btn-sm px-3 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm px-4 font-weight-bold">
+                        <i class="fas fa-trash-alt mr-1"></i> Confirm Delete
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan

@@ -52,8 +52,15 @@
                                     </button>
                                     <form action="{{ route('test-departments.toggle', $dept->id) }}" method="POST" class="d-inline-block">
                                         @csrf
-                                        <button type="submit" class="btn btn-sm btn-light {{ $dept->is_active ? 'text-danger' : 'text-success' }}">
+                                        <button type="submit" class="btn btn-sm btn-light {{ $dept->is_active ? 'text-warning' : 'text-success' }}" title="{{ $dept->is_active ? 'Deactivate' : 'Activate' }}">
                                             <i class="fas fa-power-off"></i>
+                                        </button>
+                                    </form>
+                                    <form action="{{ route('test-departments.destroy', $dept->id) }}" method="POST" class="d-inline-block ml-1" onsubmit="return confirm('Are you sure you want to delete or deactivate department {{ addslashes($dept->name) }}?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-light text-danger" title="Delete / Deactivate Department">
+                                            <i class="fas fa-trash-alt"></i>
                                         </button>
                                     </form>
                                 </td>

@@ -13,6 +13,7 @@ use App\Models\LeaveBalance;
 use App\Models\DocumentSequence;
 use App\Models\EmployeeSequence;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -40,8 +41,12 @@ class EmployeeController extends Controller
                     return '<span class="badge badge-' . $badge . '">' . ucfirst($status) . '</span>';
                 })
                 ->addColumn('action', function ($row) {
-                    return '<a href="' . route('employees.show', $row->id) . '" class="btn btn-xs btn-info"><i class="fas fa-eye"></i> View</a>
-                            <a href="' . route('employees.edit', $row->id) . '" class="btn btn-xs btn-primary ml-1"><i class="fas fa-edit"></i> Edit</a>';
+                    $actions = '<a href="' . route('employees.show', $row->id) . '" class="btn btn-xs btn-info" title="View Profile"><i class="fas fa-eye"></i> View</a>
+                                <a href="' . route('employees.edit', $row->id) . '" class="btn btn-xs btn-primary ml-1" title="Edit Employee"><i class="fas fa-edit"></i> Edit</a>';
+                    if (auth()->user()->can('employees.delete') && (!$row->user || $row->user->id !== auth()->id())) {
+                        $actions .= ' <button type="button" class="btn btn-xs btn-danger ml-1 btn-delete-emp" data-id="' . $row->id . '" data-name="' . e($row->full_name) . '" data-empid="' . e($row->user->employee_id ?? '') . '" title="Delete Employee"><i class="fas fa-trash-alt"></i></button>';
+                    }
+                    return $actions;
                 })
                 ->rawColumns(['status', 'action'])
                 ->make(true);
@@ -487,6 +492,10 @@ class EmployeeController extends Controller
 
         $employee = Employee::with('user')->findOrFail($id);
         $user = $employee->user;
+
+        if ($user && $user->id === Auth::id()) {
+            return redirect()->route('employees.index')->with('error', 'You cannot delete your own employee or user account.');
+        }
 
         if ($user) {
             $user->update(['status' => 'inactive']);

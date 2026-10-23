@@ -56,6 +56,95 @@ class InventoryController extends Controller
         return redirect()->route('inventory.items.index')->with('success', 'Inventory item registered successfully.');
     }
 
+    public function itemUpdate(Request $request, $id)
+    {
+        $this->authorize('inventory.create');
+
+        $item = InventoryItem::findOrFail($id);
+
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'inventory_category_id' => 'required|exists:inventory_categories,id',
+            'unit' => 'required|string|max:50',
+            'minimum_stock' => 'required|integer|min:0',
+            'maximum_stock' => 'required|integer|min:0',
+            'is_active' => 'required|boolean',
+        ]);
+
+        $item->update([
+            'name' => $request->name,
+            'inventory_category_id' => $request->inventory_category_id,
+            'unit' => $request->unit,
+            'minimum_stock' => $request->minimum_stock,
+            'maximum_stock' => $request->maximum_stock,
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        if (function_exists('activity')) {
+            activity('inventory')
+                ->performedOn($item)
+                ->causedBy(Auth::user())
+                ->log("Updated inventory item {$item->item_code} ({$item->name})");
+        }
+
+        return redirect()->route('inventory.items.index')->with('success', "Inventory item '{$item->name}' updated successfully.");
+    }
+
+    public function itemToggle($id)
+    {
+        $this->authorize('inventory.create');
+
+        $item = InventoryItem::findOrFail($id);
+        $item->is_active = !$item->is_active;
+        $item->save();
+
+        $statusText = $item->is_active ? 'activated' : 'deactivated';
+        return redirect()->route('inventory.items.index')->with('success', "Inventory item '{$item->name}' has been {$statusText}.");
+    }
+
+    public function itemDestroy(Request $request, $id)
+    {
+        $this->authorize('inventory.create');
+
+        $item = InventoryItem::withCount(['batches', 'purchaseItems', 'consumptions'])->findOrFail($id);
+
+        $hasBatches = $item->batches_count > 0;
+        $hasPurchases = $item->purchase_items_count > 0;
+        $hasConsumptions = $item->consumptions_count > 0;
+
+        if ($hasBatches || $hasPurchases || $hasConsumptions) {
+            $dependencies = [];
+            if ($hasBatches) $dependencies[] = "{$item->batches_count} stock batch(es)";
+            if ($hasPurchases) $dependencies[] = "{$item->purchase_items_count} purchase record(s)";
+            if ($hasConsumptions) $dependencies[] = "{$item->consumptions_count} consumption log(s)";
+
+            $msg = "Cannot delete inventory item '{$item->name}' because it has linked clinical/operational records (" . implode(', ', $dependencies) . "). Please deactivate the item instead.";
+            
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->route('inventory.items.index')->with('error', $msg);
+        }
+
+        $itemName = $item->name;
+        $itemCode = $item->item_code;
+
+        $item->delete();
+
+        if (function_exists('activity')) {
+            activity('inventory')
+                ->causedBy(Auth::user())
+                ->withProperties(['item_code' => $itemCode, 'name' => $itemName])
+                ->log("Administrator deleted unreferenced inventory item {$itemCode} ({$itemName})");
+        }
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => "Inventory item '{$itemName}' deleted successfully."]);
+        }
+
+        return redirect()->route('inventory.items.index')->with('success', "Inventory item '{$itemName}' deleted successfully.");
+    }
+
     public function stockIndex()
     {
         $this->authorize('inventory.view');
