@@ -22,7 +22,7 @@
                     <i class="fas fa-user-circle"></i>
                 </span>
                 <span class="font-weight-bold text-dark text-uppercase" style="font-size: 1.12rem; letter-spacing: 0.3px;">
-                    {{ $order->patient->name }}
+                    {{ $order->patient->name ?? 'Unknown Patient' }}
                 </span>
             </div>
             <div class="mt-1 mt-md-0">
@@ -45,13 +45,13 @@
 
         <!-- Row 2: Patient Summary -->
         <div class="text-muted text-sm mb-3 pl-md-4 ml-md-1">
-            <span>Patient ID: <strong class="text-dark font-weight-600">{{ $order->patient->patient_id }}</strong></span>
+            <span>Patient ID: <strong class="text-dark font-weight-600">{{ $order->patient->patient_id ?? 'N/A' }}</strong></span>
             <span class="mx-2 text-black-50">•</span>
-            <span>{{ ucfirst($order->patient->gender ?: 'N/A') }}</span>
+            <span>{{ ucfirst($order->patient->gender ?? 'N/A') }}</span>
             <span class="mx-2 text-black-50">•</span>
-            <span>{{ $order->patient->getAgeDisplayOn($order->created_at) }}</span>
+            <span>{{ $order->patient ? $order->patient->getAgeDisplayOn($order->created_at) : 'N/A' }}</span>
             <span class="mx-2 text-black-50">•</span>
-            <span>{{ $order->patient->mobile ?: 'N/A' }}</span>
+            <span>{{ $order->patient->mobile ?? 'N/A' }}</span>
         </div>
 
         <hr class="my-2" style="border-top: 1px solid #eef0f3;">
@@ -228,8 +228,8 @@
                             @endif
                             @foreach($results as $res)
                                 @php
-                                    $gender = $order->patient->gender ?: 'all';
-                                    $age    = $order->patient->getAgeDetailOn($order->created_at)['years'];
+                                    $gender = $order->patient ? ($order->patient->gender ?: 'all') : 'all';
+                                    $age    = $order->patient ? $order->patient->getAgeDetailOn($order->created_at)['years'] : 0;
                                     $range  = $res->matchingRange($gender, $age);
                                     $guide  = $range ? $range->formatted_range : '—';
                                 @endphp

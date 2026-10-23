@@ -38,12 +38,12 @@
                 @forelse($orders as $ord)
                     <tr>
                         <td class="font-weight-bold align-middle">{{ $ord->order_number }}</td>
-                        <td class="align-middle font-weight-bold">{{ $ord->patient->name }}</td>
-                        <td class="align-middle text-muted">{{ $ord->patient->getAgeDisplayOn($ord->created_at) }} / {{ ucfirst($ord->patient->gender) }}</td>
+                        <td class="align-middle font-weight-bold">{{ $ord->patient->name ?? 'Unknown Patient' }}</td>
+                        <td class="align-middle text-muted">{{ $ord->patient ? $ord->patient->getAgeDisplayOn($ord->created_at) : 'N/A' }} / {{ ucfirst($ord->patient->gender ?? '-') }}</td>
                         <td class="align-middle">
                             @foreach($ord->orderTests as $ot)
                                 @if($ot->result_status === 'submitted')
-                                    <span class="badge badge-warning border">{{ $ot->test->test_name }}</span>
+                                    <span class="badge badge-warning border">{{ $ot->test->test_name ?? 'N/A' }}</span>
                                 @endif
                             @endforeach
                         </td>

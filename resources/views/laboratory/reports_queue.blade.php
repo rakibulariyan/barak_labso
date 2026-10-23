@@ -40,8 +40,8 @@
                     @endphp
                     <tr>
                         <td class="font-weight-bold align-middle">{{ $ord->order_number }}</td>
-                        <td class="align-middle font-weight-bold">{{ $ord->patient->name }}</td>
-                        <td class="align-middle text-muted">{{ $ord->patient->getAgeDisplayOn($ord->created_at) }} / {{ ucfirst($ord->patient->gender) }}</td>
+                        <td class="align-middle font-weight-bold">{{ $ord->patient->name ?? 'Unknown Patient' }}</td>
+                        <td class="align-middle text-muted">{{ $ord->patient ? $ord->patient->getAgeDisplayOn($ord->created_at) : 'N/A' }} / {{ ucfirst($ord->patient->gender ?? '-') }}</td>
                         <td class="align-middle">
                             @if($report)
                                 <span class="badge badge-success px-2 py-1 font-weight-bold">Version {{ $report->version }}</span>

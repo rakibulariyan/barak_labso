@@ -43,7 +43,11 @@ class Invoice extends Model
 
     public function patient(): BelongsTo
     {
-        return $this->belongsTo(Patient::class);
+        return $this->belongsTo(Patient::class)->withDefault([
+            'name' => 'Unknown Patient',
+            'gender' => 'other',
+            'patient_id' => 'N/A',
+        ]);
     }
 
     public function creator(): BelongsTo

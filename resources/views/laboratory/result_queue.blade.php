@@ -53,8 +53,8 @@
                 @forelse($orders as $ord)
                     <tr>
                         <td class="font-weight-bold align-middle">{{ $ord->order_number }}</td>
-                        <td class="align-middle font-weight-bold">{{ $ord->patient->name }}</td>
-                        <td class="align-middle text-muted">{{ $ord->patient->getAgeDisplayOn($ord->created_at) }} / {{ ucfirst($ord->patient->gender) }}</td>
+                        <td class="align-middle font-weight-bold">{{ $ord->patient->name ?? 'Unknown Patient' }}</td>
+                        <td class="align-middle text-muted">{{ $ord->patient ? $ord->patient->getAgeDisplayOn($ord->created_at) : 'N/A' }} / {{ ucfirst($ord->patient->gender ?? '-') }}</td>
                         <td class="align-middle">
                             @foreach($ord->orderTests as $ot)
                                 @php
@@ -63,7 +63,7 @@
                                     if($ot->result_status === 'verified') $lbl = 'success';
                                     if($ot->result_status === 'correction_required') $lbl = 'danger';
                                 @endphp
-                                <span class="badge badge-{{ $lbl }} border">{{ $ot->test->test_code }}</span>
+                                <span class="badge badge-{{ $lbl }} border">{{ $ot->test->test_code ?? 'N/A' }}</span>
                             @endforeach
                         </td>
                         <td class="align-middle">

@@ -20,11 +20,11 @@
                 <span class="info-box-icon bg-light img-circle p-2" style="font-size: 1.8rem;"><i class="fas fa-user-injured text-primary"></i></span>
             </div>
             <div class="col">
-                <h5 class="font-weight-bold mb-1">{{ $order->patient->name }}</h5>
+                <h5 class="font-weight-bold mb-1">{{ $order->patient->name ?? 'Unknown Patient' }}</h5>
                 <p class="text-muted text-sm mb-0">
-                    <span class="badge badge-info mr-2">Patient ID: {{ $order->patient->patient_id }}</span>
-                    <span>{{ ucfirst($order->patient->gender) }} ({{ $order->patient->getAgeDisplayOn($order->created_at) }})</span> | 
-                    <span>Mobile: {{ $order->patient->mobile }}</span> | 
+                    <span class="badge badge-info mr-2">Patient ID: {{ $order->patient->patient_id ?? 'N/A' }}</span>
+                    <span>{{ ucfirst($order->patient->gender ?? 'N/A') }} ({{ $order->patient ? $order->patient->getAgeDisplayOn($order->created_at) : 'N/A' }})</span> | 
+                    <span>Mobile: {{ $order->patient->mobile ?? 'N/A' }}</span> | 
                     <span>Referral Doctor: {{ $order->referralPartner->name ?? 'Direct' }}</span>
                 </p>
             </div>
