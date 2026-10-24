@@ -2,9 +2,9 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>{{ (isset($invoice) && $invoice->amount_paid <= 0) ? 'Registration & Billing Statement' : 'Money Receipt' }}</title>
+    <title>{{ (isset($invoice) && $invoice->amount_paid <= 0) ? 'Billing Statement' : 'Money Receipt' }}</title>
     <style>
-        @page {
+        @page { 
             size: 210mm 297mm;
             margin: 0;
         }
@@ -285,7 +285,7 @@
                 $statusClass = $paymentStatus === 'paid' ? 'status-paid' : ($paymentStatus === 'partial' ? 'status-partial' : 'status-due');
                 $statusText = $paymentStatus === 'paid' ? 'PAID' : ($paymentStatus === 'partial' ? 'PARTIALLY PAID' : 'PENDING');
 
-                $docTitle = $isUnpaid ? 'REGISTRATION & BILLING STATEMENT' : 'MONEY RECEIPT';
+                $docTitle = $isUnpaid ? 'BILLING STATEMENT' : 'MONEY RECEIPT';
                 $docNumberLabel = $isUnpaid ? 'Statement No.' : 'Receipt No.';
                 $docDateLabel = $isUnpaid ? 'Statement Date' : 'Receipt Date';
                 $footerNotice = $isUnpaid
@@ -595,7 +595,7 @@
                         $statusClass = $paymentStatus === 'paid' ? 'status-paid' : ($paymentStatus === 'partial' ? 'status-partial' : 'status-due');
                         $statusText = $paymentStatus === 'paid' ? 'PAID' : ($paymentStatus === 'partial' ? 'PARTIALLY PAID' : 'PENDING');
 
-                        $docTitle = $isUnpaid ? 'REGISTRATION & BILLING STATEMENT' : 'MONEY RECEIPT';
+                        $docTitle = $isUnpaid ? 'BILLING STATEMENT' : 'MONEY RECEIPT';
                         $docNumberLabel = $isUnpaid ? 'Statement No.' : 'Receipt No.';
                         $docDateLabel = $isUnpaid ? 'Statement Date' : 'Receipt Date';
                         $footerNotice = $isUnpaid

@@ -310,10 +310,24 @@ class ResultController extends Controller
             }
 
             // 2. Persist submitted & calculated results
+            static $hasFormatModeCol = null;
+            static $hasCalcCol = null;
+            static $hasProvenanceTable = null;
+
+            if ($hasFormatModeCol === null) {
+                $hasFormatModeCol = \Illuminate\Support\Facades\Schema::hasColumn('results', 'result_format_mode');
+            }
+            if ($hasCalcCol === null) {
+                $hasCalcCol = \Illuminate\Support\Facades\Schema::hasColumn('results', 'is_calculated');
+            }
+            if ($hasProvenanceTable === null) {
+                $hasProvenanceTable = \Illuminate\Support\Facades\Schema::hasTable('calculation_provenances');
+            }
+
             foreach ($request->results as $resultId => $data) {
                 $result = Result::with('parameter')->findOrFail($resultId);
                 $oldValue = $result->value;
-                $newValue = $data['value'];
+                $newValue = $data['value'] ?? null;
                 $isCalculated = false;
                 $calcStatus = null;
                 $calculatorId = null;
@@ -336,7 +350,7 @@ class ResultController extends Controller
                     }
 
                     // Record Calculation Provenance log
-                    if ($calculator) {
+                    if ($calculator && $hasProvenanceTable) {
                         CalculationProvenance::create([
                             'result_id' => $result->id,
                             'calculator_id' => $calculator->id,
@@ -345,7 +359,7 @@ class ResultController extends Controller
                             'input_snapshots' => $calcOutput['inputs_used'] ?? [],
                             'calculated_value' => $newValue,
                             'status' => $calcOutput['status'] === 'calculated' ? 'success' : $calcOutput['status'],
-                            'error_message' => $calcOutput['error_message'],
+                            'error_message' => $calcOutput['error_message'] ?? null,
                             'executed_by' => Auth::id(),
                             'executed_at' => now(),
                         ]);
@@ -366,13 +380,19 @@ class ResultController extends Controller
                     'value' => $newValue,
                     'flag' => $flagData['flag'],
                     'normal_range' => $flagData['normal_range'],
-                    'result_format_mode' => $formatMode,
-                    'is_calculated' => $isCalculated,
-                    'calculation_status' => $calcStatus,
-                    'calculator_id' => $calculatorId,
                     'entered_by' => Auth::id(),
                     'entered_at' => now(),
                 ];
+
+                if ($hasFormatModeCol) {
+                    $resultUpdateData['result_format_mode'] = $formatMode;
+                }
+                if ($hasCalcCol) {
+                    $resultUpdateData['is_calculated'] = $isCalculated;
+                    $resultUpdateData['calculation_status'] = $calcStatus;
+                    $resultUpdateData['calculator_id'] = $calculatorId;
+                }
+
                 if (isset($data['comment'])) {
                     $resultUpdateData['comment'] = $data['comment'];
                 }
@@ -387,7 +407,7 @@ class ResultController extends Controller
                         'correction_reason' => $request->correction_reason ?: ($isCalculated ? 'Recalculated by formula engine' : 'Revised result entry'),
                         'corrected_by' => Auth::id(),
                     ]);
-                } elseif ($oldFormatMode !== $formatMode) {
+                } elseif ($hasFormatModeCol && $oldFormatMode !== $formatMode) {
                     ResultVersion::create([
                         'result_id' => $result->id,
                         'old_value' => 'format_mode:' . $oldFormatMode,
