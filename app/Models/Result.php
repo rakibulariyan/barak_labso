@@ -16,6 +16,7 @@ class Result extends Model
         'unit',
         'flag',
         'normal_range',
+        'result_format_mode',
         'is_calculated',
         'calculation_status',
         'calculator_id',
@@ -29,6 +30,7 @@ class Result extends Model
         return [
             'entered_at' => 'datetime',
             'is_calculated' => 'boolean',
+            'result_format_mode' => 'string',
         ];
     }
 
@@ -176,5 +178,96 @@ class Result extends Model
             END ASC')
             ->orderBy('id', 'asc')
             ->first();
+    }
+
+    /**
+     * Determine if this result is automatically abnormal based on authoritative result value and applicable reference range.
+     */
+    public function isAutomaticAbnormal(?string $gender = null, ?int $age = null): bool
+    {
+        if ($this->value === null || $this->value === '' || !is_numeric($this->value)) {
+            return false;
+        }
+
+        if ($gender === null || $age === null) {
+            $patient = $this->orderTest?->labOrder?->patient;
+            if ($patient) {
+                $gender = $gender ?? ($patient->gender ?: 'all');
+                if ($age === null) {
+                    if (method_exists($patient, 'getAgeDetailOn')) {
+                        $orderDate = $this->orderTest?->labOrder?->created_at ?? now();
+                        $ageDetail = $patient->getAgeDetailOn($orderDate);
+                        $age = $ageDetail['years'] ?? 0;
+                    } elseif (isset($patient->age)) {
+                        $age = (int)$patient->age;
+                    } else {
+                        $age = 0;
+                    }
+                }
+            } else {
+                $gender = $gender ?? 'all';
+                $age = $age ?? 0;
+            }
+        }
+
+        $val = floatval($this->value);
+        $range = $this->matchingRange($gender, $age);
+
+        if (!$range) {
+            return false;
+        }
+
+        if ($range->critical_low !== null && $val <= floatval($range->critical_low)) {
+            return true;
+        }
+        if ($range->critical_high !== null && $val >= floatval($range->critical_high)) {
+            return true;
+        }
+
+        $refType = $range->reference_type ?: 'between';
+        if ($refType === 'less_than') {
+            return $range->normal_max !== null && $val >= floatval($range->normal_max);
+        } elseif ($refType === 'less_than_equal') {
+            return $range->normal_max !== null && $val > floatval($range->normal_max);
+        } elseif ($refType === 'greater_than') {
+            return $range->normal_min !== null && $val <= floatval($range->normal_min);
+        } elseif ($refType === 'greater_than_equal') {
+            return $range->normal_min !== null && $val < floatval($range->normal_min);
+        } elseif ($refType === 'between') {
+            if ($range->normal_min !== null && $val < floatval($range->normal_min)) {
+                return true;
+            }
+            if ($range->normal_max !== null && $val > floatval($range->normal_max)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Calculate effective bold formatting decision:
+     * force_bold -> bold (true)
+     * force_regular -> regular (false)
+     * auto -> bold only when global setting enabled AND result is abnormal according to applicable reference range
+     */
+    public function isEffectivelyBold(?bool $globalSettingEnabled = null, ?string $gender = null, ?int $age = null): bool
+    {
+        $mode = $this->result_format_mode ?: 'auto';
+
+        if ($mode === 'force_bold') {
+            return true;
+        }
+
+        if ($mode === 'force_regular') {
+            return false;
+        }
+
+        $setting = $globalSettingEnabled ?? (\App\Models\Setting::get('report_bold_abnormal', '1') == '1');
+        if (!$setting) {
+            return false;
+        }
+
+        return $this->isAutomaticAbnormal($gender, $age);
     }
 }

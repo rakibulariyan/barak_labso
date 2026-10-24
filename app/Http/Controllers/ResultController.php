@@ -258,6 +258,7 @@ class ResultController extends Controller
             'results' => 'required|array',
             'results.*.value' => 'nullable|string|max:100',
             'results.*.comment' => 'nullable|string|max:255',
+            'results.*.result_format_mode' => 'nullable|string|in:auto,force_bold,force_regular',
             'test_comments' => 'nullable|array',
             'test_comments.*' => 'nullable|string|max:2000',
         ]);
@@ -354,11 +355,18 @@ class ResultController extends Controller
                 // Reference ranges & flag evaluation
                 $flagData = $this->evaluateReferenceRangeFlag($result, $newValue, $gender, $age);
 
+                $formatMode = $data['result_format_mode'] ?? $result->result_format_mode ?? 'auto';
+                if (!in_array($formatMode, ['auto', 'force_bold', 'force_regular'], true)) {
+                    $formatMode = 'auto';
+                }
+                $oldFormatMode = $result->result_format_mode ?? 'auto';
+
                 // Update result row
                 $resultUpdateData = [
                     'value' => $newValue,
                     'flag' => $flagData['flag'],
                     'normal_range' => $flagData['normal_range'],
+                    'result_format_mode' => $formatMode,
                     'is_calculated' => $isCalculated,
                     'calculation_status' => $calcStatus,
                     'calculator_id' => $calculatorId,
@@ -377,6 +385,14 @@ class ResultController extends Controller
                         'old_value' => $oldValue,
                         'new_value' => $newValue,
                         'correction_reason' => $request->correction_reason ?: ($isCalculated ? 'Recalculated by formula engine' : 'Revised result entry'),
+                        'corrected_by' => Auth::id(),
+                    ]);
+                } elseif ($oldFormatMode !== $formatMode) {
+                    ResultVersion::create([
+                        'result_id' => $result->id,
+                        'old_value' => 'format_mode:' . $oldFormatMode,
+                        'new_value' => 'format_mode:' . $formatMode,
+                        'correction_reason' => 'Formatting override mode changed from ' . $oldFormatMode . ' to ' . $formatMode,
                         'corrected_by' => Auth::id(),
                     ]);
                 }

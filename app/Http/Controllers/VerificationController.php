@@ -275,6 +275,54 @@ class VerificationController extends Controller
         return view('laboratory.reports_queue', compact('orders', 'search'));
     }
 
+    /**
+     * Retrieve eligible released tests for Custom Print.
+     */
+    public function getEligibleTests(Request $request, $id)
+    {
+        $this->authorize('reports.view');
+
+        $order = LabOrder::with(['patient', 'currentReport'])->findOrFail($id);
+
+        if ($order->status === 'cancelled' || !in_array($order->status, ['released', 'verified'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Report is not eligible for printing because this test request is not released.',
+            ], 422);
+        }
+
+        // Only show tests with completed/verified results that are eligible under released workflow
+        $eligibleTests = OrderTest::where('lab_order_id', $order->id)
+            ->where('result_status', 'verified')
+            ->whereHas('results')
+            ->with(['test.testDepartment'])
+            ->get()
+            ->map(function ($ot) {
+                return [
+                    'id' => $ot->id,
+                    'test_id' => $ot->test_id,
+                    'test_name' => $ot->test->test_name ?? 'Unnamed Test',
+                    'test_code' => $ot->test->test_code ?: '—',
+                    'department' => $ot->test->testDepartment->name ?? 'General Pathology',
+                    'sample_type' => $ot->test->sample_type ?: '—',
+                    'result_status' => $ot->result_status,
+                    'results_count' => $ot->results()->count(),
+                ];
+            });
+
+        return response()->json([
+            'success' => true,
+            'order' => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'patient_name' => $order->patient ? $order->patient->name : 'Unknown Patient',
+                'patient_id' => $order->patient ? $order->patient->patient_id : '—',
+                'age_gender' => ($order->patient ? $order->patient->getAgeDisplayOn($order->created_at) : 'N/A') . ' / ' . ucfirst($order->patient->gender ?? '-'),
+            ],
+            'tests' => $eligibleTests,
+        ]);
+    }
+
     // Stream or download the immutable released PDF report
     public function printReport(Request $request, $id)
     {
@@ -302,8 +350,56 @@ class VerificationController extends Controller
         $disposition = ($request->query('action') === 'download') ? 'attachment' : 'inline';
         $headerStyleOverride = $request->query('header_style');
 
-        // 1. If stored immutable PDF exists on disk and no header_style override is requested, serve it directly
-        if (!$headerStyleOverride && $report->file_path && Storage::disk('public')->exists($report->file_path)) {
+        // Check if custom subset of tests is requested
+        $hasCustomParam = $request->has('test_ids') || $request->has('order_test_ids') || $request->exists('test_ids') || $request->exists('order_test_ids');
+        $selectedTestIds = $request->input('test_ids', $request->input('order_test_ids'));
+        $isCustomSubset = false;
+
+        if ($hasCustomParam) {
+            if (is_string($selectedTestIds)) {
+                $selectedTestIds = array_filter(array_map('trim', explode(',', $selectedTestIds)));
+            } elseif (is_array($selectedTestIds)) {
+                $selectedTestIds = array_filter($selectedTestIds);
+            } else {
+                $selectedTestIds = [];
+            }
+
+            if (empty($selectedTestIds)) {
+                abort(422, 'Please select at least one test to print.');
+            }
+
+            // Retrieve all eligible order tests for this order
+            $allEligibleOrderTests = OrderTest::where('lab_order_id', $order->id)
+                ->where('result_status', 'verified')
+                ->whereHas('results')
+                ->get();
+
+            // Match by OrderTest id (primary key) first
+            $matchedOrderTests = $allEligibleOrderTests->filter(function ($ot) use ($selectedTestIds) {
+                return in_array($ot->id, $selectedTestIds) || in_array((string)$ot->id, $selectedTestIds);
+            });
+
+            // If not all matched by OrderTest id, check if they were passed as test_id (test definition IDs)
+            if ($matchedOrderTests->count() < count($selectedTestIds)) {
+                $matchedByTestId = $allEligibleOrderTests->filter(function ($ot) use ($selectedTestIds) {
+                    return in_array($ot->test_id, $selectedTestIds) || in_array((string)$ot->test_id, $selectedTestIds);
+                });
+                if ($matchedByTestId->count() === count(array_unique($selectedTestIds))) {
+                    $matchedOrderTests = $matchedByTestId;
+                }
+            }
+
+            // Every requested ID must match an eligible test of this order (prevent cross-request or invalid IDs)
+            if ($matchedOrderTests->count() !== count(array_unique($selectedTestIds)) || $matchedOrderTests->isEmpty()) {
+                abort(422, 'One or more selected tests do not belong to this test request or are not eligible for printing.');
+            }
+
+            $isCustomSubset = true;
+            $filename = 'Report_' . str_replace('/', '_', $order->order_number) . '_V' . $report->version . '_Custom.pdf';
+        }
+
+        // 1. If stored immutable PDF exists on disk and no custom subset / header_style override is requested, serve it directly
+        if (!$isCustomSubset && !$headerStyleOverride && $report->file_path && Storage::disk('public')->exists($report->file_path)) {
             $pdfContent = Storage::disk('public')->get($report->file_path);
 
             return response($pdfContent, 200, [
@@ -326,6 +422,14 @@ class VerificationController extends Controller
             'orderTests.results.matrixColumn',
         ])->findOrFail($id);
 
+        if ($isCustomSubset && isset($matchedOrderTests)) {
+            $matchedIds = $matchedOrderTests->pluck('id')->all();
+            $filteredOrderTests = $orderWithDetails->orderTests->filter(function ($ot) use ($matchedIds) {
+                return in_array($ot->id, $matchedIds);
+            });
+            $orderWithDetails->setRelation('orderTests', $filteredOrderTests->values());
+        }
+
         $pdf = Pdf::loadView('pdf.report', [
             'order' => $orderWithDetails,
             'version' => $report->version,
@@ -336,8 +440,8 @@ class VerificationController extends Controller
 
         $pdfOutput = $pdf->output();
 
-        // Only persist to disk if this is the default generation (no temporary header_style override)
-        if (!$headerStyleOverride) {
+        // Only persist master PDF to disk if this is the default full generation (no custom subset, no header_style override)
+        if (!$isCustomSubset && !$headerStyleOverride) {
             $filePath = $report->file_path ?: ('reports/' . str_replace('/', '_', $order->order_number) . '_V' . $report->version . '.pdf');
             Storage::disk('public')->put($filePath, $pdfOutput);
 

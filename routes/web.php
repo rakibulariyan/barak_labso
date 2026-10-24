@@ -52,7 +52,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/reports/verification/{orderId}/approve', [\App\Http\Controllers\VerificationController::class, 'approve'])->name('reports.approve');
     Route::post('/reports/verification/{orderId}/reject', [\App\Http\Controllers\VerificationController::class, 'requestCorrection'])->name('reports.reject');
     Route::get('/reports', [\App\Http\Controllers\VerificationController::class, 'reportsQueue'])->name('reports.index');
-    Route::get('/reports/{id}/pdf', [\App\Http\Controllers\VerificationController::class, 'printReport'])->name('reports.pdf');
+    Route::get('/reports/{id}/eligible-tests', [\App\Http\Controllers\VerificationController::class, 'getEligibleTests'])->name('reports.eligible-tests');
+    Route::match(['get', 'post'], '/reports/{id}/pdf', [\App\Http\Controllers\VerificationController::class, 'printReport'])->name('reports.pdf');
 
     // Billing & Finance
     Route::get('/invoices', [\App\Http\Controllers\BillingController::class, 'invoiceIndex'])->name('invoices.index');

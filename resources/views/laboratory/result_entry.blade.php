@@ -193,15 +193,17 @@
 
             @else
                 {{-- ===== STANDARD / GROUPED RESULT ENTRY ===== --}}
-                <table class="table table-bordered table-striped table-hover mb-0 text-sm">
-                    <thead>
-                        <tr>
-                            <th>Parameter / Test Name</th>
-                            <th style="width: 250px;">Entered Value</th>
-                            <th style="width: 100px;">Unit</th>
-                            <th>Reference Range (Age/Gender Configured)</th>
-                        </tr>
-                    </thead>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped table-hover mb-0 text-sm">
+                        <thead>
+                            <tr>
+                                <th>Parameter / Test Name</th>
+                                <th style="width: 220px;">Entered Value</th>
+                                <th style="width: 230px;">Bold Result</th>
+                                <th style="width: 100px;">Unit</th>
+                                <th>Reference Range (Age/Gender Configured)</th>
+                            </tr>
+                        </thead>
                     <tbody>
                         @php
                             $resultsSorted = $ot->results->sortBy(function($res) {
@@ -221,7 +223,7 @@
                         @foreach($groupedResults as $secName => $results)
                             @if($secName)
                                 <tr class="bg-light">
-                                    <td colspan="4" class="font-weight-bold text-dark py-2" style="font-size: 1.05rem; border-top: 2px solid #ccc; background-color: #f4f6f9 !important;">
+                                    <td colspan="5" class="font-weight-bold text-dark py-2" style="font-size: 1.05rem; border-top: 2px solid #ccc; background-color: #f4f6f9 !important;">
                                         <i class="fas fa-folder-open text-primary mr-1"></i> {{ $secName }}
                                     </td>
                                 </tr>
@@ -234,6 +236,10 @@
                                     $guide  = $range ? $range->formatted_range : '—';
                                     $calc   = $ot->test->calculators->firstWhere('target_parameter_id', $res->test_parameter_id);
                                     $isCalc = ($calc && $calc->is_active);
+                                    $globalBoldSetting = \App\Models\Setting::get('report_bold_abnormal', '1') == '1';
+                                    $effectiveBold = $res->isEffectivelyBold($globalBoldSetting, $gender, $age);
+                                    $currentFormatMode = $res->result_format_mode ?: 'auto';
+                                    $isAutoBold = $res->isAutomaticAbnormal($gender, $age);
                                 @endphp
                                 <tr id="result-row-{{ $res->id }}" class="{{ $isCalc ? 'table-calculated-row' : '' }}">
                                     <td class="align-middle font-weight-bold {{ $secName ? 'pl-4' : '' }}">
@@ -244,17 +250,25 @@
                                             </span>
                                         @endif
                                     </td>
-                                    <td>
+                                    <td class="align-middle" style="width: 220px;">
                                         <div class="position-relative">
                                             <input type="text"
                                                    name="results[{{ $res->id }}][value]"
                                                    id="result_input_{{ $res->id }}"
                                                    class="form-control result-value-input {{ $isCalc ? 'bg-light font-weight-bold text-primary border-info calculated-field' : '' }}"
+                                                   style="{{ $effectiveBold ? 'font-weight: bold;' : '' }}"
                                                    value="{{ $res->value }}"
                                                    data-result-id="{{ $res->id }}"
                                                    data-param-id="{{ $res->test_parameter_id }}"
                                                    data-original-value="{{ $res->value }}"
                                                    data-is-calculated="{{ $isCalc ? '1' : '0' }}"
+                                                   data-has-range="{{ $range ? '1' : '0' }}"
+                                                   data-ref-type="{{ $range ? ($range->reference_type ?: 'between') : '' }}"
+                                                   data-min="{{ $range && $range->normal_min !== null ? $range->normal_min : '' }}"
+                                                   data-max="{{ $range && $range->normal_max !== null ? $range->normal_max : '' }}"
+                                                   data-crit-low="{{ $range && $range->critical_low !== null ? $range->critical_low : '' }}"
+                                                   data-crit-high="{{ $range && $range->critical_high !== null ? $range->critical_high : '' }}"
+                                                   data-global-bold-setting="{{ $globalBoldSetting ? '1' : '0' }}"
                                                    @if($isCalc) readonly @endif
                                                    placeholder="{{ $isCalc ? 'Auto-calculated by engine' : 'Enter diagnostic value' }}">
 
@@ -262,7 +276,7 @@
                                                 <div class="mt-1 d-flex align-items-center justify-content-between">
                                                     <span class="calc-indicator-badge text-xs" id="calc_indicator_{{ $res->id }}">
                                                         @if($res->value !== null && $res->value !== '')
-                                                            <span class="badge badge-success-soft text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Calculated</span>
+                                                             <span class="badge badge-success-soft text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Calculated</span>
                                                         @else
                                                             <span class="badge badge-secondary-soft text-muted font-weight-bold"><i class="fas fa-clock mr-1"></i> Pending inputs</span>
                                                         @endif
@@ -274,13 +288,39 @@
                                             @endif
                                         </div>
                                     </td>
-                                    <td class="align-middle text-muted">{{ $res->display_unit }}</td>
+                                    <td class="align-middle" style="width: 230px; white-space: nowrap;">
+                                        <div class="d-flex align-items-center">
+                                            <select name="results[{{ $res->id }}][result_format_mode]"
+                                                    id="format_mode_{{ $res->id }}"
+                                                    class="form-control form-control-sm result-format-mode-select mr-2"
+                                                    style="height: 31px; font-size: 12px; width: 115px; display: inline-block;"
+                                                    data-result-id="{{ $res->id }}">
+                                                <option value="auto" {{ $currentFormatMode === 'auto' ? 'selected' : '' }}>
+                                                    Auto
+                                                </option>
+                                                <option value="force_bold" {{ $currentFormatMode === 'force_bold' ? 'selected' : '' }}>
+                                                    Force Bold
+                                                </option>
+                                                <option value="force_regular" {{ $currentFormatMode === 'force_regular' ? 'selected' : '' }}>
+                                                    Force Regular
+                                                </option>
+                                            </select>
+                                            <span class="badge {{ $effectiveBold ? 'badge-primary' : 'badge-light border text-muted' }} font-weight-bold bold-status-indicator text-nowrap"
+                                                  id="bold_status_{{ $res->id }}"
+                                                  style="font-size: 10px; padding: 5px 7px;"
+                                                  title="Effective Report Styling">
+                                                {{ $effectiveBold ? ($currentFormatMode === 'force_bold' ? 'BOLD (Manual)' : 'BOLD (Auto)') : ($currentFormatMode === 'force_regular' ? 'REGULAR (Manual)' : 'REGULAR (Auto)') }}
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="align-middle text-muted" style="width: 100px;">{{ $res->display_unit }}</td>
                                     <td class="align-middle font-weight-bold text-info" id="guide_display_{{ $res->id }}">{{ $guide }}</td>
                                 </tr>
                             @endforeach
                         @endforeach
                     </tbody>
                 </table>
+                </div>
             @endif
 
                 {{-- ===== CENTRALIZED TEST-LEVEL COMMENTS / REMARKS ===== --}}
@@ -498,6 +538,8 @@ $(document).ready(function() {
                     if (data.range_guide) {
                         $guide.text(data.range_guide);
                     }
+
+                    updateRowBoldDisplay(resId);
                 }
             },
             error: function(xhr) {
@@ -509,6 +551,93 @@ $(document).ready(function() {
             }
         });
     }
+
+    function evaluateAbnormal(valStr, hasRange, refType, min, max, critLow, critHigh) {
+        if (!hasRange || valStr === '' || isNaN(valStr) || valStr === null) {
+            return false;
+        }
+        var val = parseFloat(valStr);
+        if (isNaN(val)) return false;
+
+        if (critLow !== '' && val <= parseFloat(critLow)) return true;
+        if (critHigh !== '' && val >= parseFloat(critHigh)) return true;
+
+        refType = refType || 'between';
+        if (refType === 'less_than') {
+            return max !== '' && val >= parseFloat(max);
+        } else if (refType === 'less_than_equal') {
+            return max !== '' && val > parseFloat(max);
+        } else if (refType === 'greater_than') {
+            return min !== '' && val <= parseFloat(min);
+        } else if (refType === 'greater_than_equal') {
+            return min !== '' && val < parseFloat(min);
+        } else if (refType === 'between') {
+            if (min !== '' && val < parseFloat(min)) return true;
+            if (max !== '' && val > parseFloat(max)) return true;
+        }
+        return false;
+    }
+
+    function updateRowBoldDisplay(resId) {
+        var input = document.getElementById('result_input_' + resId);
+        var select = document.getElementById('format_mode_' + resId);
+        var badge = document.getElementById('bold_status_' + resId);
+        if (!input || !select) return;
+
+        var valStr = input.value.trim();
+        var hasRange = input.dataset.hasRange === '1';
+        var refType = input.dataset.refType;
+        var min = input.dataset.min;
+        var max = input.dataset.max;
+        var critLow = input.dataset.critLow;
+        var critHigh = input.dataset.critHigh;
+        var globalSetting = input.dataset.globalBoldSetting === '1';
+
+        var isAbnormal = evaluateAbnormal(valStr, hasRange, refType, min, max, critLow, critHigh);
+        var isAutoBold = globalSetting && isAbnormal;
+
+        var mode = select.value;
+        var isEffectiveBold = false;
+        if (mode === 'force_bold') {
+            isEffectiveBold = true;
+        } else if (mode === 'force_regular') {
+            isEffectiveBold = false;
+        } else {
+            isEffectiveBold = isAutoBold;
+        }
+
+        // Apply visual bold styling to input field
+        input.style.fontWeight = isEffectiveBold ? 'bold' : 'normal';
+
+        // Update badge indicator
+        if (badge) {
+            badge.className = 'badge font-weight-bold bold-status-indicator text-nowrap ' +
+                              (isEffectiveBold ? 'badge-primary' : 'badge-light border text-muted');
+            if (mode === 'force_bold') {
+                badge.textContent = 'BOLD (Manual)';
+            } else if (mode === 'force_regular') {
+                badge.textContent = 'REGULAR (Manual)';
+            } else {
+                badge.textContent = isEffectiveBold ? 'BOLD (Auto)' : 'REGULAR (Auto)';
+            }
+        }
+    }
+
+    // Bind event listeners for format mode select & result inputs
+    $(document).on('change', '.result-format-mode-select', function() {
+        var resId = $(this).data('result-id');
+        updateRowBoldDisplay(resId);
+    });
+
+    $(document).on('input keyup change', '.result-value-input', function() {
+        var resId = $(this).data('result-id');
+        updateRowBoldDisplay(resId);
+    });
+
+    // Run initial format mode resolution on page load
+    $('.result-format-mode-select').each(function() {
+        updateRowBoldDisplay($(this).data('result-id'));
+    });
 
     // Run initial calculation on page load if inputs exist
     if ($('.calculated-field').length > 0) {

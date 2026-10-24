@@ -108,6 +108,7 @@ class SettingController extends Controller
                 'report_show_doctor_info' => 'nullable|in:0,1',
                 'report_show_ref_range' => 'nullable|in:0,1',
                 'report_show_abnormal_flags' => 'nullable|in:0,1',
+                'report_bold_abnormal' => 'nullable|in:0,1',
                 'report_show_signature' => 'nullable|in:0,1',
                 'report_show_qr_code' => 'nullable|in:0,1',
             ];
@@ -224,6 +225,7 @@ class SettingController extends Controller
             $reportToggles = [
                 'report_show_patient_info', 'report_show_doctor_info',
                 'report_show_ref_range', 'report_show_abnormal_flags',
+                'report_bold_abnormal',
                 'report_show_signature', 'report_show_qr_code'
             ];
             foreach ($reportToggles as $tKey) {

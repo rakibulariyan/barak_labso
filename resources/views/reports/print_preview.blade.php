@@ -75,6 +75,19 @@
                         $sampleTypes[] = 'Blood'; // default fallback
                     }
                     $sampleTypeString = implode(', ', $sampleTypes);
+
+                    $boldAbnormalSetting = \App\Models\Setting::get('report_bold_abnormal', '1') == '1';
+                    $patient = $order->patient;
+                    $gender = $patient ? ($patient->gender ?: 'all') : 'all';
+                    $age = 0;
+                    if ($patient) {
+                        if (method_exists($patient, 'getAgeDetailOn')) {
+                            $ageDetail = $patient->getAgeDetailOn($order->created_at ?? now());
+                            $age = $ageDetail['years'] ?? 0;
+                        } elseif (isset($patient->age)) {
+                            $age = (int)$patient->age;
+                        }
+                    }
                 @endphp
 
                 <!-- Patient Info Header -->
@@ -165,8 +178,8 @@
                                 @endif
                                 @foreach($results as $res)
                                     @php
-                                        $isAbnormal = ($res->flag !== 'normal');
-                                        $resultStyle = $isAbnormal ? 'font-size: 13px; font-weight: bold;' : 'font-size: 11px; font-weight: normal;';
+                                        $isBold = $res->isEffectivelyBold($boldAbnormalSetting, $gender, $age);
+                                        $resultStyle = $isBold ? 'font-size: 11px; font-weight: bold;' : 'font-size: 11px; font-weight: normal;';
                                     @endphp
                                     <tr>
                                         <td style="font-weight: bold; color: #34495e;">{{ $res->parameter->parameter_name }}</td>

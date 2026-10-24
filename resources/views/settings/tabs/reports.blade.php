@@ -119,6 +119,19 @@
                             </div>
                         </li>
 
+                        <!-- Switch: Automatically Bold Abnormal Result Values -->
+                        <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
+                            <div>
+                                <h6 class="font-weight-bold mb-0 text-dark">Automatically Bold Abnormal Result Values</h6>
+                                <small class="text-muted">Automatically render a result value in bold when its evaluated result falls outside the applicable configured reference range.</small>
+                            </div>
+                            <div class="custom-control custom-switch">
+                                <input type="hidden" name="report_bold_abnormal_present" value="1">
+                                <input type="checkbox" class="custom-control-input" id="report_bold_abnormal" name="report_bold_abnormal" value="1" {{ \App\Models\Setting::get('report_bold_abnormal', '1') == '1' ? 'checked' : '' }}>
+                                <label class="custom-control-label" for="report_bold_abnormal"></label>
+                            </div>
+                        </li>
+
                         <!-- Switch 5: Pathologist Electronic Signature -->
                         <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
                             <div>
@@ -218,36 +231,90 @@
                         </div>
 
                         <!-- Test Results Table -->
-                        <table class="table table-sm table-borderless mb-3" style="font-size: 9.5px;">
+                        @php
+                            $previewBoldAbnormal = \App\Models\Setting::get('report_bold_abnormal', '1') == '1';
+                            $previewShowFlags = \App\Models\Setting::get('report_show_abnormal_flags', '1') == '1';
+                            $previewShowRanges = \App\Models\Setting::get('report_show_ref_range', '1') == '1';
+                        @endphp
+                        <table class="table table-sm table-borderless mb-2" style="font-size: 9.5px;">
                             <thead>
                                 <tr class="border-bottom" style="color: #64748b; font-size: 9px;">
                                     <th>TEST PARAMETER</th>
                                     <th>RESULT</th>
                                     <th>UNIT</th>
-                                    <th>REF. RANGE</th>
+                                    @if($previewShowRanges)
+                                        <th>REF. RANGE</th>
+                                    @endif
                                 </tr>
                             </thead>
                             <tbody>
+                                {{-- 1. Normal result: regular font weight --}}
                                 <tr class="border-bottom">
                                     <td class="font-weight-bold">Hemoglobin (Hb)</td>
-                                    <td class="font-weight-bold text-dark">13.2</td>
+                                    <td class="text-dark" style="font-weight: normal;">13.5</td>
                                     <td>g/dL</td>
-                                    <td>12.0 – 15.0</td>
+                                    @if($previewShowRanges)
+                                        <td>12.0 – 15.0</td>
+                                    @endif
                                 </tr>
+                                {{-- 2. Low result: bold when setting enabled --}}
                                 <tr class="border-bottom">
-                                    <td class="font-weight-bold">Total WBC Count</td>
-                                    <td class="font-weight-bold text-dark">7,800</td>
+                                    <td class="font-weight-bold">Platelet Count</td>
+                                    <td class="text-dark" style="font-weight: {{ $previewBoldAbnormal ? 'bold' : 'normal' }};">
+                                        110,000
+                                        @if($previewShowFlags)
+                                            <span class="badge badge-warning text-dark p-0 px-1 font-weight-normal ml-1" style="font-size: 8px;">LOW</span>
+                                        @endif
+                                    </td>
                                     <td>/cu.mm</td>
-                                    <td>4,000 – 11,000</td>
+                                    @if($previewShowRanges)
+                                        <td>150,000 – 450,000</td>
+                                    @endif
                                 </tr>
+                                {{-- 3. High result: bold when setting enabled --}}
                                 <tr class="border-bottom">
                                     <td class="font-weight-bold">Fasting Blood Sugar</td>
-                                    <td class="font-weight-bold text-danger">128.0 <span class="badge badge-danger p-0 px-1 font-weight-normal" style="font-size: 8px;">HIGH</span></td>
+                                    <td class="text-dark" style="font-weight: {{ $previewBoldAbnormal ? 'bold' : 'normal' }};">
+                                        145.0
+                                        @if($previewShowFlags)
+                                            <span class="badge badge-danger p-0 px-1 font-weight-normal ml-1" style="font-size: 8px;">HIGH</span>
+                                        @endif
+                                    </td>
                                     <td>mg/dL</td>
-                                    <td>70.0 – 100.0</td>
+                                    @if($previewShowRanges)
+                                        <td>70.0 – 100.0</td>
+                                    @endif
+                                </tr>
+                                {{-- 4. Result manually marked bold without reference range --}}
+                                <tr class="border-bottom">
+                                    <td class="font-weight-bold">C-Reactive Protein (CRP)</td>
+                                    <td class="text-dark" style="font-weight: {{ $previewBoldAbnormal ? 'bold' : 'normal' }};">
+                                        Reactive
+                                    </td>
+                                    <td>—</td>
+                                    @if($previewShowRanges)
+                                        <td>—</td>
+                                    @endif
+                                </tr>
+                                {{-- 5. Critical result retaining critical indicator --}}
+                                <tr class="border-bottom">
+                                    <td class="font-weight-bold">Serum Potassium</td>
+                                    <td class="text-dark" style="font-weight: {{ $previewBoldAbnormal ? 'bold' : 'normal' }};">
+                                        2.4
+                                        @if($previewShowFlags)
+                                            <span class="badge badge-danger p-0 px-1 font-weight-bold ml-1" style="font-size: 8px;">! CRITICAL</span>
+                                        @endif
+                                    </td>
+                                    <td>mmol/L</td>
+                                    @if($previewShowRanges)
+                                        <td>3.5 – 5.1</td>
+                                    @endif
                                 </tr>
                             </tbody>
                         </table>
+                        <div class="text-muted small text-center mb-2 font-italic" style="font-size: 8px;">
+                            * Illustrative simulation reflecting active formatting & clinical indicator toggles
+                        </div>
 
                         <!-- Signatory & QR Block -->
                         <div class="d-flex justify-content-between align-items-end pt-3 mt-4 border-top">

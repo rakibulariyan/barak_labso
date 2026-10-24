@@ -13,6 +13,33 @@
 
         $showPatientInfo = \App\Models\Setting::get('report_show_patient_info', '1') == '1';
         $showDoctorInfo = \App\Models\Setting::get('report_show_doctor_info', '1') == '1';
+        $boldAbnormalSetting = \App\Models\Setting::get('report_bold_abnormal', '1') == '1';
+
+        $patient = $order->patient;
+        $gender = $patient ? ($patient->gender ?: 'all') : 'all';
+        $age = 0;
+        if ($patient) {
+            if (method_exists($patient, 'getAgeDetailOn')) {
+                $ageDetail = $patient->getAgeDetailOn($order->created_at ?? now());
+                $age = $ageDetail['years'] ?? 0;
+            } elseif (isset($patient->age)) {
+                $age = (int)$patient->age;
+            }
+        }
+
+        $checkIsBold = function($res) use ($boldAbnormalSetting, $gender, $age) {
+            if (method_exists($res, 'isEffectivelyBold')) {
+                return $res->isEffectivelyBold($boldAbnormalSetting, $gender, $age);
+            }
+            $mode = $res->result_format_mode ?? 'auto';
+            if ($mode === 'force_bold') {
+                return true;
+            }
+            if ($mode === 'force_regular') {
+                return false;
+            }
+            return $boldAbnormalSetting && (!empty($res->is_abnormal) || in_array($res->flag ?? 'normal', ['low', 'high', 'critical_low', 'critical_high']));
+        };
 
         $configuredTopOffset = (float)\App\Models\Setting::get('print_top_offset', 45);
         $bottomOffsetMm = (float)\App\Models\Setting::get('print_bottom_offset', 30);
@@ -464,9 +491,12 @@
                     <tbody>
                         @foreach($block['tests'] as $ot)
                             @foreach($ot->results as $res)
+                                @php
+                                    $isBold = $checkIsBold($res);
+                                @endphp
                                 <tr>
                                     <td style="color: #000000; font-weight: normal;">{{ $res->display_name ?: $ot->test->test_name }}</td>
-                                    <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
+                                    <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px;">{{ $res->value }}</td>
                                     <td style="color: #000000;">{{ $res->display_unit ?: ($ot->test->unit ?: '-') }}</td>
                                     <td style="color: #000000;">{{ $res->normal_range ?? 'N/A' }}</td>
                                 </tr>
@@ -589,9 +619,12 @@
                                         <tr class="section-header-row"><td colspan="2">{{ $secName }}</td></tr>
                                     @endif
                                     @foreach($results as $res)
+                                        @php
+                                            $isBold = $checkIsBold($res);
+                                        @endphp
                                         <tr>
                                             <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
-                                            <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
+                                            <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px;">{{ $res->value }}</td>
                                         </tr>
                                     @endforeach
                                 @endforeach
@@ -611,9 +644,12 @@
                                         <tr class="section-header-row"><td colspan="4">{{ $secName }}</td></tr>
                                     @endif
                                     @foreach($results as $res)
+                                        @php
+                                            $isBold = $checkIsBold($res);
+                                        @endphp
                                         <tr>
                                             <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
-                                            <td style="color: #000000; font-weight: normal; font-size: 10.5px;">{{ $res->value }}</td>
+                                            <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px;">{{ $res->value }}</td>
                                             <td style="color: #000000;">{{ $res->display_unit ?: '-' }}</td>
                                             <td style="color: #000000;">{{ $res->normal_range ?? 'N/A' }}</td>
                                         </tr>
