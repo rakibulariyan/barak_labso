@@ -39,9 +39,14 @@ class LabOrderController extends Controller
                         $actions .= '<a href="' . route('orders.edit', $row->id) . '" class="btn btn-xs btn-outline-primary mr-1" title="Edit Request"><i class="fas fa-edit"></i> Edit</a>';
                     }
                     
-                    // 3. Invoice [Available if invoice exists and user has billing permission]
+                    // 3. Receipt / Statement [Available if invoice exists and user has billing permission]
                     if ($row->invoice && ($user->hasPermission('billing.view') || $isAdmin)) {
-                        $actions .= '<a href="' . route('invoices.patientcopy', $row->invoice->id) . '" class="btn btn-xs btn-success mr-1" title="Print Invoice" target="_blank"><i class="fas fa-file-invoice"></i> Invoice</a>';
+                        $isPaid = ($row->invoice->amount_paid > 0);
+                        $title = $isPaid ? 'Print Money Receipt' : 'Print Statement';
+                        $label = $isPaid ? 'Receipt' : 'Statement';
+                        $icon = $isPaid ? 'fa-receipt' : 'fa-file-invoice';
+                        $btnClass = $isPaid ? 'btn-success' : 'btn-outline-secondary';
+                        $actions .= '<a href="' . route('invoices.patientcopy', $row->invoice->id) . '" class="btn btn-xs ' . $btnClass . ' mr-1" title="' . $title . '" target="_blank"><i class="fas ' . $icon . '"></i> ' . $label . '</a>';
                     }
 
                     // 4. Lab Copy [Only for non-cancelled orders with active tests]

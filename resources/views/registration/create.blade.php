@@ -406,15 +406,15 @@
                                 <span class="h3 font-weight-bold text-primary mb-0" id="grand_total_val">{{ \App\Models\Setting::get('currency_symbol', '₹') }}0.00</span>
                             </div>
 
-                            <!-- Amount Paid row (starts at 0.00, writable number input) -->
+                            <!-- Amount Paid / Received row (starts at 0.00, writable number input) -->
                             <div class="form-group mb-3">
-                                <label class="font-weight-bold" for="amount_paid">Amount Paid ({{ \App\Models\Setting::get('currency_symbol', '₹') }}) <span class="text-danger">*</span></label>
+                                <label class="font-weight-bold" for="amount_paid">Amount Received ({{ \App\Models\Setting::get('currency_symbol', '₹') }}) <span class="text-danger">*</span></label>
                                 <input type="number" step="0.01" name="amount_paid" id="amount_paid" class="form-control text-success font-weight-bold" value="0.00" min="0" required>
                             </div>
 
-                            <!-- Balance Due & Status -->
+                            <!-- Outstanding Balance & Status -->
                             <div class="d-flex justify-content-between align-items-center mt-3 border-top pt-2">
-                                <span class="text-muted font-weight-bold">Balance Due</span>
+                                <span class="text-muted font-weight-bold">Outstanding Balance</span>
                                 <span class="font-weight-bold text-danger" id="balance_due_val">{{ \App\Models\Setting::get('currency_symbol', '₹') }}0.00</span>
                             </div>
                             <div class="d-flex justify-content-between align-items-center mt-2 pb-2">
@@ -449,7 +449,7 @@
                                 <i class="fas fa-arrow-left mr-2"></i> Patient Details
                             </button>
                             <button type="submit" class="btn btn-primary btn-custom px-4 font-weight-bold" id="btn-complete" disabled>
-                                Next: Confirmation <i class="fas fa-arrow-right ml-2"></i>
+                                Register Tests & Record Payment <i class="fas fa-arrow-right ml-2"></i>
                             </button>
                         </div>
                     </div>

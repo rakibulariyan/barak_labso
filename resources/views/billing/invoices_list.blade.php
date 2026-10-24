@@ -11,18 +11,18 @@
 @section('content')
 <div class="card card-primary card-outline">
     <div class="card-header">
-        <h5 class="m-0 font-weight-bold"><i class="fas fa-file-invoice-dollar mr-2 text-primary"></i>All Patient Invoices</h5>
+        <h5 class="m-0 font-weight-bold"><i class="fas fa-receipt mr-2 text-primary"></i>All Billing &amp; Receipts</h5>
     </div>
     <div class="card-body p-0">
         <table class="table table-bordered table-striped table-hover mb-0 text-sm">
             <thead>
                 <tr>
-                    <th>Invoice No.</th>
+                    <th>Receipt / Doc No.</th>
                     <th>Test Request ID</th>
                     <th>Patient Name</th>
                     <th>Total (₹)</th>
-                    <th>Paid (₹)</th>
-                    <th>Due (₹)</th>
+                    <th>Received (₹)</th>
+                    <th>Balance Due (₹)</th>
                     <th>Status</th>
                     <th>Actions</th>
                 </tr>
@@ -42,14 +42,23 @@
                                 if($inv->payment_status === 'partial') $statusBadge = 'warning';
                                 if($inv->payment_status === 'paid') $statusBadge = 'success';
                             @endphp
-                            <span class="badge badge-{{ $statusBadge }} px-2 py-1 font-weight-bold">{{ ucfirst($inv->payment_status) }}</span>
+                            <span class="badge badge-{{ $statusBadge }} px-2 py-1 font-weight-bold text-uppercase">{{ $inv->payment_status }}</span>
                         </td>
                         <td class="align-middle">
-                            <!-- Download PDF Actions -->
-                            <a href="{{ route('invoices.patientcopy', $inv->id) }}" target="_blank" class="btn btn-xs btn-outline-success font-weight-bold">
-                                <i class="fas fa-file-invoice mr-1"></i> Patient Copy
+                            @php
+                                $isPaid = ($inv->amount_paid > 0);
+                                $docBtnTitle = $isPaid ? 'Receipt' : 'Statement';
+                                $docBtnIcon = $isPaid ? 'fa-receipt' : 'fa-file-invoice';
+                                $docBtnClass = $isPaid ? 'btn-outline-success' : 'btn-outline-secondary';
+                            @endphp
+                            <!-- Print & Download Actions -->
+                            <a href="{{ route('invoices.patientcopy', $inv->id) }}" target="_blank" class="btn btn-xs {{ $docBtnClass }} font-weight-bold" title="Print {{ $docBtnTitle }}">
+                                <i class="fas {{ $docBtnIcon }} mr-1"></i> {{ $docBtnTitle }}
                             </a>
-                            <a href="{{ route('invoices.labcopy', $inv->id) }}" target="_blank" class="btn btn-xs btn-outline-secondary font-weight-bold ml-1">
+                            <a href="{{ route('invoices.patientcopy', $inv->id) }}?action=download" class="btn btn-xs btn-outline-info font-weight-bold ml-1" title="Download {{ $docBtnTitle }}">
+                                <i class="fas fa-download mr-1"></i>
+                            </a>
+                            <a href="{{ route('invoices.labcopy', $inv->id) }}" target="_blank" class="btn btn-xs btn-outline-secondary font-weight-bold ml-1" title="Print Lab Copy Slip">
                                 <i class="fas fa-flask mr-1"></i> Lab Copy
                             </a>
                             

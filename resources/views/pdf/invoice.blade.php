@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Patient Invoice</title>
+    <title>{{ (isset($invoice) && $invoice->amount_paid <= 0) ? 'Registration & Billing Statement' : 'Money Receipt' }}</title>
     <style>
         @page {
             size: 210mm 297mm;
@@ -28,25 +28,21 @@
         .a4-sheet {
             width: 210mm;
             max-width: 210mm;
-            height: 297mm;
-            max-height: 297mm;
+            min-height: 297mm;
             position: relative;
-            overflow: hidden;
             page-break-after: always;
         }
         .a4-sheet:last-child {
             page-break-after: avoid;
         }
         .half-invoice {
-            height: 137mm;
-            max-height: 137mm;
-            padding: 4mm 8mm 3mm 8mm;
+            min-height: 137mm;
+            padding: 4mm 8mm 2mm 8mm;
             position: relative;
-            overflow: hidden;
         }
         .cut-line {
             height: 3mm;
-            margin: 0 8mm;
+            margin: 1mm 8mm;
             border-top: 1.2px dotted #666666;
             text-align: center;
             line-height: 0;
@@ -155,6 +151,7 @@
             word-wrap: break-word;
             overflow-wrap: break-word;
         }
+        /* Single-Column & Two-Column Test Tables */
         .items-table {
             font-size: 7.2pt;
             margin-bottom: 2px;
@@ -171,12 +168,29 @@
         .items-table td {
             border-bottom: 0.5px solid #e0e0e0;
             padding: 1.5px 3px;
-            vertical-align: middle;
+            vertical-align: top;
             word-wrap: break-word;
             overflow-wrap: break-word;
         }
+        .two-col-test-wrapper {
+            width: 100%;
+            max-width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-bottom: 2px;
+        }
+        .two-col-cell {
+            width: 49.3%;
+            vertical-align: top;
+            padding: 0;
+        }
+        .two-col-gap {
+            width: 1.4%;
+            padding: 0;
+        }
+        /* Bottom Financial Sections */
         .bottom-section {
-            margin-top: 1.5px;
+            margin-top: 2px;
         }
         .payments-table {
             font-size: 6.8pt;
@@ -215,12 +229,9 @@
             background-color: #f9f9f9;
         }
         .invoice-footer-note {
-            position: absolute;
-            bottom: 2mm;
-            left: 8mm;
-            right: 8mm;
+            margin-top: 2.5px;
             border-top: 0.5px solid #cccccc;
-            padding-top: 1px;
+            padding-top: 1.5px;
             text-align: center;
             font-size: 6pt;
             color: #555555;
@@ -245,54 +256,119 @@
         $currencySymbol = \App\Models\Setting::get('currency_symbol', '₹');
         $reportLogo = \App\Models\Setting::get('invoice_logo') ?: (\App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo'));
         $hasLogo = $reportLogo && file_exists(public_path('storage/' . $reportLogo));
+
+        // Header style mode: standard, none (without header), letterhead
+        $headerMode = request('header_mode') ?? request('header_style') ?? request('header') ?? \App\Models\Setting::get('invoice_header_style', 'standard');
     @endphp
 
     @foreach($pages as $pIdx => $pair)
         <div class="a4-sheet">
             <!-- Top Half Invoice (A5 Landscape: 210mm x 148.5mm) -->
-            @php $inv = $pair->first(); @endphp
-            <div class="half-invoice top-half">
-                @php
-                    $sampleTypes = [];
-                    if ($inv->labOrder) {
-                        foreach ($inv->labOrder->orderTests as $ot) {
-                            if ($ot->test->sample_type) {
-                                $sampleTypes[] = $ot->test->sample_type;
-                            }
+            @php
+                $inv = $pair->first();
+                $sampleTypes = [];
+                if ($inv->labOrder) {
+                    foreach ($inv->labOrder->orderTests as $ot) {
+                        if ($ot->test && $ot->test->sample_type) {
+                            $sampleTypes[] = $ot->test->sample_type;
                         }
                     }
-                    $sampleTypes = array_unique($sampleTypes);
-                    if (empty($sampleTypes)) {
-                        $sampleTypes[] = 'Blood';
+                }
+                $sampleTypes = array_unique($sampleTypes);
+                if (empty($sampleTypes)) {
+                    $sampleTypes[] = 'Blood';
+                }
+                $sampleTypeString = implode(', ', $sampleTypes);
+
+                $paymentStatus = strtolower($inv->payment_status ?: 'pending');
+                $isUnpaid = ($inv->amount_paid <= 0);
+                $statusClass = $paymentStatus === 'paid' ? 'status-paid' : ($paymentStatus === 'partial' ? 'status-partial' : 'status-due');
+                $statusText = $paymentStatus === 'paid' ? 'PAID' : ($paymentStatus === 'partial' ? 'PARTIALLY PAID' : 'PENDING');
+
+                $docTitle = $isUnpaid ? 'REGISTRATION & BILLING STATEMENT' : 'MONEY RECEIPT';
+                $docNumberLabel = $isUnpaid ? 'Statement No.' : 'Receipt No.';
+                $docDateLabel = $isUnpaid ? 'Statement Date' : 'Receipt Date';
+                $footerNotice = $isUnpaid
+                    ? 'Thank you for choosing our laboratory. &bull; <strong>Computer Generated Statement — No Signature Required</strong>'
+                    : 'Thank you for choosing our laboratory. &bull; <strong>Computer Generated Money Receipt — No Signature Required</strong>';
+
+                // Normalize test items list
+                $testItems = collect();
+                if ($inv->items && $inv->items->isNotEmpty()) {
+                    foreach ($inv->items as $idx => $item) {
+                        $testItems->push([
+                            'number' => $idx + 1,
+                            'name' => $item->description,
+                            'amount' => $item->amount,
+                        ]);
                     }
-                    $sampleTypeString = implode(', ', $sampleTypes);
+                } elseif ($inv->labOrder && $inv->labOrder->orderTests->isNotEmpty()) {
+                    foreach ($inv->labOrder->orderTests as $idx => $ot) {
+                        $testItems->push([
+                            'number' => $idx + 1,
+                            'name' => $ot->test->test_name ?? 'Test',
+                            'amount' => $ot->price ?? 0,
+                        ]);
+                    }
+                } else {
+                    $testItems->push([
+                        'number' => 1,
+                        'name' => 'General Laboratory Testing Services',
+                        'amount' => $inv->total,
+                    ]);
+                }
 
-                    $paymentStatus = strtolower($inv->payment_status ?: 'pending');
-                    $statusClass = $paymentStatus === 'paid' ? 'status-paid' : ($paymentStatus === 'partial' ? 'status-partial' : 'status-due');
-                    $statusText = $paymentStatus === 'paid' ? 'PAID' : ($paymentStatus === 'partial' ? 'PARTIALLY PAID' : 'UNPAID / DUE');
-                @endphp
+                $totalTests = $testItems->count();
+                $estimatedLineCount = 0;
+                foreach ($testItems as $ti) {
+                    $estimatedLineCount += ceil(mb_strlen($ti['name']) / 40);
+                }
 
-                <table class="header-table">
-                    <tr>
-                        @if($hasLogo)
-                            <td style="width: 45px; vertical-align: middle; padding-right: 5px;">
-                                <img src="{{ public_path('storage/' . $reportLogo) }}" alt="Logo" style="max-height: 35px; max-width: 45px; object-fit: contain;">
+                $requestedLayout = request('layout') ?? request('mode');
+                if ($requestedLayout === 'two_column' || $requestedLayout === 'two-column' || $requestedLayout === '2') {
+                    $useTwoColumn = true;
+                } elseif ($requestedLayout === 'single' || $requestedLayout === 'single_column' || $requestedLayout === '1') {
+                    $useTwoColumn = false;
+                } else {
+                    // Automatic layout switching: switch to two columns when test count > 6 or estimated vertical load exceeds available space
+                    $useTwoColumn = ($totalTests > 6) || ($estimatedLineCount > 7 && $totalTests >= 4);
+                }
+
+                if ($useTwoColumn) {
+                    $splitIndex = (int) ceil($totalTests / 2);
+                    $leftItems = $testItems->slice(0, $splitIndex);
+                    $rightItems = $testItems->slice($splitIndex);
+                }
+            @endphp
+
+            <div class="half-invoice top-half">
+                @if($headerMode === 'letterhead')
+                    <!-- Pre-printed Letterhead Clearance Zone -->
+                    <div style="height: 22mm;"></div>
+                @elseif($headerMode !== 'none' && $headerMode !== 'without_header' && $headerMode !== 'no_header')
+                    <!-- Standard Complete Software Header -->
+                    <table class="header-table">
+                        <tr>
+                            @if($hasLogo)
+                                <td style="width: 45px; vertical-align: middle; padding-right: 5px;">
+                                    <img src="{{ public_path('storage/' . $reportLogo) }}" alt="Logo" style="max-height: 35px; max-width: 45px; object-fit: contain;">
+                                </td>
+                            @endif
+                            <td class="lab-name" style="vertical-align: middle; width: {{ $hasLogo ? '45%' : '48%' }};">
+                                {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
                             </td>
-                        @endif
-                        <td class="lab-name" style="vertical-align: middle; width: {{ $hasLogo ? '45%' : '48%' }};">
-                            {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
-                        </td>
-                        <td class="lab-details" style="vertical-align: middle; width: {{ $hasLogo ? 'auto' : '52%' }};">
-                            {{ \App\Models\Setting::get('lab_address', '123 Medical Blvd, Delhi') }}<br>
-                            Phone: {{ \App\Models\Setting::get('lab_phone', '+91 98765 43210') }} &bull; Email: {{ \App\Models\Setting::get('lab_email', 'contact@baraklab.com') }}
-                        </td>
-                    </tr>
-                </table>
+                            <td class="lab-details" style="vertical-align: middle; width: {{ $hasLogo ? 'auto' : '52%' }};">
+                                {{ \App\Models\Setting::get('lab_address', '123 Medical Blvd, Delhi') }}<br>
+                                Phone: {{ \App\Models\Setting::get('lab_phone', '+91 98765 43210') }} &bull; Email: {{ \App\Models\Setting::get('lab_email', 'contact@baraklab.com') }}
+                            </td>
+                        </tr>
+                    </table>
+                @endif
 
                 <table class="invoice-title-bar">
                     <tr>
                         <td class="invoice-title-text" style="width: 75%; vertical-align: middle;">
-                            Patient Billing Invoice &amp; Receipt — {{ $inv->invoice_number }}
+                            {{ $docTitle }} &mdash; {{ $docNumberLabel }} {{ $inv->invoice_number }}
                         </td>
                         <td style="width: 25%; text-align: right; vertical-align: middle;">
                             <span class="status-badge {{ $statusClass }}">{{ $statusText }}</span>
@@ -307,9 +383,9 @@
                         <td class="colon">:</td>
                         <td class="value" style="font-weight: bold;">{{ $inv->labOrder ? $inv->labOrder->order_number : '-' }}</td>
                         
-                        <td class="label">Invoice Date</td>
+                        <td class="label">{{ $docDateLabel }}</td>
                         <td class="colon">:</td>
-                        <td class="value">{{ ($inv->created_at)->format('d-m-Y h:i A') }}</td>
+                        <td class="value">{{ ($inv->created_at ? ($inv->created_at instanceof \Carbon\Carbon ? $inv->created_at : \Carbon\Carbon::parse($inv->created_at)) : now())->format('d-m-Y h:i A') }}</td>
                     </tr>
                     <tr>
                         <td class="label">Patient Name</td>
@@ -332,7 +408,7 @@
                     <tr>
                         <td class="label">Referred By</td>
                         <td class="colon">:</td>
-                        <td class="value">{{ $inv->labOrder && $inv->labOrder->referralPartner ? $inv->labOrder->referralPartner->name : 'Self / Direct' }}</td>
+                        <td class="value">{{ $inv->labOrder && $inv->labOrder->referralPartner ? $inv->labOrder->referralPartner->name : 'Self' }}</td>
                         
                         <td class="label">Sample Type</td>
                         <td class="colon">:</td>
@@ -340,39 +416,78 @@
                     </tr>
                 </table>
 
-                <!-- Itemized Investigations / Tests List -->
-                <table class="items-table">
-                    <thead>
+                <!-- Itemized Investigations / Tests List (Single-Column or Automatic Two-Column Layout) -->
+                @if($useTwoColumn)
+                    <!-- Automatic Two-Column Test Layout -->
+                    <table class="two-col-test-wrapper">
                         <tr>
-                            <th style="width: 5%; text-align: center;">#</th>
-                            <th style="width: 70%;">Investigation / Test Description</th>
-                            <th style="width: 25%; text-align: right;">Amount ({{ $currencySymbol }})</th>
+                            <!-- Left Column -->
+                            <td class="two-col-cell">
+                                <table class="items-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 8%; text-align: center;">#</th>
+                                            <th style="width: 66%;">Investigation / Test Description</th>
+                                            <th style="width: 26%; text-align: right;">Amount ({{ $currencySymbol }})</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($leftItems as $item)
+                                            <tr>
+                                                <td style="text-align: center; color: #555;">{{ $item['number'] }}</td>
+                                                <td style="font-weight: bold;">{{ $item['name'] }}</td>
+                                                <td style="text-align: right; font-weight: bold;">{{ number_format($item['amount'], 2) }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </td>
+                            <!-- Gap between columns -->
+                            <td class="two-col-gap"></td>
+                            <!-- Right Column -->
+                            <td class="two-col-cell">
+                                <table class="items-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 8%; text-align: center;">#</th>
+                                            <th style="width: 66%;">Investigation / Test Description</th>
+                                            <th style="width: 26%; text-align: right;">Amount ({{ $currencySymbol }})</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($rightItems as $item)
+                                            <tr>
+                                                <td style="text-align: center; color: #555;">{{ $item['number'] }}</td>
+                                                <td style="font-weight: bold;">{{ $item['name'] }}</td>
+                                                <td style="text-align: right; font-weight: bold;">{{ number_format($item['amount'], 2) }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        @if($inv->items && $inv->items->isNotEmpty())
-                            @foreach($inv->items as $i => $item)
-                                <tr>
-                                    <td style="text-align: center; color: #555;">{{ $i + 1 }}</td>
-                                    <td style="font-weight: bold;">{{ $item->description }}</td>
-                                    <td style="text-align: right; font-weight: bold;">{{ number_format($item->amount, 2) }}</td>
-                                </tr>
-                            @endforeach
-                        @elseif($inv->labOrder && $inv->labOrder->orderTests->isNotEmpty())
-                            @foreach($inv->labOrder->orderTests as $i => $ot)
-                                <tr>
-                                    <td style="text-align: center; color: #555;">{{ $i + 1 }}</td>
-                                    <td style="font-weight: bold;">{{ $ot->test->test_name }}</td>
-                                    <td style="text-align: right; font-weight: bold;">{{ number_format($ot->price ?? 0, 2) }}</td>
-                                </tr>
-                            @endforeach
-                        @else
+                    </table>
+                @else
+                    <!-- Single-Column Test Layout (For few tests) -->
+                    <table class="items-table">
+                        <thead>
                             <tr>
-                                <td colspan="3" style="text-align: center; color: #777;">General Laboratory Testing Services</td>
+                                <th style="width: 5%; text-align: center;">#</th>
+                                <th style="width: 70%;">Investigation / Test Description</th>
+                                <th style="width: 25%; text-align: right;">Amount ({{ $currencySymbol }})</th>
                             </tr>
-                        @endif
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach($testItems as $item)
+                                <tr>
+                                    <td style="text-align: center; color: #555;">{{ $item['number'] }}</td>
+                                    <td style="font-weight: bold;">{{ $item['name'] }}</td>
+                                    <td style="text-align: right; font-weight: bold;">{{ number_format($item['amount'], 2) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                @endif
 
                 <!-- Financial Breakdown & Payment Transactions -->
                 <table class="bottom-section">
@@ -423,16 +538,22 @@
                                         <td style="font-weight: bold; color: #c62828;">- {{ $currencySymbol }}{{ number_format($inv->discount_amount, 2) }}</td>
                                     </tr>
                                 @endif
+                                @if(isset($inv->tax_amount) && $inv->tax_amount > 0)
+                                    <tr>
+                                        <td style="color: #444;">Tax:</td>
+                                        <td style="font-weight: bold;">+ {{ $currencySymbol }}{{ number_format($inv->tax_amount, 2) }}</td>
+                                    </tr>
+                                @endif
                                 <tr class="grand-total-row">
                                     <td>Grand Total:</td>
                                     <td>{{ $currencySymbol }}{{ number_format($inv->total, 2) }}</td>
                                 </tr>
                                 <tr>
-                                    <td style="color: #444;">Amount Paid:</td>
+                                    <td style="color: #444;">Amount Received:</td>
                                     <td style="font-weight: bold; color: #2e7d32;">{{ $currencySymbol }}{{ number_format($inv->amount_paid, 2) }}</td>
                                 </tr>
                                 <tr class="due-row">
-                                    <td>Balance Due:</td>
+                                    <td>Outstanding Balance:</td>
                                     <td style="color: {{ $inv->amount_due > 0 ? '#b71c1c' : '#000' }}; font-weight: bold;">{{ $currencySymbol }}{{ number_format($inv->amount_due, 2) }}</td>
                                 </tr>
                             </table>
@@ -441,7 +562,7 @@
                 </table>
 
                 <div class="invoice-footer-note">
-                    Thank you for your business. &bull; <strong>Computer Generated Invoice — No Signature Required</strong>
+                    {!! $footerNotice !!}
                 </div>
             </div>
 
@@ -458,7 +579,7 @@
                         $sampleTypes = [];
                         if ($inv->labOrder) {
                             foreach ($inv->labOrder->orderTests as $ot) {
-                                if ($ot->test->sample_type) {
+                                if ($ot->test && $ot->test->sample_type) {
                                     $sampleTypes[] = $ot->test->sample_type;
                                 }
                             }
@@ -470,31 +591,92 @@
                         $sampleTypeString = implode(', ', $sampleTypes);
 
                         $paymentStatus = strtolower($inv->payment_status ?: 'pending');
+                        $isUnpaid = ($inv->amount_paid <= 0);
                         $statusClass = $paymentStatus === 'paid' ? 'status-paid' : ($paymentStatus === 'partial' ? 'status-partial' : 'status-due');
-                        $statusText = $paymentStatus === 'paid' ? 'PAID' : ($paymentStatus === 'partial' ? 'PARTIALLY PAID' : 'UNPAID / DUE');
+                        $statusText = $paymentStatus === 'paid' ? 'PAID' : ($paymentStatus === 'partial' ? 'PARTIALLY PAID' : 'PENDING');
+
+                        $docTitle = $isUnpaid ? 'REGISTRATION & BILLING STATEMENT' : 'MONEY RECEIPT';
+                        $docNumberLabel = $isUnpaid ? 'Statement No.' : 'Receipt No.';
+                        $docDateLabel = $isUnpaid ? 'Statement Date' : 'Receipt Date';
+                        $footerNotice = $isUnpaid
+                            ? 'Thank you for choosing our laboratory. &bull; <strong>Computer Generated Statement — No Signature Required</strong>'
+                            : 'Thank you for choosing our laboratory. &bull; <strong>Computer Generated Money Receipt — No Signature Required</strong>';
+
+                        // Normalize test items list for second invoice
+                        $testItems = collect();
+                        if ($inv->items && $inv->items->isNotEmpty()) {
+                            foreach ($inv->items as $idx => $item) {
+                                $testItems->push([
+                                    'number' => $idx + 1,
+                                    'name' => $item->description,
+                                    'amount' => $item->amount,
+                                ]);
+                            }
+                        } elseif ($inv->labOrder && $inv->labOrder->orderTests->isNotEmpty()) {
+                            foreach ($inv->labOrder->orderTests as $idx => $ot) {
+                                $testItems->push([
+                                    'number' => $idx + 1,
+                                    'name' => $ot->test->test_name ?? 'Test',
+                                    'amount' => $ot->price ?? 0,
+                                ]);
+                            }
+                        } else {
+                            $testItems->push([
+                                'number' => 1,
+                                'name' => 'General Laboratory Testing Services',
+                                'amount' => $inv->total,
+                            ]);
+                        }
+
+                        $totalTests = $testItems->count();
+                        $estimatedLineCount = 0;
+                        foreach ($testItems as $ti) {
+                            $estimatedLineCount += ceil(mb_strlen($ti['name']) / 40);
+                        }
+
+                        $requestedLayout = request('layout') ?? request('mode');
+                        if ($requestedLayout === 'two_column' || $requestedLayout === 'two-column' || $requestedLayout === '2') {
+                            $useTwoColumn = true;
+                        } elseif ($requestedLayout === 'single' || $requestedLayout === 'single_column' || $requestedLayout === '1') {
+                            $useTwoColumn = false;
+                        } else {
+                            $useTwoColumn = ($totalTests > 6) || ($estimatedLineCount > 7 && $totalTests >= 4);
+                        }
+
+                        if ($useTwoColumn) {
+                            $splitIndex = (int) ceil($totalTests / 2);
+                            $leftItems = $testItems->slice(0, $splitIndex);
+                            $rightItems = $testItems->slice($splitIndex);
+                        }
                     @endphp
 
-                    <table class="header-table">
-                        <tr>
-                            @if($hasLogo)
-                                <td style="width: 45px; vertical-align: middle; padding-right: 5px;">
-                                    <img src="{{ public_path('storage/' . $reportLogo) }}" alt="Logo" style="max-height: 35px; max-width: 45px; object-fit: contain;">
+                    @if($headerMode === 'letterhead')
+                        <!-- Pre-printed Letterhead Clearance Zone -->
+                        <div style="height: 22mm;"></div>
+                    @elseif($headerMode !== 'none' && $headerMode !== 'without_header' && $headerMode !== 'no_header')
+                        <!-- Standard Complete Software Header -->
+                        <table class="header-table">
+                            <tr>
+                                @if($hasLogo)
+                                    <td style="width: 45px; vertical-align: middle; padding-right: 5px;">
+                                        <img src="{{ public_path('storage/' . $reportLogo) }}" alt="Logo" style="max-height: 35px; max-width: 45px; object-fit: contain;">
+                                    </td>
+                                @endif
+                                <td class="lab-name" style="vertical-align: middle; width: {{ $hasLogo ? '45%' : '48%' }};">
+                                    {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
                                 </td>
-                            @endif
-                            <td class="lab-name" style="vertical-align: middle; width: {{ $hasLogo ? '45%' : '48%' }};">
-                                {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
-                            </td>
-                            <td class="lab-details" style="vertical-align: middle; width: {{ $hasLogo ? 'auto' : '52%' }};">
-                                {{ \App\Models\Setting::get('lab_address', '123 Medical Blvd, Delhi') }}<br>
-                                Phone: {{ \App\Models\Setting::get('lab_phone', '+91 98765 43210') }} &bull; Email: {{ \App\Models\Setting::get('lab_email', 'contact@baraklab.com') }}
-                            </td>
-                        </tr>
-                    </table>
+                                <td class="lab-details" style="vertical-align: middle; width: {{ $hasLogo ? 'auto' : '52%' }};">
+                                    {{ \App\Models\Setting::get('lab_address', '123 Medical Blvd, Delhi') }}<br>
+                                    Phone: {{ \App\Models\Setting::get('lab_phone', '+91 98765 43210') }} &bull; Email: {{ \App\Models\Setting::get('lab_email', 'contact@baraklab.com') }}
+                                </td>
+                            </tr>
+                        </table>
+                    @endif
 
                     <table class="invoice-title-bar">
                         <tr>
                             <td class="invoice-title-text" style="width: 75%; vertical-align: middle;">
-                                Patient Billing Invoice &amp; Receipt — {{ $inv->invoice_number }}
+                                {{ $docTitle }} &mdash; {{ $docNumberLabel }} {{ $inv->invoice_number }}
                             </td>
                             <td style="width: 25%; text-align: right; vertical-align: middle;">
                                 <span class="status-badge {{ $statusClass }}">{{ $statusText }}</span>
@@ -509,9 +691,9 @@
                             <td class="colon">:</td>
                             <td class="value" style="font-weight: bold;">{{ $inv->labOrder ? $inv->labOrder->order_number : '-' }}</td>
                             
-                            <td class="label">Invoice Date</td>
+                            <td class="label">{{ $docDateLabel }}</td>
                             <td class="colon">:</td>
-                            <td class="value">{{ ($inv->created_at)->format('d-m-Y h:i A') }}</td>
+                            <td class="value">{{ ($inv->created_at ? ($inv->created_at instanceof \Carbon\Carbon ? $inv->created_at : \Carbon\Carbon::parse($inv->created_at)) : now())->format('d-m-Y h:i A') }}</td>
                         </tr>
                         <tr>
                             <td class="label">Patient Name</td>
@@ -534,7 +716,7 @@
                         <tr>
                             <td class="label">Referred By</td>
                             <td class="colon">:</td>
-                            <td class="value">{{ $inv->labOrder && $inv->labOrder->referralPartner ? $inv->labOrder->referralPartner->name : 'Self / Direct' }}</td>
+                            <td class="value">{{ $inv->labOrder && $inv->labOrder->referralPartner ? $inv->labOrder->referralPartner->name : 'Self' }}</td>
                             
                             <td class="label">Sample Type</td>
                             <td class="colon">:</td>
@@ -542,39 +724,78 @@
                         </tr>
                     </table>
 
-                    <!-- Itemized Investigations / Tests List -->
-                    <table class="items-table">
-                        <thead>
+                    <!-- Itemized Investigations / Tests List (Single-Column or Automatic Two-Column Layout) -->
+                    @if($useTwoColumn)
+                        <!-- Automatic Two-Column Test Layout -->
+                        <table class="two-col-test-wrapper">
                             <tr>
-                                <th style="width: 5%; text-align: center;">#</th>
-                                <th style="width: 70%;">Investigation / Test Description</th>
-                                <th style="width: 25%; text-align: right;">Amount ({{ $currencySymbol }})</th>
+                                <!-- Left Column -->
+                                <td class="two-col-cell">
+                                    <table class="items-table">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 8%; text-align: center;">#</th>
+                                                <th style="width: 66%;">Investigation / Test Description</th>
+                                                <th style="width: 26%; text-align: right;">Amount ({{ $currencySymbol }})</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($leftItems as $item)
+                                                <tr>
+                                                    <td style="text-align: center; color: #555;">{{ $item['number'] }}</td>
+                                                    <td style="font-weight: bold;">{{ $item['name'] }}</td>
+                                                    <td style="text-align: right; font-weight: bold;">{{ number_format($item['amount'], 2) }}</td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </td>
+                                <!-- Gap between columns -->
+                                <td class="two-col-gap"></td>
+                                <!-- Right Column -->
+                                <td class="two-col-cell">
+                                    <table class="items-table">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 8%; text-align: center;">#</th>
+                                                <th style="width: 66%;">Investigation / Test Description</th>
+                                                <th style="width: 26%; text-align: right;">Amount ({{ $currencySymbol }})</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($rightItems as $item)
+                                                <tr>
+                                                    <td style="text-align: center; color: #555;">{{ $item['number'] }}</td>
+                                                    <td style="font-weight: bold;">{{ $item['name'] }}</td>
+                                                    <td style="text-align: right; font-weight: bold;">{{ number_format($item['amount'], 2) }}</td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            @if($inv->items && $inv->items->isNotEmpty())
-                                @foreach($inv->items as $i => $item)
-                                    <tr>
-                                        <td style="text-align: center; color: #555;">{{ $i + 1 }}</td>
-                                        <td style="font-weight: bold;">{{ $item->description }}</td>
-                                        <td style="text-align: right; font-weight: bold;">{{ number_format($item->amount, 2) }}</td>
-                                    </tr>
-                                @endforeach
-                            @elseif($inv->labOrder && $inv->labOrder->orderTests->isNotEmpty())
-                                @foreach($inv->labOrder->orderTests as $i => $ot)
-                                    <tr>
-                                        <td style="text-align: center; color: #555;">{{ $i + 1 }}</td>
-                                        <td style="font-weight: bold;">{{ $ot->test->test_name }}</td>
-                                        <td style="text-align: right; font-weight: bold;">{{ number_format($ot->price ?? 0, 2) }}</td>
-                                    </tr>
-                                @endforeach
-                            @else
+                        </table>
+                    @else
+                        <!-- Single-Column Test Layout -->
+                        <table class="items-table">
+                            <thead>
                                 <tr>
-                                    <td colspan="3" style="text-align: center; color: #777;">General Laboratory Testing Services</td>
+                                    <th style="width: 5%; text-align: center;">#</th>
+                                    <th style="width: 70%;">Investigation / Test Description</th>
+                                    <th style="width: 25%; text-align: right;">Amount ({{ $currencySymbol }})</th>
                                 </tr>
-                            @endif
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @foreach($testItems as $item)
+                                    <tr>
+                                        <td style="text-align: center; color: #555;">{{ $item['number'] }}</td>
+                                        <td style="font-weight: bold;">{{ $item['name'] }}</td>
+                                        <td style="text-align: right; font-weight: bold;">{{ number_format($item['amount'], 2) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    @endif
 
                     <!-- Financial Breakdown & Payment Transactions -->
                     <table class="bottom-section">
@@ -625,16 +846,22 @@
                                             <td style="font-weight: bold; color: #c62828;">- {{ $currencySymbol }}{{ number_format($inv->discount_amount, 2) }}</td>
                                         </tr>
                                     @endif
+                                    @if(isset($inv->tax_amount) && $inv->tax_amount > 0)
+                                        <tr>
+                                            <td style="color: #444;">Tax:</td>
+                                            <td style="font-weight: bold;">+ {{ $currencySymbol }}{{ number_format($inv->tax_amount, 2) }}</td>
+                                        </tr>
+                                    @endif
                                     <tr class="grand-total-row">
                                         <td>Grand Total:</td>
                                         <td>{{ $currencySymbol }}{{ number_format($inv->total, 2) }}</td>
                                     </tr>
                                     <tr>
-                                        <td style="color: #444;">Amount Paid:</td>
+                                        <td style="color: #444;">Amount Received:</td>
                                         <td style="font-weight: bold; color: #2e7d32;">{{ $currencySymbol }}{{ number_format($inv->amount_paid, 2) }}</td>
                                     </tr>
                                     <tr class="due-row">
-                                        <td>Balance Due:</td>
+                                        <td>Outstanding Balance:</td>
                                         <td style="color: {{ $inv->amount_due > 0 ? '#b71c1c' : '#000' }}; font-weight: bold;">{{ $currencySymbol }}{{ number_format($inv->amount_due, 2) }}</td>
                                     </tr>
                                 </table>
@@ -643,7 +870,7 @@
                     </table>
 
                     <div class="invoice-footer-note">
-                        Thank you for your business. &bull; <strong>Computer Generated Invoice — No Signature Required</strong>
+                        {!! $footerNotice !!}
                     </div>
                 @else
                     <!-- Reserved Blank Half for Single Invoice Printing (Prevents scaling/distortion) -->

@@ -135,30 +135,107 @@
             </div>
         </div>
 
-        <!-- Billing details -->
+        <!-- Billing and Receipt details -->
         @if($order->invoice)
-            <div class="card card-outline card-danger">
-                <div class="card-header">
-                    <h5 class="m-0 font-weight-bold text-danger"><i class="fas fa-file-invoice-dollar mr-2"></i>Invoice billing details: {{ $order->invoice->invoice_number }}</h5>
+            @php
+                $inv = $order->invoice;
+                $isPaid = ($inv->amount_paid > 0);
+                $receiptBtnTitle = $isPaid ? 'Money Receipt' : 'Statement';
+                $receiptIcon = $isPaid ? 'fa-receipt' : 'fa-file-invoice';
+            @endphp
+            <div class="card card-outline card-success shadow-sm mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
+                    <h5 class="m-0 font-weight-bold text-dark">
+                        <i class="fas {{ $receiptIcon }} mr-2 text-success"></i>Billing &amp; Receipt: {{ $inv->invoice_number }}
+                    </h5>
+                    <div class="card-tools mt-2 mt-sm-0">
+                        <a href="{{ route('invoices.patientcopy', $inv->id) }}" target="_blank" class="btn btn-xs btn-outline-success font-weight-bold mr-1" title="Print {{ $receiptBtnTitle }}">
+                            <i class="fas fa-print mr-1"></i> Print {{ $receiptBtnTitle }}
+                        </a>
+                        <a href="{{ route('invoices.patientcopy', $inv->id) }}?action=download" class="btn btn-xs btn-outline-info font-weight-bold mr-1" title="Download {{ $receiptBtnTitle }}">
+                            <i class="fas fa-download mr-1"></i> Download {{ $receiptBtnTitle }}
+                        </a>
+                        <a href="{{ route('invoices.labcopy', $inv->id) }}" target="_blank" class="btn btn-xs btn-outline-secondary font-weight-bold" title="Print Lab Copy Slip">
+                            <i class="fas fa-flask mr-1"></i> Lab Copy
+                        </a>
+                    </div>
                 </div>
                 <div class="card-body">
                     <div class="row">
                         <div class="col-sm-6 border-right">
-                            <div class="d-flex justify-content-between mb-2"><span>Subtotal:</span><strong>₹{{ number_format($order->invoice->subtotal, 2) }}</strong></div>
-                            <div class="d-flex justify-content-between mb-2"><span>Discount Amount:</span><strong>₹{{ number_format($order->invoice->discount_amount, 2) }}</strong></div>
-                            <div class="d-flex justify-content-between border-top pt-2 mt-2"><h5>Invoice Grand Total:</h5><h5 class="font-weight-bold text-success">₹{{ number_format($order->invoice->total, 2) }}</h5></div>
+                            <div class="d-flex justify-content-between mb-2"><span>Subtotal:</span><strong>₹{{ number_format($inv->subtotal, 2) }}</strong></div>
+                            @if($inv->discount_amount > 0)
+                                <div class="d-flex justify-content-between mb-2"><span>Discount Amount:</span><strong class="text-danger">- ₹{{ number_format($inv->discount_amount, 2) }}</strong></div>
+                            @endif
+                            @if($inv->tax_amount > 0)
+                                <div class="d-flex justify-content-between mb-2"><span>Tax:</span><strong>+ ₹{{ number_format($inv->tax_amount, 2) }}</strong></div>
+                            @endif
+                            <div class="d-flex justify-content-between border-top pt-2 mt-2">
+                                <h5>Grand Total:</h5>
+                                <h5 class="font-weight-bold text-primary">₹{{ number_format($inv->total, 2) }}</h5>
+                            </div>
                         </div>
                         <div class="col-sm-6 pl-sm-4">
-                            <div class="d-flex justify-content-between mb-2"><span>Amount Paid:</span><strong class="text-success">₹{{ number_format($order->invoice->amount_paid, 2) }}</strong></div>
-                            <div class="d-flex justify-content-between mb-2"><span>Balance Remaining:</span><strong class="text-danger">₹{{ number_format($order->invoice->amount_due, 2) }}</strong></div>
+                            <div class="d-flex justify-content-between mb-2"><span>Amount Received:</span><strong class="text-success">₹{{ number_format($inv->amount_paid, 2) }}</strong></div>
+                            <div class="d-flex justify-content-between mb-2"><span>Outstanding Balance:</span><strong class="text-danger">₹{{ number_format($inv->amount_due, 2) }}</strong></div>
                             <div class="d-flex justify-content-between border-top pt-2 mt-2"><span>Payment Status:</span>
                                 @php
                                     $lbl = 'danger';
-                                    if($order->invoice->payment_status === 'partial') $lbl = 'warning';
-                                    if($order->invoice->payment_status === 'paid') $lbl = 'success';
+                                    if($inv->payment_status === 'partial') $lbl = 'warning';
+                                    if($inv->payment_status === 'paid') $lbl = 'success';
                                 @endphp
-                                <span class="badge badge-{{ $lbl }} px-3 py-1 font-weight-bold">{{ ucfirst($order->invoice->payment_status) }}</span>
+                                <span class="badge badge-{{ $lbl }} px-3 py-1 font-weight-bold text-uppercase">{{ $inv->payment_status }}</span>
                             </div>
+                        </div>
+                    </div>
+
+                    <!-- Payment Actions & History -->
+                    <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top flex-wrap">
+                        <div>
+                            @if($inv->amount_due > 0)
+                                @can('billing.create')
+                                    <button type="button" class="btn btn-sm btn-warning font-weight-bold text-dark mr-2 shadow-sm" data-toggle="modal" data-target="#orderPaymentModal">
+                                        <i class="fas fa-hand-holding-usd mr-1"></i> Record Additional Payment
+                                    </button>
+                                @endcan
+                            @endif
+                        </div>
+                        <div>
+                            <button class="btn btn-sm btn-outline-secondary font-weight-bold" type="button" data-toggle="collapse" data-target="#orderPaymentHistory">
+                                <i class="fas fa-history mr-1"></i> View Payment History ({{ $inv->payments->count() }})
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Collapsible Payment History Table -->
+                    <div class="collapse mt-3" id="orderPaymentHistory">
+                        <div class="table-responsive bg-light p-2 border rounded">
+                            <table class="table table-sm table-bordered mb-0 text-xs">
+                                <thead class="bg-white">
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Payment Method</th>
+                                        <th>Ref / Txn No.</th>
+                                        <th>Notes</th>
+                                        <th class="text-right">Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse($inv->payments as $pay)
+                                        <tr>
+                                            <td>{{ $pay->payment_date ? $pay->payment_date->format('d-M-Y h:i A') : $pay->created_at->format('d-M-Y h:i A') }}</td>
+                                            <td class="font-weight-bold">{{ strtoupper($pay->payment_method) }}</td>
+                                            <td>{{ $pay->reference_number ?: '-' }}</td>
+                                            <td>{{ $pay->notes ?: '-' }}</td>
+                                            <td class="text-right font-weight-bold text-success">₹{{ number_format($pay->amount, 2) }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="5" class="text-center text-muted py-2">No payment transactions recorded.</td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
@@ -329,6 +406,64 @@
         </div>
     </div>
 </div>
+
+@if($order->invoice && $order->invoice->amount_due > 0)
+<!-- Modal: Record Additional Payment -->
+<div class="modal fade" id="orderPaymentModal" tabindex="-1" role="dialog" aria-labelledby="orderPaymentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form method="POST" action="{{ route('invoices.pay', $order->invoice->id) }}">
+            @csrf
+            <div class="modal-content shadow border-0">
+                <div class="modal-header bg-success text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="orderPaymentModalLabel">
+                        <i class="fas fa-hand-holding-usd mr-2"></i>Record Additional Payment
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="alert alert-info border-left-info shadow-sm mb-3">
+                        <div class="d-flex justify-content-between">
+                            <span>Receipt / Document No:</span>
+                            <strong>{{ $order->invoice->invoice_number }}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mt-1">
+                            <span>Outstanding Balance:</span>
+                            <strong class="text-danger font-weight-bold">₹{{ number_format($order->invoice->amount_due, 2) }}</strong>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="payment_amount" class="font-weight-bold text-sm">Payment Amount (₹) <span class="text-danger">*</span></label>
+                        <input type="number" step="0.01" name="amount" id="payment_amount" class="form-control" value="{{ $order->invoice->amount_due }}" max="{{ $order->invoice->amount_due }}" required min="0.01">
+                    </div>
+                    <div class="form-group">
+                        <label for="order_payment_method" class="font-weight-bold text-sm">Payment Method <span class="text-danger">*</span></label>
+                        <select name="payment_method" id="order_payment_method" class="form-control" required>
+                            <option value="cash">Cash</option>
+                            <option value="online">Online</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="order_reference_number" class="font-weight-bold text-sm">Transaction / Reference No.</label>
+                        <input type="text" name="reference_number" id="order_reference_number" class="form-control" placeholder="UPI ID, Card Txn ID, Chq No.">
+                    </div>
+                    <div class="form-group mb-0">
+                        <label for="order_notes" class="font-weight-bold text-sm">Notes</label>
+                        <input type="text" name="notes" id="order_notes" class="form-control" placeholder="Additional payment received at counter...">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light px-4 py-3 justify-content-between">
+                    <button type="button" class="btn btn-secondary px-4 font-weight-bold" data-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-success px-4 font-weight-bold">
+                        <i class="fas fa-check-circle mr-1"></i> Save Payment &amp; Update Receipt
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
 @endsection
 
 @push('scripts')

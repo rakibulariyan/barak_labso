@@ -166,7 +166,15 @@ class BillingController extends Controller
             'invoice' => $invoices->first(),
         ])->setPaper('a4', 'portrait');
 
-        $filename = 'Invoice_' . str_replace('/', '_', $invoices->first()->invoice_number) . '.pdf';
+        $firstInv = $invoices->first();
+        $isUnpaid = ($firstInv->amount_paid <= 0);
+        $prefix = $isUnpaid ? 'Statement_' : 'Receipt_';
+        $filename = $prefix . str_replace('/', '_', $firstInv->invoice_number) . '.pdf';
+
+        if ($request->query('action') === 'download' || $request->query('download') == 1) {
+            return $pdf->download($filename);
+        }
+
         return $pdf->stream($filename);
     }
 }

@@ -252,7 +252,7 @@
                 <table class="invoice-title-bar">
                     <tr>
                         <td class="invoice-title-text" style="width: 75%; vertical-align: middle;">
-                            Laboratory Collection Slip — {{ $inv->labOrder ? $inv->labOrder->order_number : '-' }}
+                            Laboratory Slip — {{ $inv->labOrder ? $inv->labOrder->order_number : '-' }}
                         </td>
                         <td style="width: 25%; text-align: right; vertical-align: middle; font-size: 7.2pt; font-weight: bold; color: #555;">
                             LAB COPY
@@ -381,7 +381,7 @@
                     <table class="invoice-title-bar">
                         <tr>
                             <td class="invoice-title-text" style="width: 75%; vertical-align: middle;">
-                                Laboratory Collection Slip — {{ $inv->labOrder ? $inv->labOrder->order_number : '-' }}
+                                Laboratory Slip — {{ $inv->labOrder ? $inv->labOrder->order_number : '-' }}
                             </td>
                             <td style="width: 25%; text-align: right; vertical-align: middle; font-size: 7.2pt; font-weight: bold; color: #555;">
                                 LAB COPY

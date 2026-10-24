@@ -37,7 +37,7 @@
                     <th>Test Request ID</th>
                     <th>Patient Name</th>
                     <th>Referral Partner</th>
-                    <th>Net Amount</th>
+                    <th>Billing & Payment</th>
                     <th>Status</th>
                     <th>Registered By</th>
                     <th>Request Date</th>
@@ -250,8 +250,27 @@ $(document).ready(function() {
                 data: 'net_amount', 
                 name: 'net_amount',
                 className: 'align-middle',
-                render: function(data) {
-                    return '₹' + parseFloat(data).toFixed(2);
+                render: function(data, type, row) {
+                    var total = '₹' + parseFloat(data).toFixed(2);
+                    if (row.invoice) {
+                        var statusBadge = 'badge-danger';
+                        var statusText = 'Pending';
+                        if (row.invoice.payment_status === 'paid') {
+                            statusBadge = 'badge-success';
+                            statusText = 'Paid';
+                        } else if (row.invoice.payment_status === 'partial') {
+                            statusBadge = 'badge-warning';
+                            statusText = 'Partial';
+                        }
+                        var due = parseFloat(row.invoice.amount_due || 0);
+                        var dueHtml = due > 0 
+                            ? '<div class="text-xs text-danger font-weight-bold mt-1">Due: ₹' + due.toFixed(2) + '</div>'
+                            : '<div class="text-xs text-success mt-1">Settled</div>';
+                        return '<div class="font-weight-bold text-dark">' + total + '</div>' +
+                               '<span class="badge ' + statusBadge + ' text-uppercase px-2" style="font-size: 0.65rem;">' + statusText + '</span> ' +
+                               dueHtml;
+                    }
+                    return '<div class="font-weight-bold text-dark">' + total + '</div>';
                 }
             },
             { 

@@ -20,13 +20,20 @@
                 </div>
                 
                 <h2 class="font-weight-bold text-success mb-2">Registration Completed!</h2>
-                <p class="text-muted">The patient account, laboratory order, and billing invoice have been successfully created.</p>
+                <p class="text-muted">The patient account, test registration, and billing records have been successfully created.</p>
                 
                 <hr class="w-50 my-4">
                 
                 <!-- Details grid -->
                 <div class="row justify-content-center text-left mb-4">
                     <div class="col-md-8 bg-light border rounded p-4">
+                        @php
+                            $inv = $order->invoice;
+                            $isPaid = $inv && $inv->amount_paid > 0;
+                            $docLabel = $isPaid ? 'Receipt No:' : 'Statement No:';
+                            $docBtnLabel = $isPaid ? 'Money Receipt' : 'Statement';
+                            $docBtnIcon = $isPaid ? 'fa-receipt' : 'fa-file-invoice';
+                        @endphp
                         <table class="table table-sm table-borderless m-0">
                             <tr>
                                 <td class="text-muted font-weight-bold" style="width: 40%;">Patient:</td>
@@ -41,18 +48,28 @@
                                 <td class="font-weight-bold text-secondary">{{ $order->order_number }}</td>
                             </tr>
                             <tr>
-                                <td class="text-muted font-weight-bold">Invoice No:</td>
-                                <td class="font-weight-bold text-secondary">{{ $order->invoice->invoice_number ?? '-' }}</td>
+                                <td class="text-muted font-weight-bold">{{ $docLabel }}</td>
+                                <td class="font-weight-bold text-secondary">{{ $inv->invoice_number ?? '-' }}</td>
                             </tr>
                             <tr>
-                                <td class="text-muted font-weight-bold">Net Amount:</td>
-                                <td class="font-weight-bold text-success">₹{{ number_format($order->net_amount, 2) }}</td>
+                                <td class="text-muted font-weight-bold">Grand Total:</td>
+                                <td class="font-weight-bold text-dark">₹{{ number_format($order->net_amount, 2) }}</td>
                             </tr>
+                            <tr>
+                                <td class="text-muted font-weight-bold">Amount Received:</td>
+                                <td class="font-weight-bold text-success">₹{{ number_format($inv->amount_paid ?? 0, 2) }}</td>
+                            </tr>
+                            @if(($inv->amount_due ?? 0) > 0)
+                            <tr>
+                                <td class="text-muted font-weight-bold">Outstanding Balance:</td>
+                                <td class="font-weight-bold text-danger">₹{{ number_format($inv->amount_due, 2) }}</td>
+                            </tr>
+                            @endif
                             <tr>
                                 <td class="text-muted font-weight-bold">Payment Status:</td>
                                 <td>
                                     @php
-                                        $paymentStatus = $order->invoice->payment_status ?? 'pending';
+                                        $paymentStatus = $inv->payment_status ?? 'pending';
                                         $badgeColor = 'danger';
                                         if ($paymentStatus === 'paid') $badgeColor = 'success';
                                         elseif ($paymentStatus === 'partial') $badgeColor = 'warning';
@@ -70,22 +87,26 @@
                 <div class="print-actions bg-light p-4 border rounded mb-4">
                     <h5 class="font-weight-bold mb-3"><i class="fas fa-print mr-2 text-primary"></i>Reception Printing Operations</h5>
                     <div class="row justify-content-center">
-                        <div class="col-md-10 d-flex justify-content-between">
+                        <div class="col-md-11 d-flex justify-content-between flex-wrap">
                             
                             @if($order->invoice)
-                                <a href="{{ route('invoices.patientcopy', $order->invoice->id) }}" class="btn btn-outline-primary btn-lg flex-fill mr-2 font-weight-bold" target="_blank">
-                                    <i class="fas fa-file-invoice mr-1"></i> Patient Invoice
+                                <a href="{{ route('invoices.patientcopy', $order->invoice->id) }}" class="btn btn-outline-primary btn-lg flex-fill mr-2 mb-2 font-weight-bold" target="_blank" title="Print {{ $docBtnLabel }}">
+                                    <i class="fas {{ $docBtnIcon }} mr-1"></i> Print {{ $docBtnLabel }}
+                                </a>
+
+                                <a href="{{ route('invoices.patientcopy', $order->invoice->id) }}?action=download" class="btn btn-outline-info btn-lg flex-fill mr-2 mb-2 font-weight-bold" target="_blank" title="Download {{ $docBtnLabel }}">
+                                    <i class="fas fa-download mr-1"></i> Download {{ $docBtnLabel }}
                                 </a>
                                 
-                                <a href="{{ route('invoices.labcopy', $order->invoice->id) }}" class="btn btn-outline-warning btn-lg flex-fill mr-2 font-weight-bold" target="_blank">
+                                <a href="{{ route('invoices.labcopy', $order->invoice->id) }}" class="btn btn-outline-warning btn-lg flex-fill mr-2 mb-2 font-weight-bold" target="_blank">
                                     <i class="fas fa-flask mr-1"></i> Lab Copy Slip
                                 </a>
                                 
-                                <button onclick="printBoth('{{ route('invoices.patientcopy', $order->invoice->id) }}', '{{ route('invoices.labcopy', $order->invoice->id) }}')" class="btn btn-success btn-lg flex-fill font-weight-bold">
+                                <button onclick="printBoth('{{ route('invoices.patientcopy', $order->invoice->id) }}', '{{ route('invoices.labcopy', $order->invoice->id) }}')" class="btn btn-success btn-lg flex-fill mb-2 font-weight-bold">
                                     <i class="fas fa-print mr-1"></i> Print Both Copies
                                 </button>
                             @else
-                                <span class="text-danger font-weight-bold">No invoice was generated for this order. Printing unavailable.</span>
+                                <span class="text-danger font-weight-bold">No receipt or document was generated for this order. Printing unavailable.</span>
                             @endif
 
                         </div>
