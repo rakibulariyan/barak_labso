@@ -6,8 +6,8 @@
     @php
         $effectiveHeaderStyle = $headerStyle ?? request('header_style') ?? \App\Models\Setting::get('report_header_style', 'letterhead');
         if ($effectiveHeaderStyle === 'without_header') {
-            $effectiveHeaderStyle = 'none';
-        } elseif ($effectiveHeaderStyle === 'with_header') {
+            $effectiveHeaderStyle = 'letterhead';
+        } elseif ($effectiveHeaderStyle === 'with_header' || $effectiveHeaderStyle === 'letterhead_report') {
             $effectiveHeaderStyle = 'standard';
         }
 

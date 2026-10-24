@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Admin Dashboard')
-@section('page-title', 'Administrative & Operational Overview')
+@section('page-title', 'Dashboard')
 
 @section('breadcrumbs')
     <li class="breadcrumb-item active">Dashboard</li>

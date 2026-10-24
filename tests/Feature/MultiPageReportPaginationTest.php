@@ -157,6 +157,7 @@ class MultiPageReportPaginationTest extends TestCase
             $this->assertStringContainsString('BLS/CALIB/SAMPLE-01', $streamText, "Page {$pageNum} must have Test Request ID.");
             $this->assertStringContainsString('PAT-SAMPLE-001', $streamText, "Page {$pageNum} must have Patient ID.");
             $this->assertStringContainsString($labNameUpper, $streamText, "Page {$pageNum} must include lab branding in standard mode.");
+            $this->assertStringContainsString('Computer Generated', $streamText, "Page {$pageNum} must include legal footer in standard mode.");
         }
     }
 

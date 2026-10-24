@@ -39,14 +39,14 @@
                             $headerStyle = \App\Models\Setting::get('report_header_style', 'letterhead');
                         @endphp
                         <select name="report_header_style" id="report_header_style" class="form-control form-control-custom">
-                            <option value="letterhead" {{ $headerStyle == 'letterhead' ? 'selected' : '' }}>
-                                Pre-Printed Letterhead Clearance (Leaves top margin for physical clinic stationery)
+                            <option value="letterhead" {{ in_array($headerStyle, ['letterhead', 'without_header']) ? 'selected' : '' }}>
+                                Without Header
                             </option>
-                            <option value="standard" {{ $headerStyle == 'standard' ? 'selected' : '' }}>
-                                Complete Software Letterhead (Renders Lab Name, Logo, Address, and Contacts in PDF)
+                            <option value="standard" {{ in_array($headerStyle, ['standard', 'letterhead_report']) ? 'selected' : '' }}>
+                                Letterhead Report
                             </option>
                         </select>
-                        <small class="form-text text-muted">Use pre-printed mode if feeding company stationery into clinic printers.</small>
+                        <small class="form-text text-muted">Choose <strong>Without Header</strong> for pre-printed A4 stationery or <strong>Letterhead Report</strong> for complete digital letterhead.</small>
                     </div>
 
                     <div class="form-group mb-0">
@@ -186,7 +186,8 @@
                         @endif
 
                         <!-- Header Mockup -->
-                        <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
+                        @if($headerStyle === 'standard' || $headerStyle === 'letterhead_report')
+                        <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom" id="preview-header-block">
                             <div class="d-flex align-items-center">
                                 @php $previewLogo = \App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo'); @endphp
                                 @if($previewLogo)
@@ -210,6 +211,13 @@
                                 <span class="badge badge-dark" style="font-size: 8px;">ISO 15189:2022</span>
                             </div>
                         </div>
+                        @else
+                        <div class="border border-dashed rounded p-2 mb-2 text-center text-muted" id="preview-header-block" style="background-color: #f8fafc; font-size: 9px;">
+                            <i class="fas fa-file-alt mr-1 text-secondary"></i>
+                            <span class="font-weight-bold">Pre-Printed Letterhead Clearance (Without Header)</span>
+                            <div class="text-muted" style="font-size: 8px;">Top margin left clear for physical stationery. Software header & footer omitted.</div>
+                        </div>
+                        @endif
 
                         <!-- Patient Metadata Mockup -->
                         <div class="p-2 mb-2 rounded bg-light border" style="font-size: 9.5px; line-height: 1.4;">
@@ -341,9 +349,11 @@
                         </div>
 
                         <!-- Footer Legal Disclaimer -->
-                        <div class="text-center text-muted mt-3 pt-1 border-top" style="font-size: 8px;">
+                        @if($headerStyle === 'standard' || $headerStyle === 'letterhead_report')
+                        <div class="text-center text-muted mt-3 pt-1 border-top" id="preview-footer-block" style="font-size: 8px;">
                             {{ \App\Models\Setting::get('report_footer', 'Computer Generated Clinical Report — Authentic only with authorized verification QR code.') }}
                         </div>
+                        @endif
                     </div>
                 </div>
             </div>

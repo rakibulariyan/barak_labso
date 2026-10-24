@@ -242,4 +242,83 @@ class LabConfigurationTest extends TestCase
         $response->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $response->getContent());
     }
+
+    public function test_header_print_mode_dropdown_has_simplified_labels()
+    {
+        $response = $this->actingAs($this->adminUser)->get(route('settings.index', ['tab' => 'reports']));
+        $response->assertStatus(200);
+
+        $html = $response->getContent();
+        $this->assertStringContainsString('Header Print Mode', $html);
+        $this->assertStringContainsString('Without Header', $html);
+        $this->assertStringContainsString('Letterhead Report', $html);
+    }
+
+    public function test_report_pdf_rendering_respects_without_header_and_letterhead_report_modes()
+    {
+        // 1. Create patient and order with a test
+        $patient = \App\Models\Patient::create([
+            'patient_id' => 'PAT-HDR-' . uniqid(),
+            'name' => 'Header Mode Test Patient',
+            'gender' => 'male',
+            'age' => 45,
+            'registered_by' => $this->adminUser->id,
+        ]);
+        $dept = \App\Models\TestDepartment::firstOrCreate(['code' => 'GEN'], ['name' => 'General Pathology']);
+        $test = \App\Models\Test::create([
+            'test_department_id' => $dept->id,
+            'test_code' => 'T100',
+            'test_name' => 'General Blood Examination',
+            'test_type' => 'single',
+            'price' => 200.00,
+            'is_active' => true,
+        ]);
+        $order = \App\Models\LabOrder::create([
+            'order_number' => 'ORD-HDR-' . uniqid(),
+            'patient_id' => $patient->id,
+            'status' => 'released',
+            'total_amount' => 200.00,
+            'net_amount' => 200.00,
+            'created_by' => $this->adminUser->id,
+        ]);
+        $orderTest = \App\Models\OrderTest::create([
+            'lab_order_id' => $order->id,
+            'test_id' => $test->id,
+            'price' => 200.00,
+            'result_status' => 'verified',
+        ]);
+        \App\Models\Result::create([
+            'order_test_id' => $orderTest->id,
+            'value' => 'Normal',
+            'flag' => 'normal',
+        ]);
+
+        Setting::set('report_footer', 'Sample Legal Footer Disclaimer');
+        Setting::set('lab_name', 'Barak Diagnostics Lab');
+
+        // Test A: Without Header (headerStyle = letterhead)
+        $viewWithoutHeader = view('pdf.report', [
+            'order' => $order->load(['patient', 'orderTests.test.testDepartment', 'orderTests.results']),
+            'version' => 1,
+            'pathologist' => $this->adminUser,
+            'comment' => null,
+            'headerStyle' => 'letterhead',
+        ])->render();
+
+        // Must NOT render software header (table with lab logo/address)
+        $this->assertStringNotContainsString('Barak Diagnostics Lab', $viewWithoutHeader);
+
+        // Test B: Letterhead Report (headerStyle = standard)
+        $viewLetterheadReport = view('pdf.report', [
+            'order' => $order->load(['patient', 'orderTests.test.testDepartment', 'orderTests.results']),
+            'version' => 1,
+            'pathologist' => $this->adminUser,
+            'comment' => null,
+            'headerStyle' => 'standard',
+        ])->render();
+
+        // MUST render software header and footer
+        $this->assertStringContainsString('Barak Diagnostics Lab', $viewLetterheadReport);
+        $this->assertStringContainsString('Sample Legal Footer Disclaimer', $viewLetterheadReport);
+    }
 }

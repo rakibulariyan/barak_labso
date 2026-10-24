@@ -103,7 +103,7 @@ class SettingController extends Controller
         } elseif ($section === 'reports') {
             $rules = [
                 'report_footer' => 'nullable|string|max:500',
-                'report_header_style' => 'nullable|string|in:letterhead,standard',
+                'report_header_style' => 'nullable|string|in:letterhead,standard,without_header,letterhead_report',
                 'report_show_patient_info' => 'nullable|in:0,1',
                 'report_show_doctor_info' => 'nullable|in:0,1',
                 'report_show_ref_range' => 'nullable|in:0,1',
