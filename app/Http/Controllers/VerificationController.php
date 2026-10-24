@@ -9,6 +9,7 @@ use App\Models\Result;
 use App\Models\CalculationProvenance;
 use App\Models\LabCalculator;
 use App\Services\CalculatorEngineService;
+use App\Services\ReportRenderingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -148,26 +149,17 @@ class VerificationController extends Controller
             // Pathologist signature notes
             $comment = $request->input('pathologist_comment');
 
-            // Generate report PDF using DomPDF
-            $pdfReport = LabOrder::with([
-                'patient',
-                'referralPartner',
-                'orderTests.test.testDepartment',
-                'orderTests.test.reportSections',
-                'orderTests.test.matrixColumns',
-                'orderTests.results.parameter.reportSection',
-                'orderTests.results.matrixColumn',
-            ])->findOrFail($order->id);
-
             // Storage filename
             $filename = 'reports/' . str_replace('/', '_', $order->order_number) . '_V' . $version . '.pdf';
             
-            $pdf = Pdf::loadView('pdf.report', [
-                'order' => $pdfReport,
+            $tempReport = new Report([
                 'version' => $version,
-                'pathologist' => Auth::user(),
-                'comment' => $comment
-            ])->setPaper('a4', 'portrait');
+                'pathologist_comment' => $comment,
+            ]);
+            $tempReport->setRelation('verifier', Auth::user());
+
+            $eligibleOrderTests = ReportRenderingService::getEligibleOrderTests($order);
+            $pdf = ReportRenderingService::renderPdf($order, $tempReport, $eligibleOrderTests);
 
             // Save PDF to storage disk
             Storage::disk('public')->put($filename, $pdf->output());
@@ -292,11 +284,7 @@ class VerificationController extends Controller
         }
 
         // Only show tests with completed/verified results that are eligible under released workflow
-        $eligibleTests = OrderTest::where('lab_order_id', $order->id)
-            ->where('result_status', 'verified')
-            ->whereHas('results')
-            ->with(['test.testDepartment'])
-            ->get()
+        $eligibleTests = ReportRenderingService::getEligibleOrderTests($order)
             ->map(function ($ot) {
                 return [
                     'id' => $ot->id,
@@ -368,76 +356,15 @@ class VerificationController extends Controller
                 abort(422, 'Please select at least one test to print.');
             }
 
-            // Retrieve all eligible order tests for this order
-            $allEligibleOrderTests = OrderTest::where('lab_order_id', $order->id)
-                ->where('result_status', 'verified')
-                ->whereHas('results')
-                ->get();
-
-            // Match by OrderTest id (primary key) first
-            $matchedOrderTests = $allEligibleOrderTests->filter(function ($ot) use ($selectedTestIds) {
-                return in_array($ot->id, $selectedTestIds) || in_array((string)$ot->id, $selectedTestIds);
-            });
-
-            // If not all matched by OrderTest id, check if they were passed as test_id (test definition IDs)
-            if ($matchedOrderTests->count() < count($selectedTestIds)) {
-                $matchedByTestId = $allEligibleOrderTests->filter(function ($ot) use ($selectedTestIds) {
-                    return in_array($ot->test_id, $selectedTestIds) || in_array((string)$ot->test_id, $selectedTestIds);
-                });
-                if ($matchedByTestId->count() === count(array_unique($selectedTestIds))) {
-                    $matchedOrderTests = $matchedByTestId;
-                }
-            }
-
-            // Every requested ID must match an eligible test of this order (prevent cross-request or invalid IDs)
-            if ($matchedOrderTests->count() !== count(array_unique($selectedTestIds)) || $matchedOrderTests->isEmpty()) {
-                abort(422, 'One or more selected tests do not belong to this test request or are not eligible for printing.');
-            }
-
+            $eligibleOrderTests = ReportRenderingService::getEligibleOrderTests($order, $selectedTestIds);
             $isCustomSubset = true;
             $filename = 'Report_' . str_replace('/', '_', $order->order_number) . '_V' . $report->version . '_Custom.pdf';
+        } else {
+            $eligibleOrderTests = ReportRenderingService::getEligibleOrderTests($order);
         }
 
-        // 1. If stored immutable PDF exists on disk and no custom subset / header_style override is requested, serve it directly
-        if (!$isCustomSubset && !$headerStyleOverride && $report->file_path && Storage::disk('public')->exists($report->file_path)) {
-            $pdfContent = Storage::disk('public')->get($report->file_path);
-
-            return response($pdfContent, 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
-                'Cache-Control' => 'private, no-transform, no-store, must-revalidate',
-            ]);
-        }
-
-        // 2. Generate PDF report dynamically with requested configuration
-        $orderWithDetails = LabOrder::with([
-            'patient',
-            'referralPartner',
-            'secondaryReferralPartner',
-            'collectionCentre',
-            'orderTests.test.testDepartment',
-            'orderTests.test.reportSections',
-            'orderTests.test.matrixColumns',
-            'orderTests.results.parameter.reportSection',
-            'orderTests.results.matrixColumn',
-        ])->findOrFail($id);
-
-        if ($isCustomSubset && isset($matchedOrderTests)) {
-            $matchedIds = $matchedOrderTests->pluck('id')->all();
-            $filteredOrderTests = $orderWithDetails->orderTests->filter(function ($ot) use ($matchedIds) {
-                return in_array($ot->id, $matchedIds);
-            });
-            $orderWithDetails->setRelation('orderTests', $filteredOrderTests->values());
-        }
-
-        $pdf = Pdf::loadView('pdf.report', [
-            'order' => $orderWithDetails,
-            'version' => $report->version,
-            'pathologist' => $report->verifier ?: Auth::user(),
-            'comment' => $report->pathologist_comment,
-            'headerStyle' => $headerStyleOverride,
-        ])->setPaper('a4', 'portrait');
-
+        // Shared report-rendering pipeline for both Print All and Custom Print
+        $pdf = ReportRenderingService::renderPdf($order, $report, $eligibleOrderTests, $headerStyleOverride);
         $pdfOutput = $pdf->output();
 
         // Only persist master PDF to disk if this is the default full generation (no custom subset, no header_style override)

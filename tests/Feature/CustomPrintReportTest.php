@@ -430,4 +430,117 @@ class CustomPrintReportTest extends TestCase
         $response->assertStatus(200);
         $response->assertHeader('Content-Type', 'application/pdf');
     }
+
+    protected function extractPdfText(string $pdfBinary): string
+    {
+        preg_match_all('/stream[\r\n]+(.*?)[\r\n]+endstream/s', $pdfBinary, $matches);
+        $fullText = '';
+        foreach ($matches[1] as $chunk) {
+            $decomp = @gzuncompress($chunk);
+            $fullText .= ($decomp !== false ? $decomp : $chunk) . "\n";
+        }
+        return $fullText;
+    }
+
+    public function test_print_all_and_custom_print_are_consistent_in_without_header_mode()
+    {
+        Setting::set('report_header_style', 'without_header');
+        Setting::set('report_show_signature', '1');
+        Setting::set('report_signature_enabled', '1');
+        Setting::set('signatory_name', 'Dr. Authorized Signatory');
+        Setting::set('report_bold_abnormal', '1');
+        Setting::set('report_footer', 'Sample Legal Disclaimer Footer');
+
+        // Create a test parameter for TSH with abnormal result and reference range
+        $paramTsh = $this->testThyroid->parameters()->first();
+        $orderTestTsh = OrderTest::create([
+            'lab_order_id' => $this->order->id,
+            'test_id' => $this->testThyroid->id,
+            'price' => 500.00,
+            'result_status' => 'verified',
+        ]);
+        $resTsh = Result::create([
+            'order_test_id' => $orderTestTsh->id,
+            'test_parameter_id' => $paramTsh->id,
+            'value' => '7.76',
+            'unit' => 'uIU/mL',
+            'flag' => 'high',
+            'normal_range' => '0.3â€“4.2', // mojibake in db
+            'result_format_mode' => 'auto',
+        ]);
+
+        // Verified CBC result has mojibake in db
+        $this->orderTestCBC->results()->first()->update([
+            'normal_range' => '80â€“140',
+            'value' => '13.5',
+            'flag' => 'normal',
+        ]);
+
+        // 1. Execute Print All
+        $responseAll = $this->actingAs($this->adminUser)->get(route('reports.pdf', $this->order->id));
+        $responseAll->assertStatus(200);
+        $pdfAll = $responseAll->getContent();
+        $textAll = $this->extractPdfText($pdfAll);
+
+        // 2. Execute Custom Print (TSH only)
+        $responseCustom = $this->actingAs($this->adminUser)->get(route('reports.pdf', [
+            'id' => $this->order->id,
+            'test_ids' => [$orderTestTsh->id],
+        ]));
+        $responseCustom->assertStatus(200);
+        $pdfCustom = $responseCustom->getContent();
+        $textCustom = $this->extractPdfText($pdfCustom);
+
+        // A. Shared rendering: without header mode (no software branding header)
+        $labBranding = strtoupper(Setting::get('lab_name', 'Barak Pathology Lab'));
+        $this->assertStringNotContainsString($labBranding, $textAll, 'Print All must not render software header in without_header mode');
+        $this->assertStringNotContainsString($labBranding, $textCustom, 'Custom Print must not render software header in without_header mode');
+
+        // B. Both must render the configured pathologist signature block
+        $this->assertStringContainsString('Dr. Authorized Signatory', $textAll, 'Print All must include pathologist signature');
+        $this->assertStringContainsString('Dr. Authorized Signatory', $textCustom, 'Custom Print must include pathologist signature');
+
+        // C. Both must render the legal footer
+        $this->assertStringContainsString('Sample Legal Disclaimer Footer', $textAll);
+        $this->assertStringContainsString('Sample Legal Disclaimer Footer', $textCustom);
+
+        // D. Both must render END OF REPORT text
+        $this->assertStringContainsString('*** END OF REPORT ***', $textAll);
+        $this->assertStringContainsString('*** END OF REPORT ***', $textCustom);
+
+        // E. Reference range mojibake normalized: NO 'â' in either output
+        $this->assertStringNotContainsString('â', $textAll);
+        $this->assertStringNotContainsString('â', $textCustom);
+
+        // F. Bolding: abnormal TSH 7.76 is rendered in bold font in BOTH
+        $this->assertMatchesRegularExpression('/BT[^\n]*\/F2[^\n]*\[\(7\.76\)\]/', $textAll, 'TSH 7.76 must be bold in Print All');
+        $this->assertMatchesRegularExpression('/BT[^\n]*\/F2[^\n]*\[\(7\.76\)\]/', $textCustom, 'TSH 7.76 must be bold in Custom Print');
+
+        // G. Tests included: Print All has CBC and TSH, Custom Print has ONLY TSH
+        $this->assertStringContainsString('COMPLETE BLOOD COUNT', $textAll);
+        $this->assertStringContainsString('Hemoglobin', $textAll);
+        $this->assertStringContainsString('TSH', $textAll);
+        $this->assertStringNotContainsString('COMPLETE BLOOD COUNT', $textCustom);
+        $this->assertStringNotContainsString('Hemoglobin', $textCustom);
+        $this->assertStringContainsString('TSH', $textCustom);
+    }
+
+    public function test_result_model_normalizes_mojibake_reference_ranges_on_access()
+    {
+        $res = new Result([
+            'normal_range' => '80â€“140',
+        ]);
+        $this->assertEquals('80–140', $res->normal_range);
+
+        $res2 = new Result([
+            'normal_range' => '0.6â€“1.3',
+        ]);
+        $this->assertEquals('0.6–1.3', $res2->normal_range);
+
+        $res3 = new Result([
+            'normal_range' => '0.3–4.2', // already clean
+        ]);
+        $this->assertEquals('0.3–4.2', $res3->normal_range);
+    }
 }
+

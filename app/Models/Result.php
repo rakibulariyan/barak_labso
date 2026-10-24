@@ -96,6 +96,24 @@ class Result extends Model
         return '';
     }
 
+    public function getNormalRangeAttribute($value): ?string
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+
+        // Clean UTF-8 mojibake (e.g. double-encoded 'â€“' representing en dash '–')
+        if (str_contains($value, 'â€“') || str_contains($value, "\xC3\xA2\xE2\x82\xAC\xE2\x80\x9C")) {
+            $converted = @mb_convert_encoding($value, 'Windows-1252', 'UTF-8');
+            if ($converted && mb_check_encoding($converted, 'UTF-8')) {
+                return $converted;
+            }
+            return str_replace(['â€“', "\xC3\xA2\xE2\x82\xAC\xE2\x80\x9C"], '–', $value);
+        }
+
+        return $value;
+    }
+
     public function getResultTypeAttribute(): string
     {
         if ($this->test_parameter_id) {
@@ -214,7 +232,7 @@ class Result extends Model
         $range = $this->matchingRange($gender, $age);
 
         if (!$range) {
-            return false;
+            return in_array($this->flag ?? 'normal', ['low', 'high', 'critical_low', 'critical_high'], true);
         }
 
         if ($range->critical_low !== null && $val <= floatval($range->critical_low)) {
