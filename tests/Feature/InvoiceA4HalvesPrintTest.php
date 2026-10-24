@@ -160,4 +160,53 @@ class InvoiceA4HalvesPrintTest extends TestCase
         $responseLab->assertStatus(200);
         $responseLab->assertHeader('content-type', 'application/pdf');
     }
+
+    public function test_rendered_pdf_does_not_overflow_a4_page_width_horizontally(): void
+    {
+        [$inv1, $inv2] = $this->getTestInvoices();
+
+        // 1. Check Invoice PDF bounds
+        $pdfInvoice = Pdf::loadView('pdf.invoice', [
+            'invoice' => $inv1,
+            'invoices' => collect([$inv1, $inv2]),
+        ])->setPaper('a4', 'portrait');
+        $pdfInvoice->render();
+
+        $cpdfInv = $pdfInvoice->getDomPDF()->getCanvas()->get_cpdf();
+        $cpdfInv->options['compression'] = 0;
+        $outputInv = $cpdfInv->output();
+
+        preg_match_all('/([0-9\.\-]+)\s+([0-9\.\-]+)\s+([0-9\.\-]+)\s+([0-9\.\-]+)\s+re/', $outputInv, $rectMatches, PREG_SET_ORDER);
+        $maxRight = 0;
+        foreach ($rectMatches as $rm) {
+            $x = floatval($rm[1]);
+            $w = floatval($rm[3]);
+            if ($x + $w > $maxRight) {
+                $maxRight = $x + $w;
+            }
+        }
+        $this->assertLessThanOrEqual(595.28, round($maxRight, 2), 'Invoice rendered rectangles must not exceed 210mm (595.28 pt) page width.');
+
+        // 2. Check Lab Copy PDF bounds
+        $pdfLab = Pdf::loadView('pdf.lab_copy', [
+            'invoice' => $inv1,
+            'invoices' => collect([$inv1, $inv2]),
+        ])->setPaper('a4', 'portrait');
+        $pdfLab->render();
+
+        $cpdfLab = $pdfLab->getDomPDF()->getCanvas()->get_cpdf();
+        $cpdfLab->options['compression'] = 0;
+        $outputLab = $cpdfLab->output();
+
+        preg_match_all('/([0-9\.\-]+)\s+([0-9\.\-]+)\s+([0-9\.\-]+)\s+([0-9\.\-]+)\s+re/', $outputLab, $rectMatchesLab, PREG_SET_ORDER);
+        $maxRightLab = 0;
+        foreach ($rectMatchesLab as $rm) {
+            $x = floatval($rm[1]);
+            $w = floatval($rm[3]);
+            if ($x + $w > $maxRightLab) {
+                $maxRightLab = $x + $w;
+            }
+        }
+        $this->assertLessThanOrEqual(595.28, round($maxRightLab, 2), 'Lab copy rendered rectangles must not exceed 210mm (595.28 pt) page width.');
+    }
 }
