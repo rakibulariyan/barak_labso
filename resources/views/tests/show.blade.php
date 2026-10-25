@@ -249,8 +249,7 @@
                                         <tr>
                                             <th style="width: 50px;"></th>
                                             <th style="width: 50px;">#</th>
-                                            <th>Display Label</th>
-                                            <th>Stored Value</th>
+                                            <th>Result Option</th>
                                             <th>Status</th>
                                             <th class="text-right">Actions</th>
                                         </tr>
@@ -260,8 +259,7 @@
                                             <tr data-id="{{ $opt->id }}">
                                                 <td class="option-drag-handle text-muted" style="cursor: move;"><i class="fas fa-grip-vertical"></i></td>
                                                 <td class="option-index font-weight-bold">{{ $index + 1 }}</td>
-                                                <td><strong>{{ $opt->option_label }}</strong></td>
-                                                <td><code>{{ $opt->option_value }}</code></td>
+                                                <td><strong>{{ $opt->option_label ?: $opt->option_value }}</strong></td>
                                                 <td>
                                                     <form action="{{ route('tests.options.toggle', $opt->id) }}" method="POST" class="d-inline">
                                                         @csrf
@@ -289,7 +287,7 @@
                                             </tr>
                                         @empty
                                             <tr>
-                                                <td colspan="6" class="text-center py-4 text-muted">
+                                                <td colspan="5" class="text-center py-4 text-muted">
                                                     <i class="fas fa-list-ul fa-2x mb-2 text-muted opacity-50 d-block"></i>
                                                     No predefined result options configured yet for this test.
                                                 </td>
@@ -1696,15 +1694,9 @@
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
-                        <label class="font-weight-bold">Display Label <span class="text-danger">*</span></label>
-                        <input type="text" name="option_label" id="modal_option_label" class="form-control" placeholder="e.g. Negative, Positive, Reactive, Non-Reactive" required>
-                        <small class="text-muted">The text technicians see in the dropdown.</small>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="font-weight-bold">Stored Value <span class="text-danger">*</span></label>
-                        <input type="text" name="option_value" id="modal_option_value" class="form-control" placeholder="e.g. Negative" required>
-                        <small class="text-muted">The exact string stored in the database and printed on lab reports.</small>
+                        <label class="font-weight-bold">Result Option <span class="text-danger">*</span></label>
+                        <input type="text" name="result_option" id="modal_result_option" class="form-control" placeholder="e.g. Negative, Positive, Reactive, Non-Reactive" required>
+                        <small class="text-muted">The predefined option shown in the dropdown and stored for lab reports.</small>
                     </div>
 
                     <div class="row">
@@ -1795,8 +1787,7 @@
                         <thead class="thead-light">
                             <tr>
                                 <th style="width: 40px;">#</th>
-                                <th>Display Label</th>
-                                <th>Stored Value</th>
+                                <th>Result Option</th>
                                 <th style="width: 100px;">Status</th>
                                 <th style="width: 140px;" class="text-right">Actions</th>
                             </tr>
@@ -2274,8 +2265,7 @@
             document.getElementById('option_test_parameter_id').value = targetId;
         }
         document.getElementById('optionFormMethod').value = 'POST';
-        document.getElementById('modal_option_label').value = '';
-        document.getElementById('modal_option_value').value = '';
+        document.getElementById('modal_result_option').value = '';
         document.getElementById('modal_option_sort_order').value = '';
         document.getElementById('modal_option_is_active').checked = true;
         $('#addEditOptionModal').modal('show');
@@ -2288,8 +2278,7 @@
         document.getElementById('optionFormMethod').value = 'PUT';
         document.getElementById('option_test_id').value = opt.test_id || '';
         document.getElementById('option_test_parameter_id').value = opt.test_parameter_id || '';
-        document.getElementById('modal_option_label').value = opt.option_label;
-        document.getElementById('modal_option_value').value = opt.option_value;
+        document.getElementById('modal_result_option').value = opt.result_option || opt.option_label || opt.option_value || '';
         document.getElementById('modal_option_sort_order').value = opt.sort_order;
         document.getElementById('modal_option_is_active').checked = !!opt.is_active;
         $('#addEditOptionModal').modal('show');
@@ -2318,8 +2307,7 @@
                 let row = document.createElement('tr');
                 row.innerHTML = `
                     <td class="font-weight-bold text-center">${idx + 1}</td>
-                    <td><strong>${opt.option_label}</strong></td>
-                    <td><code>${opt.option_value}</code></td>
+                    <td><strong>${opt.result_option || opt.option_label || opt.option_value}</strong></td>
                     <td>
                         <span class="badge badge-pill badge-${opt.is_active ? 'success' : 'secondary'}-soft">
                             ${opt.is_active ? '● Active' : '○ Inactive'}
@@ -2348,8 +2336,7 @@
                 row.className = 'table-light text-muted';
                 row.innerHTML = `
                     <td class="text-center">${idx + 1}</td>
-                    <td><strong>${opt.option_label}</strong> <span class="badge badge-secondary ml-1">Inherited</span></td>
-                    <td><code>${opt.option_value}</code></td>
+                    <td><strong>${opt.result_option || opt.option_label || opt.option_value}</strong> <span class="badge badge-secondary ml-1">Inherited</span></td>
                     <td><span class="badge badge-pill badge-success-soft">● Active</span></td>
                     <td class="text-right text-muted small">Inherited from Test</td>
                 `;
@@ -2357,7 +2344,7 @@
             });
         } else {
             notice.style.display = 'none';
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No predefined options configured yet for this parameter. Click "Add Parameter Option" to create one.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">No predefined options configured yet for this parameter. Click "Add Parameter Option" to create one.</td></tr>';
         }
 
         $('#paramOptionsModal').modal('show');

@@ -24,27 +24,82 @@ class TestResultOptionController extends Controller
 
         if ($isParameter) {
             $param = TestParameter::findOrFail($paramId);
-            $targetType = 'parameter';
-            $uniqueRule = Rule::unique('test_result_options', 'option_value')
-                ->where(fn ($q) => $q->where('test_parameter_id', $param->id));
         } else {
             $test = Test::findOrFail($effectiveTestId);
-            $targetType = 'test';
-            $uniqueRule = Rule::unique('test_result_options', 'option_value')
-                ->where(fn ($q) => $q->where('test_id', $test->id));
         }
 
-        $validated = $request->validate([
-            'option_label' => 'required|string|max:255',
-            'option_value' => ['required', 'string', 'max:255', $uniqueRule],
-            'sort_order' => 'nullable|integer|min:0',
-            'is_active' => 'nullable|boolean',
-        ], [
-            'option_value.unique' => 'An option with this stored value already exists for this test/parameter.',
-        ]);
+        $rawResultOption = trim((string)$request->input('result_option', ''));
+        $rawOptionLabel = trim((string)$request->input('option_label', ''));
+        $rawOptionValue = trim((string)$request->input('option_value', ''));
 
-        $nextSort = $validated['sort_order'] ?? null;
-        if ($nextSort === null) {
+        $resultOption = $rawResultOption !== '' ? $rawResultOption : ($rawOptionLabel !== '' ? $rawOptionLabel : $rawOptionValue);
+
+        if ($resultOption === '') {
+            $errorMsg = 'The result option field is required.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorMsg,
+                    'errors' => ['result_option' => [$errorMsg]],
+                ], 422);
+            }
+            return back()->withErrors(['result_option' => $errorMsg])->withInput();
+        }
+
+        if (mb_strlen($resultOption) > 255) {
+            $errorMsg = 'The result option must not be greater than 255 characters.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorMsg,
+                    'errors' => ['result_option' => [$errorMsg]],
+                ], 422);
+            }
+            return back()->withErrors(['result_option' => $errorMsg])->withInput();
+        }
+
+        $candidates = array_unique(array_filter([
+            $resultOption,
+            $rawOptionLabel,
+            $rawOptionValue,
+        ]));
+
+        // Case-insensitive duplicate check within test or parameter
+        $duplicateExists = TestResultOption::where(function ($q) use ($isParameter, $paramId, $effectiveTestId) {
+            if ($isParameter) {
+                $q->where('test_parameter_id', $paramId);
+            } else {
+                $q->where('test_id', $effectiveTestId);
+            }
+        })->where(function ($q) use ($candidates) {
+            foreach ($candidates as $candidate) {
+                $q->orWhereRaw('LOWER(option_value) = ?', [mb_strtolower($candidate)])
+                  ->orWhereRaw('LOWER(option_label) = ?', [mb_strtolower($candidate)]);
+            }
+        })->exists();
+
+        if ($duplicateExists) {
+            $errorMsg = "The result option '{$resultOption}' already exists for this test/parameter.";
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorMsg,
+                    'errors' => [
+                        'result_option' => [$errorMsg],
+                        'option_value' => [$errorMsg],
+                        'option_label' => [$errorMsg],
+                    ],
+                ], 422);
+            }
+            return back()->withErrors([
+                'result_option' => $errorMsg,
+                'option_value' => $errorMsg,
+                'option_label' => $errorMsg,
+            ])->withInput();
+        }
+
+        $nextSort = $request->input('sort_order');
+        if ($nextSort === null || $nextSort === '') {
             $maxSort = $isParameter
                 ? TestResultOption::where('test_parameter_id', $paramId)->max('sort_order')
                 : TestResultOption::where('test_id', $effectiveTestId)->max('sort_order');
@@ -54,9 +109,9 @@ class TestResultOptionController extends Controller
         $option = TestResultOption::create([
             'test_id' => $isParameter ? null : $effectiveTestId,
             'test_parameter_id' => $isParameter ? $paramId : null,
-            'option_label' => $validated['option_label'],
-            'option_value' => $validated['option_value'],
-            'sort_order' => $nextSort,
+            'option_label' => $resultOption,
+            'option_value' => $resultOption,
+            'sort_order' => (int)$nextSort,
             'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
         ]);
 
@@ -80,32 +135,86 @@ class TestResultOptionController extends Controller
         $this->authorize('settings.edit');
 
         $option = TestResultOption::findOrFail($id);
+        $redirectTestId = $option->test_parameter_id
+            ? ($option->testParameter ? $option->testParameter->test_id : null)
+            : $option->test_id;
 
-        if ($option->test_parameter_id) {
-            $uniqueRule = Rule::unique('test_result_options', 'option_value')
-                ->where(fn ($q) => $q->where('test_parameter_id', $option->test_parameter_id))
-                ->ignore($option->id);
-            $redirectTestId = $option->testParameter ? $option->testParameter->test_id : null;
-        } else {
-            $uniqueRule = Rule::unique('test_result_options', 'option_value')
-                ->where(fn ($q) => $q->where('test_id', $option->test_id))
-                ->ignore($option->id);
-            $redirectTestId = $option->test_id;
+        $rawResultOption = trim((string)$request->input('result_option', ''));
+        $rawOptionLabel = trim((string)$request->input('option_label', ''));
+        $rawOptionValue = trim((string)$request->input('option_value', ''));
+
+        $resultOption = $rawResultOption !== '' ? $rawResultOption : ($rawOptionLabel !== '' ? $rawOptionLabel : $rawOptionValue);
+
+        if ($resultOption === '') {
+            $errorMsg = 'The result option field is required.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorMsg,
+                    'errors' => ['result_option' => [$errorMsg]],
+                ], 422);
+            }
+            return back()->withErrors(['result_option' => $errorMsg])->withInput();
         }
 
-        $validated = $request->validate([
-            'option_label' => 'required|string|max:255',
-            'option_value' => ['required', 'string', 'max:255', $uniqueRule],
-            'sort_order' => 'nullable|integer|min:0',
-            'is_active' => 'nullable|boolean',
-        ], [
-            'option_value.unique' => 'An option with this stored value already exists.',
-        ]);
+        if (mb_strlen($resultOption) > 255) {
+            $errorMsg = 'The result option must not be greater than 255 characters.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorMsg,
+                    'errors' => ['result_option' => [$errorMsg]],
+                ], 422);
+            }
+            return back()->withErrors(['result_option' => $errorMsg])->withInput();
+        }
+
+        $candidates = array_unique(array_filter([
+            $resultOption,
+            $rawOptionLabel,
+            $rawOptionValue,
+        ]));
+
+        // Case-insensitive duplicate check excluding self
+        $duplicateExists = TestResultOption::where('id', '!=', $option->id)
+            ->where(function ($q) use ($option) {
+                if ($option->test_parameter_id) {
+                    $q->where('test_parameter_id', $option->test_parameter_id);
+                } else {
+                    $q->where('test_id', $option->test_id);
+                }
+            })
+            ->where(function ($q) use ($candidates) {
+                foreach ($candidates as $candidate) {
+                    $q->orWhereRaw('LOWER(option_value) = ?', [mb_strtolower($candidate)])
+                      ->orWhereRaw('LOWER(option_label) = ?', [mb_strtolower($candidate)]);
+                }
+            })->exists();
+
+        if ($duplicateExists) {
+            $errorMsg = "The result option '{$resultOption}' already exists for this test/parameter.";
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorMsg,
+                    'errors' => [
+                        'result_option' => [$errorMsg],
+                        'option_value' => [$errorMsg],
+                        'option_label' => [$errorMsg],
+                    ],
+                ], 422);
+            }
+            return back()->withErrors([
+                'result_option' => $errorMsg,
+                'option_value' => $errorMsg,
+                'option_label' => $errorMsg,
+            ])->withInput();
+        }
 
         $option->update([
-            'option_label' => $validated['option_label'],
-            'option_value' => $validated['option_value'],
-            'sort_order' => $validated['sort_order'] ?? $option->sort_order,
+            'option_label' => $resultOption,
+            'option_value' => $resultOption,
+            'sort_order' => $request->filled('sort_order') ? (int)$request->input('sort_order') : $option->sort_order,
             'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $option->is_active,
         ]);
 

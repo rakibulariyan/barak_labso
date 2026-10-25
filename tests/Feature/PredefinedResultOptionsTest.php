@@ -71,6 +71,40 @@ class PredefinedResultOptionsTest extends TestCase
         return $test;
     }
 
+    protected function createParameterizedTest(?string $code = null): Test
+    {
+        $code = $code ?: 'PRF-' . substr(uniqid(), -6);
+        $profile = Test::create([
+            'test_code' => $code,
+            'test_name' => 'Infectious Diseases Profile',
+            'test_type' => 'parameterized',
+            'report_type' => 'standard',
+            'test_department_id' => $this->deptPathology->id,
+            'sample_type' => 'Blood',
+            'price' => 1200.00,
+            'is_active' => true,
+        ]);
+
+        TestPrice::create([
+            'test_id' => $profile->id,
+            'price' => 1200.00,
+            'effective_from' => date('Y-m-d'),
+            'is_current' => true,
+        ]);
+
+        TestParameter::create([
+            'test_id' => $profile->id,
+            'parameter_name' => 'HBsAg Screening',
+            'result_type' => 'text',
+            'sort_order' => 1,
+            'is_active' => true,
+            'has_predefined_options' => true,
+            'allow_custom_text' => true,
+        ]);
+
+        return $profile->fresh(['parameters']);
+    }
+
     protected function createOrderWithTest(Test $test): LabOrder
     {
         $order = LabOrder::create([
@@ -496,4 +530,90 @@ class PredefinedResultOptionsTest extends TestCase
         $this->assertEquals('14.5', $result->fresh()->value);
         $this->assertEquals('normal', $result->fresh()->flag);
     }
+
+    public function test_admin_can_add_and_update_result_option_using_single_result_option_field()
+    {
+        $test = $this->createQualitativeSingleTest();
+
+        // 1. Add option with single 'result_option' input
+        $response = $this->actingAs($this->adminUser)->post(route('tests.options.store', $test->id), [
+            'result_option' => 'Non-Reactive',
+            'sort_order' => 1,
+            'is_active' => 1,
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('test_result_options', [
+            'test_id' => $test->id,
+            'option_label' => 'Non-Reactive',
+            'option_value' => 'Non-Reactive',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $option = TestResultOption::where('test_id', $test->id)->first();
+        $this->assertEquals('Non-Reactive', $option->result_option);
+
+        // 2. Update option with single 'result_option' input
+        $updateResponse = $this->actingAs($this->adminUser)->put(route('tests.options.update', $option->id), [
+            'result_option' => 'Weakly Reactive',
+            'sort_order' => 2,
+            'is_active' => 1,
+        ]);
+
+        $updateResponse->assertRedirect();
+        $this->assertDatabaseHas('test_result_options', [
+            'id' => $option->id,
+            'option_label' => 'Weakly Reactive',
+            'option_value' => 'Weakly Reactive',
+            'sort_order' => 2,
+            'is_active' => true,
+        ]);
+        $this->assertEquals('Weakly Reactive', $option->fresh()->result_option);
+    }
+
+    public function test_duplicate_result_option_is_prevented_case_insensitively_for_test_and_parameter()
+    {
+        $test = $this->createQualitativeSingleTest();
+
+        // Create initial option: 'Negative'
+        $this->actingAs($this->adminUser)->post(route('tests.options.store', $test->id), [
+            'result_option' => 'Negative',
+            'sort_order' => 1,
+        ]);
+
+        // Attempt duplicate with lowercase 'negative'
+        $responseLower = $this->actingAs($this->adminUser)->post(route('tests.options.store', $test->id), [
+            'result_option' => 'negative',
+            'sort_order' => 2,
+        ]);
+        $responseLower->assertSessionHasErrors(['result_option', 'option_value']);
+
+        // Attempt duplicate with uppercase 'NEGATIVE'
+        $responseUpper = $this->actingAs($this->adminUser)->post(route('tests.options.store', $test->id), [
+            'result_option' => 'NEGATIVE',
+            'sort_order' => 3,
+        ]);
+        $responseUpper->assertSessionHasErrors(['result_option', 'option_value']);
+
+        // Test on Parameter level
+        $profile = $this->createParameterizedTest();
+        $param = $profile->parameters->first();
+
+        // Create initial option for parameter
+        $this->actingAs($this->adminUser)->post(route('tests.options.store', $profile->id), [
+            'test_parameter_id' => $param->id,
+            'result_option' => 'Positive',
+            'sort_order' => 1,
+        ]);
+
+        // Attempt case-insensitive duplicate for parameter
+        $paramDup = $this->actingAs($this->adminUser)->post(route('tests.options.store', $profile->id), [
+            'test_parameter_id' => $param->id,
+            'result_option' => 'positive',
+            'sort_order' => 2,
+        ]);
+        $paramDup->assertSessionHasErrors(['result_option', 'option_value']);
+    }
 }
+
