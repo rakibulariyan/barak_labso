@@ -70,7 +70,7 @@ class TestController extends Controller
         $request->validate([
             'test_code' => 'required|string|unique:tests,test_code|max:20',
             'test_name' => 'required|string|max:255',
-            'test_type' => 'required|in:single,parameterized',
+            'test_type' => 'required|in:single,parameterized,manual_external',
             'test_department_id' => 'required|exists:test_departments,id',
             'result_type' => 'required_if:test_type,single|nullable|string|max:50',
             'unit' => 'nullable|string|max:20',
@@ -147,7 +147,7 @@ class TestController extends Controller
 
         $rules = [
             'test_name' => 'required|string|max:255',
-            'test_type' => 'required|in:single,parameterized',
+            'test_type' => 'required|in:single,parameterized,manual_external',
             'test_department_id' => 'required|exists:test_departments,id',
             'result_type' => 'required_if:test_type,single|nullable|string|max:50',
             'unit' => 'nullable|string|max:20',
@@ -273,6 +273,17 @@ class TestController extends Controller
 
         $test = Test::findOrFail($id);
 
+        if ($test->test_type === 'manual_external') {
+            $errorMsg = 'Manual / External tests do not accept parameters.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $errorMsg
+                ], 422);
+            }
+            return redirect()->back()->withErrors(['parameter_name' => $errorMsg]);
+        }
+
         $testIds = [];
         if ($request->filled('parameter_test_ids') && is_array($request->input('parameter_test_ids'))) {
             $testIds = array_values(array_filter($request->input('parameter_test_ids')));
@@ -302,6 +313,11 @@ class TestController extends Controller
 
                 $paramTest = Test::find($paramTestId);
                 if (!$paramTest) {
+                    continue;
+                }
+
+                if ($paramTest->test_type === 'manual_external') {
+                    $errors[] = "Manual / External test '{$paramTest->test_name}' cannot be added as a parameter of a profile test.";
                     continue;
                 }
 
@@ -473,6 +489,12 @@ class TestController extends Controller
         if (str_starts_with($paramId, 'test-')) {
             $testId = str_replace('test-', '', $paramId);
             $test = Test::findOrFail($testId);
+
+            if ($test->test_type === 'manual_external') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'reference_type' => 'Reference ranges are not applicable to Manual / External tests.'
+                ]);
+            }
 
             ReferenceRange::updateOrCreate(
                 [

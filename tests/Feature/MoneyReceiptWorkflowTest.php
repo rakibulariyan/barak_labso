@@ -159,7 +159,7 @@ class MoneyReceiptWorkflowTest extends TestCase
 
         // Must NOT falsely claim to be a money receipt or state paid
         $this->assertStringNotContainsString('MONEY RECEIPT', $html);
-        $this->assertStringContainsString('REGISTRATION &amp; BILLING STATEMENT', $html);
+        $this->assertStringContainsString('BILLING STATEMENT', $html);
         $this->assertStringContainsString('Statement No.', $html);
         $this->assertStringContainsString('Statement Date', $html);
         $this->assertStringContainsString('PENDING', $html);

@@ -22,10 +22,13 @@ class ReportRenderingService
      */
     public static function getEligibleOrderTests(LabOrder $order, ?array $selectedTestIds = null): Collection
     {
-        // Eligible tests: verified result status and has at least one result row
+        // Eligible tests: verified result status, has at least one result row, and is a structured pathology test
         $eligibleOrderTests = OrderTest::where('lab_order_id', $order->id)
             ->where('result_status', 'verified')
             ->whereHas('results')
+            ->whereHas('test', function ($q) {
+                $q->where('test_type', '!=', 'manual_external');
+            })
             ->with([
                 'test.testDepartment',
                 'test.reportSections',
@@ -104,6 +107,7 @@ class ReportRenderingService
 
         return Pdf::loadView('pdf.report', [
             'order' => $orderWithDetails,
+            'report' => $report,
             'version' => $report->version,
             'pathologist' => $pathologist,
             'comment' => $report->pathologist_comment,

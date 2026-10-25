@@ -19,13 +19,46 @@
         $patient = $order->patient;
         $gender = $patient ? ($patient->gender ?: 'all') : 'all';
         $age = 0;
+        $ageDetail = ['years' => 0, 'months' => 0, 'days' => 0];
         if ($patient) {
             if (method_exists($patient, 'getAgeDetailOn')) {
                 $ageDetail = $patient->getAgeDetailOn($order->created_at ?? now());
                 $age = $ageDetail['years'] ?? 0;
             } elseif (isset($patient->age)) {
                 $age = (int)$patient->age;
+                $ageDetail = ['years' => $age, 'months' => 0, 'days' => 0];
             }
+        }
+
+        $ageParts = [];
+        if (!empty($ageDetail['years'])) {
+            $ageParts[] = $ageDetail['years'] . 'Y';
+        }
+        if (!empty($ageDetail['months'])) {
+            $ageParts[] = $ageDetail['months'] . 'M';
+        }
+        if (!empty($ageDetail['days'])) {
+            $ageParts[] = $ageDetail['days'] . 'D';
+        }
+        if (empty($ageParts)) {
+            $ageParts[] = '0D';
+        }
+        $genderLetter = $patient && $patient->gender ? strtoupper(substr(trim($patient->gender), 0, 1)) : 'U';
+        $ageGenderDisplay = implode(' ', $ageParts) . '/' . $genderLetter;
+
+        $reportedAt = null;
+        if (isset($report)) {
+            $reportedAt = $report->released_at ?? $report->verified_at ?? $report->created_at;
+        }
+        if (!$reportedAt && !empty($order->currentReport)) {
+            $reportedAt = $order->currentReport->released_at ?? $order->currentReport->verified_at ?? $order->currentReport->created_at;
+        }
+        if (!$reportedAt && !empty($order->reports) && method_exists($order->reports, 'isNotEmpty') && $order->reports->isNotEmpty()) {
+            $firstReport = $order->reports->first();
+            $reportedAt = $firstReport->released_at ?? $firstReport->verified_at ?? $firstReport->created_at;
+        }
+        if (!$reportedAt) {
+            $reportedAt = $order->updated_at ?? now();
         }
 
         $checkIsBold = function($res) use ($boldAbnormalSetting, $gender, $age) {
@@ -319,7 +352,7 @@
             <tr>
                 <td class="label">Test Request Id</td>
                 <td class="colon">:</td>
-                <td class="value font-weight-bold">{{ $order->order_number }}</td>
+                <td class="value">{{ $order->order_number }}</td>
                 
                 <td class="label">Test Registered On</td>
                 <td class="colon">:</td>
@@ -328,47 +361,39 @@
             <tr>
                 <td class="label">Patient Name</td>
                 <td class="colon">:</td>
-                <td class="value font-weight-bold">{{ $order->patient->name }}</td>
+                <td class="value">{{ $order->patient->name }}</td>
                 
                 <td class="label">Collected At</td>
                 <td class="colon">:</td>
-                <td class="value">{{ $order->collectionCentre->name ?? 'N/A' }}</td>
+                <td class="value">{{ $order->collectionCentre->name ?? 'Main Diagnostic Lab' }}</td>
             </tr>
             <tr>
-                <td class="label">Age</td>
+                <td class="label">Age/Gender</td>
                 <td class="colon">:</td>
-                <td class="value">{{ $order->patient->getAgeDisplayOn($order->created_at) }}</td>
+                <td class="value">{{ $ageGenderDisplay }}</td>
                 
                 <td class="label">Sample Collected on</td>
                 <td class="colon">:</td>
                 <td class="value">{{ ($order->sample_collected_at ?? ($order->registered_at ?? $order->created_at))->format('d-m-Y h:i:sA') }}</td>
             </tr>
             <tr>
-                <td class="label">Gender</td>
+                <td class="label">Patient ID</td>
                 <td class="colon">:</td>
-                <td class="value">{{ ucfirst($order->patient->gender) }}</td>
+                <td class="value">{{ $order->patient->patient_id }}</td>
+                
+                <td class="label">Reported On</td>
+                <td class="colon">:</td>
+                <td class="value">{{ $reportedAt->format('d-m-Y h:i:sA') }}</td>
+            </tr>
+            <tr>
+                <td class="label">Referred By</td>
+                <td class="colon">:</td>
+                <td class="value">{{ $order->referralPartner->name ?? 'Self' }}</td>
                 
                 <td class="label">Sample Type</td>
                 <td class="colon">:</td>
                 <td class="value">{{ $sampleTypeString }}</td>
             </tr>
-            @if($showDoctorInfo)
-            <tr>
-                <td class="label">Referred By</td>
-                <td class="colon">:</td>
-                <td class="value">{{ $order->referralPartner->name ?? 'Self / Direct' }}</td>
-                
-                <td class="label">Patient ID</td>
-                <td class="colon">:</td>
-                <td class="value">{{ $order->patient->patient_id }}</td>
-            </tr>
-            @else
-            <tr>
-                <td class="label">Patient ID</td>
-                <td class="colon">:</td>
-                <td class="value" colspan="4">{{ $order->patient->patient_id }}</td>
-            </tr>
-            @endif
         </table>
         @endif
 
@@ -377,12 +402,25 @@
         </div>
     </header>
 
+    <!-- Legal Report Footer Disclaimer (repeats on every page) -->
+    @php
+        $reportFooterText = \App\Models\Setting::get('report_footer') ?: 'Computer Generated Clinical Report — Authentic only with authorized verification QR code.';
+    @endphp
+    @if($reportFooterText)
+        <footer class="page-footer">
+            {{ $reportFooterText }}
+        </footer>
+    @endif
+
     <!-- Content-Aware Page Budgeting & Dynamic Block Packing -->
     @php
         // 1. Group ordered tests by department
         $departmentGroups = [];
         foreach ($order->orderTests as $ot) {
             if ($ot->result_status === 'cancelled') {
+                continue;
+            }
+            if ($ot->test && $ot->test->test_type === 'manual_external') {
                 continue;
             }
             $deptName = $ot->test->testDepartment->name ?? 'GENERAL PATHOLOGY';
@@ -721,13 +759,6 @@
             </td>
         </tr>
     </table>
-
-    <!-- Legal Report Footer Disclaimer -->
-    @if(\App\Models\Setting::get('report_footer'))
-        <footer class="page-footer">
-            {{ \App\Models\Setting::get('report_footer') }}
-        </footer>
-    @endif
 
 </body>
 </html>

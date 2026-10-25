@@ -19,6 +19,7 @@ class LabOrderService
      * 1. Single tests (test_type = 'single' or no child parameters): creates exactly 1 Result row with test_parameter_id = null
      * 2. Profile / Parameterized tests: creates 1 Result row per active child parameter
      * 3. Matrix tests: provisions parameters for matrix agglutination grids
+     * 4. Manual / External tests (test_type = 'manual_external'): creates OrderTest line item only; no structured Result rows
      *
      * @param LabOrder $order
      * @param Collection|array $tests
@@ -36,6 +37,12 @@ class LabOrderService
                 'price' => $test->price,
                 'result_status' => 'pending',
             ]);
+
+            // Manual / External tests do not use structured parameter result rows
+            if ($test->test_type === 'manual_external') {
+                $createdOrderTests[] = $orderTest;
+                continue;
+            }
 
             // Determine active parameters
             $parameters = $test->parameters()->where('is_active', true)->orderBy('sort_order', 'asc')->get();

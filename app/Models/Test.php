@@ -21,6 +21,8 @@ class Test extends Model
         'tat_hours',
         'price',
         'is_active',
+        'has_predefined_options',
+        'allow_custom_text',
     ];
 
     protected function casts(): array
@@ -28,6 +30,8 @@ class Test extends Model
         return [
             'price' => 'decimal:2',
             'is_active' => 'boolean',
+            'has_predefined_options' => 'boolean',
+            'allow_custom_text' => 'boolean',
         ];
     }
 
@@ -79,5 +83,15 @@ class Test extends Model
     public function calculators(): HasMany
     {
         return $this->hasMany(LabCalculator::class)->orderBy('calculation_priority');
+    }
+
+    public function resultOptions(): HasMany
+    {
+        return $this->hasMany(TestResultOption::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function activeResultOptions(): HasMany
+    {
+        return $this->hasMany(TestResultOption::class)->where('is_active', true)->orderBy('sort_order')->orderBy('id');
     }
 }

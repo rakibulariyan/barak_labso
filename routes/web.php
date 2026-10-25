@@ -42,6 +42,7 @@ Route::middleware('auth')->group(function () {
 
     // Laboratory
     // Laboratory Result Entry
+    Route::get('/results/orders-ajax', [\App\Http\Controllers\ResultController::class, 'getOrdersAjax'])->name('results.orders-ajax');
     Route::get('/results/entry', [\App\Http\Controllers\ResultController::class, 'entry'])->name('results.entry');
     Route::get('/results/entry/{orderId}', [\App\Http\Controllers\ResultController::class, 'editResult'])->name('results.edit');
     Route::post('/results/entry/{orderId}', [\App\Http\Controllers\ResultController::class, 'storeResult'])->name('results.store');
@@ -164,6 +165,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/tests/parameters/reorder', [\App\Http\Controllers\TestController::class, 'reorderParameters'])->name('tests.reorder-parameters');
     Route::post('/tests/parameters/{paramId}/toggle', [\App\Http\Controllers\TestController::class, 'toggleParameterStatus'])->name('tests.toggle-parameter');
     Route::delete('/tests/parameters/{paramId}', [\App\Http\Controllers\TestController::class, 'deleteParameter'])->name('tests.delete-parameter');
+
+    // Predefined Result Options
+    Route::post('/tests/{id}/result-options', [\App\Http\Controllers\TestResultOptionController::class, 'store'])->name('tests.options.store');
+    Route::put('/tests/result-options/{optionId}', [\App\Http\Controllers\TestResultOptionController::class, 'update'])->name('tests.options.update');
+    Route::post('/tests/result-options/{optionId}/toggle', [\App\Http\Controllers\TestResultOptionController::class, 'toggle'])->name('tests.options.toggle');
+    Route::delete('/tests/result-options/{optionId}', [\App\Http\Controllers\TestResultOptionController::class, 'destroy'])->name('tests.options.destroy');
+    Route::post('/tests/result-options/reorder', [\App\Http\Controllers\TestResultOptionController::class, 'reorder'])->name('tests.options.reorder');
+    Route::post('/tests/{id}/result-options/config', [\App\Http\Controllers\TestResultOptionController::class, 'updateTestConfig'])->name('tests.options.config');
+    Route::post('/tests/parameters/{paramId}/result-options/config', [\App\Http\Controllers\TestResultOptionController::class, 'updateParameterConfig'])->name('tests.parameters.options.config');
 
     Route::post('/tests/{id}/sections', [\App\Http\Controllers\TestController::class, 'addSection'])->name('tests.add-section');
     Route::put('/tests/sections/{sectionId}', [\App\Http\Controllers\TestController::class, 'updateSection'])->name('tests.update-section');

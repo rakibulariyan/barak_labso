@@ -56,8 +56,9 @@
                             <select name="test_type" id="test_type" class="form-control" required>
                                 <option value="single" {{ old('test_type') == 'single' ? 'selected' : '' }}>Single / Standalone Test</option>
                                 <option value="parameterized" {{ old('test_type') == 'parameterized' ? 'selected' : '' }}>Parameterized / Profile Test</option>
+                                <option value="manual_external" {{ old('test_type') == 'manual_external' ? 'selected' : '' }}>Manual / External Test</option>
                             </select>
-                            <small class="form-text text-muted">Standalone tests have direct results; profiles contain multiple tests.</small>
+                            <small class="form-text text-muted">Standalone tests have direct results; profiles contain multiple tests; manual/external tests represent radiology, imaging, biopsy, or externally performed tests.</small>
                         </div>
                     </div>
                     <div class="col-md-6 mb-3">

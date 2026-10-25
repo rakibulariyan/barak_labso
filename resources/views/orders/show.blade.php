@@ -113,6 +113,7 @@
                                 <td><span class="badge badge-light border">{{ $ot->test->testDepartment->name ?? '—' }}</span></td>
                                 <td>
                                     @php
+                                        $isManual = ($ot->test && $ot->test->test_type === 'manual_external');
                                         $lbl = 'secondary';
                                         if($ot->result_status === 'entered') $lbl = 'info';
                                         if($ot->result_status === 'submitted') $lbl = 'warning';
@@ -120,7 +121,13 @@
                                         if($ot->result_status === 'correction_required') $lbl = 'danger';
                                         if($ot->result_status === 'cancelled') $lbl = 'danger';
                                     @endphp
-                                    <span class="badge badge-{{ $lbl }}">{{ ucfirst($ot->result_status) }}</span>
+                                    @if($isManual && $ot->result_status === 'pending')
+                                        <span class="badge badge-info" title="Manual / External Diagnostic Service">
+                                            <i class="fas fa-file-medical-alt mr-1"></i> Awaiting Manual Report
+                                        </span>
+                                    @else
+                                        <span class="badge badge-{{ $lbl }}">{{ ucfirst($ot->result_status) }}</span>
+                                    @endif
                                     @if($ot->result_status === 'cancelled' && $ot->cancellation_reason)
                                         <small class="text-danger d-block mt-1 font-italic">{{ $ot->cancellation_reason }}</small>
                                     @endif
@@ -246,21 +253,37 @@
     <!-- Right Side Actions & PDF release -->
     <div class="col-md-5">
         <!-- LIS Actions Card -->
+        @php
+            $hasStructuredTests = $order->orderTests->where('result_status', '!=', 'cancelled')->contains(function($ot) {
+                return $ot->test && $ot->test->test_type !== 'manual_external';
+            });
+            $hasManualTests = $order->orderTests->where('result_status', '!=', 'cancelled')->contains(function($ot) {
+                return $ot->test && $ot->test->test_type === 'manual_external';
+            });
+        @endphp
         <div class="card card-outline card-warning mb-4">
             <div class="card-header">
                 <h5 class="m-0 font-weight-bold text-warning"><i class="fas fa-flask mr-2"></i>LIS Laboratory Workflows</h5>
             </div>
             <div class="card-body">
-                @can('results.enter')
-                    <a href="{{ route('results.entry') }}?order_id={{ $order->id }}" class="btn btn-warning btn-block mb-3 font-weight-bold text-dark">
-                        <i class="fas fa-edit mr-2"></i> Enter Diagnostics Results
-                    </a>
-                @endcan
-                @can('reports.verify')
-                    <a href="{{ route('reports.verification') }}?order_id={{ $order->id }}" class="btn btn-primary btn-block mb-3 font-weight-bold">
-                        <i class="fas fa-check-double mr-2"></i> Verify Diagnostic Results
-                    </a>
-                @endcan
+                @if($hasStructuredTests)
+                    @can('results.enter')
+                        <a href="{{ route('results.edit', $order->id) }}" class="btn btn-warning btn-block mb-3 font-weight-bold text-dark">
+                            <i class="fas fa-edit mr-2"></i> Enter Diagnostics Results
+                        </a>
+                    @endcan
+                    @can('reports.verify')
+                        <a href="{{ route('reports.review', $order->id) }}" class="btn btn-primary btn-block mb-3 font-weight-bold">
+                            <i class="fas fa-check-double mr-2"></i> Verify Diagnostic Results
+                        </a>
+                    @endcan
+                @endif
+                @if($hasManualTests)
+                    <div class="alert alert-info py-2 px-3 mb-0 text-sm">
+                        <i class="fas fa-file-medical-alt mr-1"></i>
+                        <strong>Manual / External Service:</strong> Reports are handled externally and do not use structured parameter result entry.
+                    </div>
+                @endif
             </div>
         </div>
 

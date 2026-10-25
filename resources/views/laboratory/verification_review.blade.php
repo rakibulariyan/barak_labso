@@ -36,6 +36,9 @@
     @if($ot->result_status === 'cancelled')
         @continue
     @endif
+    @if($ot->test && $ot->test->test_type === 'manual_external')
+        @continue
+    @endif
     @php
         $testName = $ot->test->test_name;
         $testCode = $ot->test->test_code;

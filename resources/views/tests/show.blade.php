@@ -98,6 +98,7 @@
                                             <select name="test_type" id="edit_test_type" class="form-control" required {{ $isUsedInOrders ? 'disabled' : '' }}>
                                                 <option value="single" {{ $test->test_type == 'single' ? 'selected' : '' }}>Single / Standalone Test</option>
                                                 <option value="parameterized" {{ $test->test_type == 'parameterized' ? 'selected' : '' }}>Parameterized / Profile Test</option>
+                                                <option value="manual_external" {{ $test->test_type == 'manual_external' ? 'selected' : '' }}>Manual / External Test</option>
                                             </select>
                                             @if($isUsedInOrders)
                                                 <input type="hidden" name="test_type" value="{{ $test->test_type }}">
@@ -195,6 +196,111 @@
                             </form>
                         </div>
                     </div>
+
+                    @if($test->test_type === 'single')
+                    <!-- Predefined Result Options Card for Single Qualitative Tests -->
+                    <div class="card shadow-sm border-0 mb-4" id="predefined_options_card" style="{{ $test->result_type === 'text' ? '' : 'display: none;' }}">
+                        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="m-0 font-weight-bold text-primary text-uppercase" style="letter-spacing: 0.5px;">
+                                    <i class="fas fa-list-check mr-2"></i> Predefined Result Options
+                                </h6>
+                                <small class="text-muted">Configure database-driven qualitative choices (e.g. Negative, Positive, Reactive, Non-Reactive).</small>
+                            </div>
+                            @can('settings.edit')
+                                <button type="button" class="btn btn-primary btn-sm btn-custom px-3" onclick="openAddOptionModal('test', {{ $test->id }})">
+                                    <i class="fas fa-plus mr-1"></i> Add Option
+                                </button>
+                            @endcan
+                        </div>
+                        <div class="card-body">
+                            @can('settings.edit')
+                            <form action="{{ route('tests.options.config', $test->id) }}" method="POST" class="mb-4 p-3 bg-light rounded border">
+                                @csrf
+                                <div class="row align-items-center">
+                                    <div class="col-md-5">
+                                        <div class="custom-control custom-switch">
+                                            <input type="checkbox" class="custom-control-input" id="has_predefined_options_test" name="has_predefined_options" value="1" {{ $test->has_predefined_options ? 'checked' : '' }} onchange="this.form.submit()">
+                                            <label class="custom-control-label font-weight-bold text-dark" for="has_predefined_options_test">
+                                                Enable Predefined Selection
+                                            </label>
+                                            <div class="text-muted small">Show dropdown instead of free text during result entry.</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-5">
+                                        <div class="custom-control custom-switch">
+                                            <input type="checkbox" class="custom-control-input" id="allow_custom_text_test" name="allow_custom_text" value="1" {{ $test->allow_custom_text ? 'checked' : '' }} onchange="this.form.submit()">
+                                            <label class="custom-control-label font-weight-bold text-dark" for="allow_custom_text_test">
+                                                Allow Custom Text Fallback
+                                            </label>
+                                            <div class="text-muted small">Allow technicians to select "[Other / Custom Text]" if needed.</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2 text-right">
+                                        <button type="submit" class="btn btn-outline-primary btn-sm">Save Config</button>
+                                    </div>
+                                </div>
+                            </form>
+                            @endcan
+
+                            <div class="table-responsive">
+                                <table class="table table-custom table-hover mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 50px;"></th>
+                                            <th style="width: 50px;">#</th>
+                                            <th>Display Label</th>
+                                            <th>Stored Value</th>
+                                            <th>Status</th>
+                                            <th class="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="test-options-list-body" class="sortable-options">
+                                        @forelse($test->resultOptions as $index => $opt)
+                                            <tr data-id="{{ $opt->id }}">
+                                                <td class="option-drag-handle text-muted" style="cursor: move;"><i class="fas fa-grip-vertical"></i></td>
+                                                <td class="option-index font-weight-bold">{{ $index + 1 }}</td>
+                                                <td><strong>{{ $opt->option_label }}</strong></td>
+                                                <td><code>{{ $opt->option_value }}</code></td>
+                                                <td>
+                                                    <form action="{{ route('tests.options.toggle', $opt->id) }}" method="POST" class="d-inline">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-sm btn-link p-0 text-decoration-none" title="Click to toggle status">
+                                                            <span class="badge badge-pill badge-{{ $opt->is_active ? 'success' : 'secondary' }}-soft">
+                                                                {{ $opt->is_active ? '● Active' : '○ Inactive' }}
+                                                            </span>
+                                                        </button>
+                                                    </form>
+                                                </td>
+                                                <td class="text-right">
+                                                    @can('settings.edit')
+                                                        <button type="button" class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditOptionModal({!! json_encode($opt) !!})'>
+                                                            <i class="fas fa-edit"></i> Edit
+                                                        </button>
+                                                        <form action="{{ route('tests.options.destroy', $opt->id) }}" method="POST" class="d-inline-block" onsubmit="return confirm('Delete result option \'{{ $opt->option_label }}\'? Historical results with this value will remain intact.');">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger">
+                                                                <i class="fas fa-trash-alt"></i> Delete
+                                                            </button>
+                                                        </form>
+                                                    @endcan
+                                                </td>
+                                            </tr>
+                                        @empty
+                                            <tr>
+                                                <td colspan="6" class="text-center py-4 text-muted">
+                                                    <i class="fas fa-list-ul fa-2x mb-2 text-muted opacity-50 d-block"></i>
+                                                    No predefined result options configured yet for this test.
+                                                </td>
+                                            </tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    @endif
                 </div>
 
                 <!-- Parameters Tab -->
@@ -277,8 +383,14 @@
                                 @endcan
                             @endif
                         </div>
-                        <div class="card-body {{ $test->test_type === 'single' ? 'py-5 text-center' : 'p-3' }}">
-                            @if($test->test_type === 'single')
+                        <div class="card-body {{ in_array($test->test_type, ['single', 'manual_external']) ? 'py-5 text-center' : 'p-3' }}">
+                            @if($test->test_type === 'manual_external')
+                                <div class="text-muted">
+                                    <i class="fas fa-file-medical-alt fa-3x mb-3 text-info"></i>
+                                    <h5 class="font-weight-bold text-dark">Manual / External Test</h5>
+                                    <p class="mb-0">This test is performed manually or externally (e.g. Imaging, Culture, Biopsy). Parameter mapping is not applicable.</p>
+                                </div>
+                            @elseif($test->test_type === 'single')
                                 <div class="text-muted">
                                     <i class="fas fa-info-circle fa-3x mb-3 text-info"></i>
                                     <h5 class="font-weight-bold text-dark">Single Test</h5>
@@ -341,11 +453,24 @@
                                                                         </span>
                                                                     @endif
                                                                 </td>
-                                                                <td><span class="badge badge-light-soft text-uppercase">{{ $param->result_type }}</span></td>
+                                                                <td>
+                                                                    <span class="badge badge-light-soft text-uppercase">{{ $param->result_type }}</span>
+                                                                    @if($param->result_type === 'text' && ($param->has_predefined_options || ($param->parameter_test_id && $param->parameterTest && $param->parameterTest->has_predefined_options)))
+                                                                        @php $pOptCount = $param->getActiveOptions()->count(); @endphp
+                                                                        <span class="badge badge-primary-soft ml-1" title="{{ $pOptCount }} active predefined option(s)">
+                                                                            <i class="fas fa-list-check mr-1"></i> {{ $pOptCount }} opts
+                                                                        </span>
+                                                                    @endif
+                                                                </td>
                                                                 <td class="font-weight-bold">{{ $param->unit ?: '—' }}</td>
                                                                 <td><span class="badge badge-pill badge-{{ $param->is_active ? 'success' : 'danger' }}-soft">{{ $param->is_active ? 'Active' : 'Inactive' }}</span></td>
                                                                 <td class="text-right">
                                                                     @can('settings.edit')
+                                                                        @if($param->result_type === 'text')
+                                                                            <button type="button" class="btn btn-sm btn-light btn-custom text-info mr-1" onclick='openParamOptionsModal({!! json_encode($param) !!}, {!! json_encode($param->resultOptions) !!}, {!! json_encode($param->parameter_test_id && $param->parameterTest ? $param->parameterTest->activeResultOptions : []) !!})' title="Configure Predefined Options">
+                                                                                <i class="fas fa-list-check mr-1"></i> Options
+                                                                            </button>
+                                                                        @endif
                                                                         <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditParameterDrawer({!! json_encode($param) !!})'>
                                                                             <i class="fas fa-edit"></i> Edit
                                                                         </button>
@@ -412,11 +537,24 @@
                                                                         </span>
                                                                     @endif
                                                                 </td>
-                                                                <td><span class="badge badge-light-soft text-uppercase">{{ $param->result_type }}</span></td>
+                                                                <td>
+                                                                    <span class="badge badge-light-soft text-uppercase">{{ $param->result_type }}</span>
+                                                                    @if($param->result_type === 'text' && ($param->has_predefined_options || ($param->parameter_test_id && $param->parameterTest && $param->parameterTest->has_predefined_options)))
+                                                                        @php $pOptCount = $param->getActiveOptions()->count(); @endphp
+                                                                        <span class="badge badge-primary-soft ml-1" title="{{ $pOptCount }} active predefined option(s)">
+                                                                            <i class="fas fa-list-check mr-1"></i> {{ $pOptCount }} opts
+                                                                        </span>
+                                                                    @endif
+                                                                </td>
                                                                 <td class="font-weight-bold">{{ $param->unit ?: '—' }}</td>
                                                                 <td><span class="badge badge-pill badge-{{ $param->is_active ? 'success' : 'danger' }}-soft">{{ $param->is_active ? 'Active' : 'Inactive' }}</span></td>
                                                                 <td class="text-right">
                                                                     @can('settings.edit')
+                                                                        @if($param->result_type === 'text')
+                                                                            <button type="button" class="btn btn-sm btn-light btn-custom text-info mr-1" onclick='openParamOptionsModal({!! json_encode($param) !!}, {!! json_encode($param->resultOptions) !!}, {!! json_encode($param->parameter_test_id && $param->parameterTest ? $param->parameterTest->activeResultOptions : []) !!})' title="Manage Predefined Options">
+                                                                                <i class="fas fa-list-check mr-1"></i> Options
+                                                                            </button>
+                                                                        @endif
                                                                         <button class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditParameterDrawer({!! json_encode($param) !!})'>
                                                                             <i class="fas fa-edit"></i> Edit
                                                                         </button>
@@ -670,7 +808,13 @@
                             </h6>
                         </div>
                         <div class="card-body p-0">
-                            @if($test->test_type === 'single')
+                            @if($test->test_type === 'manual_external')
+                                <div class="p-5 text-center text-muted">
+                                    <i class="fas fa-heartbeat fa-3x mb-3 text-secondary"></i>
+                                    <h5 class="font-weight-bold text-dark">No Reference Ranges Required</h5>
+                                    <p class="mb-0">Reference ranges and critical thresholds are not applicable for manual or external diagnostic reports.</p>
+                                </div>
+                            @elseif($test->test_type === 'single')
                                 <div class="border-bottom p-4">
                                     <div class="d-flex justify-content-between align-items-center mb-3">
                                         <div>
@@ -1536,6 +1680,140 @@
     </div>
 </div>
 
+<!-- ==================== ADD / EDIT RESULT OPTION MODAL ==================== -->
+<div class="modal fade" id="addEditOptionModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form id="optionForm" method="POST" action="">
+            @csrf
+            <input type="hidden" name="_method" id="optionFormMethod" value="POST">
+            <input type="hidden" name="test_id" id="option_test_id" value="">
+            <input type="hidden" name="test_parameter_id" id="option_test_parameter_id" value="">
+            
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold text-dark" id="optionModalTitle">Add Predefined Result Option</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="font-weight-bold">Display Label <span class="text-danger">*</span></label>
+                        <input type="text" name="option_label" id="modal_option_label" class="form-control" placeholder="e.g. Negative, Positive, Reactive, Non-Reactive" required>
+                        <small class="text-muted">The text technicians see in the dropdown.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="font-weight-bold">Stored Value <span class="text-danger">*</span></label>
+                        <input type="text" name="option_value" id="modal_option_value" class="form-control" placeholder="e.g. Negative" required>
+                        <small class="text-muted">The exact string stored in the database and printed on lab reports.</small>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="font-weight-bold">Sort Order</label>
+                                <input type="number" name="sort_order" id="modal_option_sort_order" class="form-control" placeholder="0">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="font-weight-bold">Status</label>
+                                <div class="custom-control custom-switch mt-2">
+                                    <input type="checkbox" class="custom-control-input" id="modal_option_is_active" name="is_active" value="1" checked>
+                                    <label class="custom-control-label" for="modal_option_is_active">Active</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-custom" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-custom" id="optionModalSubmitBtn">
+                        <i class="fas fa-save mr-1"></i> Save Option
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== PARAMETER PREDEFINED OPTIONS MANAGEMENT MODAL ==================== -->
+<div class="modal fade" id="paramOptionsModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title font-weight-bold text-dark">
+                        <i class="fas fa-list-check text-primary mr-2"></i> Predefined Result Options
+                    </h5>
+                    <span class="text-muted small" id="paramOptionsModalSubtitle">Parameter Name</span>
+                </div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <!-- Parameter config switch form -->
+                <form id="paramConfigForm" method="POST" action="" class="mb-4 p-3 bg-light rounded border">
+                    @csrf
+                    <div class="row align-items-center">
+                        <div class="col-md-5">
+                            <div class="custom-control custom-switch">
+                                <input type="checkbox" class="custom-control-input" id="param_has_predefined" name="has_predefined_options" value="1">
+                                <label class="custom-control-label font-weight-bold text-dark" for="param_has_predefined">
+                                    Enable Predefined Dropdown
+                                </label>
+                                <div class="text-muted small">Show dropdown instead of free text.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="custom-control custom-switch">
+                                <input type="checkbox" class="custom-control-input" id="param_allow_custom" name="allow_custom_text" value="1">
+                                <label class="custom-control-label font-weight-bold text-dark" for="param_allow_custom">
+                                    Allow Custom Text Fallback
+                                </label>
+                                <div class="text-muted small">Permits "[Other / Custom Text]" entry.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 text-right">
+                            <button type="submit" class="btn btn-outline-primary btn-sm">Save Config</button>
+                        </div>
+                    </div>
+                </form>
+
+                <div id="param_inherited_notice" class="alert alert-info border-0 mb-3" style="display: none;">
+                    <i class="fas fa-info-circle mr-1"></i>
+                    <span id="param_inherited_notice_text">This parameter currently inherits options from its reusable test.</span>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="font-weight-bold text-dark m-0">Configured Options for this Parameter</h6>
+                    <button type="button" class="btn btn-primary btn-sm btn-custom" id="paramAddOptionBtn">
+                        <i class="fas fa-plus mr-1"></i> Add Parameter Option
+                    </button>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover mb-0 text-sm">
+                        <thead class="thead-light">
+                            <tr>
+                                <th style="width: 40px;">#</th>
+                                <th>Display Label</th>
+                                <th>Stored Value</th>
+                                <th style="width: 100px;">Status</th>
+                                <th style="width: 140px;" class="text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="param_options_table_body">
+                            <!-- Populated dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-custom" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <style>
     /* Custom CSS Slide-over Drawer Panel */
     .drawer {
@@ -1945,10 +2223,151 @@
         }
     }
 
+    function initOptionsSortable() {
+        const optionsBody = document.getElementById('test-options-list-body');
+        if (optionsBody && optionsBody.children.length > 1) {
+            new Sortable(optionsBody, {
+                handle: '.option-drag-handle',
+                animation: 150,
+                onEnd: function() {
+                    let ids = [];
+                    Array.from(optionsBody.children).forEach(row => {
+                        let id = row.getAttribute('data-id');
+                        if (id) ids.push(id);
+                    });
+
+                    Array.from(optionsBody.children).forEach((row, i) => {
+                        let idxEl = row.querySelector('.option-index');
+                        if (idxEl) idxEl.innerText = i + 1;
+                    });
+
+                    fetch("{{ route('tests.options.reorder') }}", {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                        },
+                        body: JSON.stringify({ ids: ids })
+                    })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success) {
+                            Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1500 })
+                                .fire({ icon: 'success', title: 'Option order updated.' });
+                        }
+                    })
+                    .catch(err => console.error(err));
+                }
+            });
+        }
+    }
+
+    window.openAddOptionModal = function(targetType, targetId) {
+        document.getElementById('optionModalTitle').innerText = 'Add Predefined Result Option';
+        if (targetType === 'test') {
+            document.getElementById('optionForm').action = "{{ route('tests.options.store', ':id') }}".replace(':id', targetId);
+            document.getElementById('option_test_id').value = targetId;
+            document.getElementById('option_test_parameter_id').value = '';
+        } else {
+            document.getElementById('optionForm').action = "{{ route('tests.options.store', $test->id) }}";
+            document.getElementById('option_test_id').value = '';
+            document.getElementById('option_test_parameter_id').value = targetId;
+        }
+        document.getElementById('optionFormMethod').value = 'POST';
+        document.getElementById('modal_option_label').value = '';
+        document.getElementById('modal_option_value').value = '';
+        document.getElementById('modal_option_sort_order').value = '';
+        document.getElementById('modal_option_is_active').checked = true;
+        $('#addEditOptionModal').modal('show');
+    };
+
+    window.openEditOptionModal = function(opt) {
+        document.getElementById('optionModalTitle').innerText = 'Edit Predefined Result Option';
+        let url = "{{ route('tests.options.update', ':id') }}".replace(':id', opt.id);
+        document.getElementById('optionForm').action = url;
+        document.getElementById('optionFormMethod').value = 'PUT';
+        document.getElementById('option_test_id').value = opt.test_id || '';
+        document.getElementById('option_test_parameter_id').value = opt.test_parameter_id || '';
+        document.getElementById('modal_option_label').value = opt.option_label;
+        document.getElementById('modal_option_value').value = opt.option_value;
+        document.getElementById('modal_option_sort_order').value = opt.sort_order;
+        document.getElementById('modal_option_is_active').checked = !!opt.is_active;
+        $('#addEditOptionModal').modal('show');
+    };
+
+    window.openParamOptionsModal = function(param, optionsList, inheritedList) {
+        document.getElementById('paramOptionsModalSubtitle').innerText = param.parameter_name + ' (Result Type: Text)';
+        
+        let configUrl = "{{ route('tests.parameters.options.config', ':id') }}".replace(':id', param.id);
+        document.getElementById('paramConfigForm').action = configUrl;
+        document.getElementById('param_has_predefined').checked = !!param.has_predefined_options;
+        document.getElementById('param_allow_custom').checked = param.allow_custom_text !== false && param.allow_custom_text !== 0;
+
+        document.getElementById('paramAddOptionBtn').onclick = function() {
+            openAddOptionModal('parameter', param.id);
+        };
+
+        const notice = document.getElementById('param_inherited_notice');
+        const noticeText = document.getElementById('param_inherited_notice_text');
+        const tbody = document.getElementById('param_options_table_body');
+        tbody.innerHTML = '';
+
+        if (optionsList && optionsList.length > 0) {
+            notice.style.display = 'none';
+            optionsList.forEach((opt, idx) => {
+                let row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="font-weight-bold text-center">${idx + 1}</td>
+                    <td><strong>${opt.option_label}</strong></td>
+                    <td><code>${opt.option_value}</code></td>
+                    <td>
+                        <span class="badge badge-pill badge-${opt.is_active ? 'success' : 'secondary'}-soft">
+                            ${opt.is_active ? '● Active' : '○ Inactive'}
+                        </span>
+                    </td>
+                    <td class="text-right">
+                        <button type="button" class="btn btn-sm btn-light btn-custom text-primary mr-1" onclick='openEditOptionModal(${JSON.stringify(opt)})'>
+                            <i class="fas fa-edit"></i> Edit
+                        </button>
+                        <form action="{{ url('tests/result-options') }}/${opt.id}" method="POST" class="d-inline-block" onsubmit="return confirm('Delete this option?');">
+                            <input type="hidden" name="_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="_method" value="DELETE">
+                            <button type="submit" class="btn btn-sm btn-light btn-custom text-danger">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </form>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+        } else if (inheritedList && inheritedList.length > 0) {
+            notice.style.display = 'block';
+            noticeText.innerText = 'This parameter currently inherits active options from its linked reusable test. Adding parameter-specific options below will override inherited options.';
+            inheritedList.forEach((opt, idx) => {
+                let row = document.createElement('tr');
+                row.className = 'table-light text-muted';
+                row.innerHTML = `
+                    <td class="text-center">${idx + 1}</td>
+                    <td><strong>${opt.option_label}</strong> <span class="badge badge-secondary ml-1">Inherited</span></td>
+                    <td><code>${opt.option_value}</code></td>
+                    <td><span class="badge badge-pill badge-success-soft">● Active</span></td>
+                    <td class="text-right text-muted small">Inherited from Test</td>
+                `;
+                tbody.appendChild(row);
+            });
+        } else {
+            notice.style.display = 'none';
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No predefined options configured yet for this parameter. Click "Add Parameter Option" to create one.</td></tr>';
+        }
+
+        $('#paramOptionsModal').modal('show');
+    };
+
     document.addEventListener('DOMContentLoaded', function() {
         initSortable();
         initSectionsSortable();
         initMatrixColSortable();
+        initOptionsSortable();
 
         // Overview edit test type toggle
         const editTestType = $('#edit_test_type');
@@ -1959,13 +2378,20 @@
             if (editTestType.val() === 'single') {
                 editSingleFields.show();
                 editResultType.prop('required', true);
+                if (editResultType.val() === 'text') {
+                    $('#predefined_options_card').slideDown(150);
+                } else {
+                    $('#predefined_options_card').slideUp(150);
+                }
             } else {
                 editSingleFields.hide();
                 editResultType.prop('required', false);
+                $('#predefined_options_card').hide();
             }
         }
         if (editTestType.length) {
             editTestType.on('change', toggleEditOverviewFields);
+            editResultType.on('change', toggleEditOverviewFields);
             toggleEditOverviewFields();
         }
 
@@ -2002,9 +2428,10 @@
                     dataType: 'json',
                     success: function(data) {
                         testSearchResults.empty().show();
-                        // Filter out current profile test and already selected tests
+                        // Filter out current profile test, manual_external tests, and already selected tests
                         const filtered = data.filter(function(t) {
                             if (t.id == "{{ $test->id }}") return false;
+                            if (t.test_type === 'manual_external') return false;
                             if (selectedReusableTests.some(sel => sel.id == t.id)) return false;
                             return true;
                         });

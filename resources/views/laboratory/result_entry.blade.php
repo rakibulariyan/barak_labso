@@ -1,18 +1,111 @@
 @extends('layouts.app')
 
-@section('title', 'Enter Results')
+@section('title', $order ? 'Enter Results - ' . $order->order_number : 'LIS Result Entry')
 @section('page-title')
-    Result Entry: {{ $order->order_number }}
+    {{ $order ? 'Result Entry: ' . $order->order_number : 'LIS Result Entry' }}
 @endsection
 
 @section('breadcrumbs')
     <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
-    <li class="breadcrumb-item"><a href="{{ route('results.entry') }}">Result Queue</a></li>
-    <li class="breadcrumb-item active">{{ $order->order_number }}</li>
+    @if($order)
+        <li class="breadcrumb-item"><a href="{{ route('results.entry', ['date_from' => $dateFrom, 'date_to' => $dateTo, 'status' => $statusFilter]) }}">Result Entry</a></li>
+        <li class="breadcrumb-item active">{{ $order->order_number }}</li>
+    @else
+        <li class="breadcrumb-item active">Result Entry</li>
+    @endif
 @endsection
 
 @section('content')
-<!-- Compact LIS Patient Information Strip -->
+<!-- Workflow Control Bar (Date From & To, Status Filter & Searchable Order Selector) -->
+<div class="card card-outline card-primary shadow-sm mb-4">
+    <div class="card-body py-3 px-3">
+        <div class="row align-items-center">
+            <!-- 1. Date Range (From & To) & Quick Selectors -->
+            <div class="col-12 col-md-5 col-lg-4 mb-2 mb-md-0">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="font-weight-bold text-xs text-uppercase text-muted mb-0">
+                        <i class="far fa-calendar-alt text-primary mr-1"></i> Date Range
+                    </label>
+                    <div class="btn-group btn-group-xs">
+                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" id="btn_date_today">Today</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" id="btn_date_yesterday">Y'day</button>
+                    </div>
+                </div>
+                <div class="input-group input-group-sm">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text bg-light text-xs font-weight-bold">From</span>
+                    </div>
+                    <input type="date" id="filter_date_from" name="date_from" class="form-control font-weight-bold" value="{{ $dateFrom }}">
+                    <div class="input-group-prepend input-group-append">
+                        <span class="input-group-text bg-light text-xs font-weight-bold">To</span>
+                    </div>
+                    <input type="date" id="filter_date_to" name="date_to" class="form-control font-weight-bold" value="{{ $dateTo }}">
+                </div>
+            </div>
+
+            <!-- 2. Status Filter -->
+            <div class="col-12 col-md-3 col-lg-3 mb-2 mb-md-0">
+                <label for="filter_status" class="font-weight-bold text-xs text-uppercase text-muted mb-1">
+                    <i class="fas fa-filter text-info mr-1"></i> Filter Requests
+                </label>
+                <select id="filter_status" name="status" class="form-control form-control-sm font-weight-bold">
+                    <option value="pending" {{ $statusFilter === 'pending' ? 'selected' : '' }}>Pending Result Entry (Default)</option>
+                    <option value="corrections" {{ $statusFilter === 'corrections' ? 'selected' : '' }}>Correction Required</option>
+                    <option value="all_active" {{ $statusFilter === 'all_active' ? 'selected' : '' }}>All Active Requests</option>
+                    <option value="manual_external" {{ $statusFilter === 'manual_external' ? 'selected' : '' }}>Manual / External Reports</option>
+                    <option value="all" {{ $statusFilter === 'all' ? 'selected' : '' }}>All Requests for Date Range</option>
+                </select>
+            </div>
+
+            <!-- 3. Searchable Patient / Order Cascading Dropdown -->
+            <div class="col-12 col-md-4 col-lg-5">
+                <label for="order_selector" class="font-weight-bold text-xs text-uppercase text-muted mb-1 d-flex justify-content-between">
+                    <span><i class="fas fa-user-injured text-success mr-1"></i> Select Patient / Test Request</span>
+                    <span class="badge badge-light border text-muted" id="orders_count_badge">{{ count($orders) }} available</span>
+                </label>
+                <select id="order_selector" class="form-control form-control-sm select2" style="width: 100%;">
+                    <option value="">-- Search & Select Patient / Order ({{ count($orders) }} available) --</option>
+                    @foreach($orders as $ordItem)
+                        @php
+                            $ageDisplay = $ordItem->patient ? $ordItem->patient->getAgeDisplayOn($ordItem->created_at) : 'N/A';
+                            $gender = ucfirst($ordItem->patient->gender ?? '-');
+                            $ptName = $ordItem->patient->name ?? 'Unknown Patient';
+                            $isManualOnly = $ordItem->orderTests->where('result_status', '!=', 'cancelled')->every(function($ot) {
+                                return $ot->test && $ot->test->test_type === 'manual_external';
+                            });
+                            $suffixBadge = $isManualOnly ? ' [Awaiting Manual Report]' : '';
+                            $label = "{$ordItem->order_number} – {$ptName} ({$ageDisplay}, {$gender}){$suffixBadge}";
+                            $isSelected = $order && $order->id == $ordItem->id;
+                        @endphp
+                        <option value="{{ $ordItem->id }}" data-url="{{ route('results.edit', $ordItem->id) }}?date_from={{ $dateFrom }}&date_to={{ $dateTo }}&status={{ $statusFilter }}" {{ $isSelected ? 'selected' : '' }}>
+                            {{ $label }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if(!$order)
+    <div class="card shadow-sm border-0 text-center py-5 bg-white mb-4" style="border-radius: 8px;">
+        <div class="mb-3 text-muted">
+            <i class="far fa-calendar-check fa-4x text-muted opacity-50"></i>
+        </div>
+        <h4 class="font-weight-bold text-dark mb-1">No Pending Orders Found</h4>
+        <p class="text-muted mx-auto mb-3" style="max-width: 500px;">
+            No test requests requiring result entry were found between <strong>{{ \Carbon\Carbon::parse($dateFrom)->format('d M, Y') }}</strong> and <strong>{{ \Carbon\Carbon::parse($dateTo)->format('d M, Y') }}</strong> with the selected filter.
+        </p>
+        <div>
+            <button type="button" class="btn btn-outline-primary btn-sm px-3 mr-2" id="empty_btn_today">
+                <i class="fas fa-calendar-day mr-1"></i> Switch to Today
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm px-3" id="empty_btn_yesterday">
+                <i class="fas fa-history mr-1"></i> Check Yesterday
+            </button>
+        </div>
+    </div>
+@else
 <div class="card shadow-sm border mb-4 bg-white" style="border-radius: 6px;">
     <div class="card-body p-3">
         <!-- Row 1: Patient Identity & Status -->
@@ -93,6 +186,10 @@
 <form action="{{ route('results.store', $order->id) }}" method="POST" id="resultForm">
     @csrf
     <input type="hidden" name="correction_reason" id="correction_reason_field" value="">
+    <input type="hidden" name="date_from" value="{{ $dateFrom }}">
+    <input type="hidden" name="date_to" value="{{ $dateTo }}">
+    <input type="hidden" name="date" value="{{ $dateFrom }}">
+    <input type="hidden" name="status" value="{{ $statusFilter }}">
 
     @foreach($order->orderTests as $ot)
         @if($ot->result_status === 'cancelled')
@@ -105,6 +202,23 @@
             $hasCodeInName = !empty($testCode) && stripos($testName, $testCode) !== false;
             $displayHeading = $hasCodeInName || empty($testCode) ? $testName : "{$testName} ({$testCode})";
         @endphp
+
+        @if($ot->test && $ot->test->test_type === 'manual_external')
+            <div class="card card-outline card-info mb-4">
+                <div class="card-header bg-light">
+                    <h5 class="m-0 font-weight-bold text-info">
+                        <i class="fas fa-file-medical-alt mr-2"></i> {{ $displayHeading }}
+                        <span class="badge badge-info ml-2" style="font-size:0.75rem;">Manual / External Service</span>
+                    </h5>
+                </div>
+                <div class="card-body p-4 text-center text-muted">
+                    <i class="fas fa-file-alt fa-2x mb-2 text-info"></i>
+                    <p class="mb-0 font-weight-500">This diagnostic service is performed manually or externally. Parameter entry is not applicable; report handling is managed via external diagnostic workflow.</p>
+                </div>
+            </div>
+            @continue
+        @endif
+
         <div class="card card-outline card-success mb-4">
             <div class="card-header bg-light">
                 <h5 class="m-0 font-weight-bold text-success">
@@ -240,6 +354,12 @@
                                     $effectiveBold = $res->isEffectivelyBold($globalBoldSetting, $gender, $age);
                                     $currentFormatMode = $res->result_format_mode ?: 'auto';
                                     $isAutoBold = $res->isAutomaticAbnormal($gender, $age);
+
+                                    $predefinedOptions = $res->getPredefinedOptions();
+                                    $hasPredefined = ($res->result_type === 'text') && $predefinedOptions->isNotEmpty();
+                                    $allowCustom = $res->allowsCustomText();
+                                    $currentValInOptions = $predefinedOptions->pluck('option_value')->contains($res->value);
+                                    $isCustomSelected = $hasPredefined && $allowCustom && ($res->value !== null && $res->value !== '' && !$currentValInOptions);
                                 @endphp
                                 <tr id="result-row-{{ $res->id }}" class="{{ $isCalc ? 'table-calculated-row' : '' }}">
                                     <td class="align-middle font-weight-bold {{ $secName ? 'pl-4' : '' }}">
@@ -249,42 +369,97 @@
                                                 <i class="fas fa-calculator mr-1"></i> Auto-Calculated
                                             </span>
                                         @endif
+                                        @if($hasPredefined)
+                                            <span class="badge badge-light-soft text-primary ml-1" title="Predefined Options Enabled">
+                                                <i class="fas fa-list-check"></i>
+                                            </span>
+                                        @endif
                                     </td>
                                     <td class="align-middle" style="width: 220px;">
                                         <div class="position-relative">
-                                            <input type="text"
-                                                   name="results[{{ $res->id }}][value]"
-                                                   id="result_input_{{ $res->id }}"
-                                                   class="form-control result-value-input {{ $isCalc ? 'bg-light font-weight-bold text-primary border-info calculated-field' : '' }}"
-                                                   style="{{ $effectiveBold ? 'font-weight: bold;' : '' }}"
-                                                   value="{{ $res->value }}"
-                                                   data-result-id="{{ $res->id }}"
-                                                   data-param-id="{{ $res->test_parameter_id }}"
-                                                   data-original-value="{{ $res->value }}"
-                                                   data-is-calculated="{{ $isCalc ? '1' : '0' }}"
-                                                   data-has-range="{{ $range ? '1' : '0' }}"
-                                                   data-ref-type="{{ $range ? ($range->reference_type ?: 'between') : '' }}"
-                                                   data-min="{{ $range && $range->normal_min !== null ? $range->normal_min : '' }}"
-                                                   data-max="{{ $range && $range->normal_max !== null ? $range->normal_max : '' }}"
-                                                   data-crit-low="{{ $range && $range->critical_low !== null ? $range->critical_low : '' }}"
-                                                   data-crit-high="{{ $range && $range->critical_high !== null ? $range->critical_high : '' }}"
-                                                   data-global-bold-setting="{{ $globalBoldSetting ? '1' : '0' }}"
-                                                   @if($isCalc) readonly @endif
-                                                   placeholder="{{ $isCalc ? 'Auto-calculated by engine' : 'Enter diagnostic value' }}">
+                                            @if($hasPredefined)
+                                                <select name="results[{{ $res->id }}][value]"
+                                                        id="result_input_{{ $res->id }}"
+                                                        class="form-control result-value-input result-value-select"
+                                                        style="{{ $effectiveBold ? 'font-weight: bold;' : '' }}"
+                                                        data-result-id="{{ $res->id }}"
+                                                        data-param-id="{{ $res->test_parameter_id }}"
+                                                        data-original-value="{{ $res->value }}"
+                                                        data-is-calculated="0"
+                                                        data-has-range="{{ $range ? '1' : '0' }}"
+                                                        data-ref-type="{{ $range ? ($range->reference_type ?: 'text') : 'text' }}"
+                                                        data-text-ref="{{ $range && $range->reference_type === 'text' ? $range->text_reference : '' }}"
+                                                        data-global-bold-setting="{{ $globalBoldSetting ? '1' : '0' }}"
+                                                        onchange="handlePredefinedSelectChange(this, '{{ $res->id }}')">
+                                                    <option value="">-- Select Result --</option>
+                                                    @foreach($predefinedOptions as $opt)
+                                                        <option value="{{ $opt->option_value }}" {{ ($res->value === $opt->option_value && !$isCustomSelected) ? 'selected' : '' }}>
+                                                            {{ $opt->option_label }}
+                                                        </option>
+                                                    @endforeach
 
-                                            @if($isCalc)
-                                                <div class="mt-1 d-flex align-items-center justify-content-between">
-                                                    <span class="calc-indicator-badge text-xs" id="calc_indicator_{{ $res->id }}">
-                                                        @if($res->value !== null && $res->value !== '')
-                                                             <span class="badge badge-success-soft text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Calculated</span>
-                                                        @else
-                                                            <span class="badge badge-secondary-soft text-muted font-weight-bold"><i class="fas fa-clock mr-1"></i> Pending inputs</span>
-                                                        @endif
-                                                    </span>
-                                                    <small class="text-muted text-xs" title="Formula Definition">
-                                                        <code>{{ $calc->display_expression }}</code>
-                                                    </small>
-                                                </div>
+                                                    @if($res->value !== null && $res->value !== '' && !$currentValInOptions && !$allowCustom)
+                                                        {{-- Historical / Legacy value display in strict mode --}}
+                                                        <option value="{{ $res->value }}" selected>
+                                                            {{ $res->value }} (Historical)
+                                                        </option>
+                                                    @endif
+
+                                                    @if($allowCustom)
+                                                        <option value="__CUSTOM__" {{ $isCustomSelected ? 'selected' : '' }}>
+                                                            [Other / Custom Text]
+                                                        </option>
+                                                    @endif
+                                                </select>
+
+                                                @if($allowCustom)
+                                                    <div id="custom_input_container_{{ $res->id }}" class="mt-1" style="{{ $isCustomSelected ? '' : 'display: none;' }}">
+                                                        <input type="text"
+                                                               name="results[{{ $res->id }}][custom_value]"
+                                                               id="result_custom_input_{{ $res->id }}"
+                                                               class="form-control form-control-sm custom-result-text-input"
+                                                               placeholder="Type custom qualitative result"
+                                                               value="{{ $isCustomSelected ? $res->value : '' }}"
+                                                               data-result-id="{{ $res->id }}"
+                                                               oninput="updateRowBoldDisplay('{{ $res->id }}')">
+                                                    </div>
+                                                @endif
+                                            @else
+                                                <input type="text"
+                                                       name="results[{{ $res->id }}][value]"
+                                                       id="result_input_{{ $res->id }}"
+                                                       class="form-control result-value-input {{ $isCalc ? 'bg-light font-weight-bold text-primary border-info calculated-field' : '' }}"
+                                                       style="{{ $effectiveBold ? 'font-weight: bold;' : '' }}"
+                                                       value="{{ $res->value }}"
+                                                       data-result-id="{{ $res->id }}"
+                                                       data-param-id="{{ $res->test_parameter_id }}"
+                                                       data-original-value="{{ $res->value }}"
+                                                       data-is-calculated="{{ $isCalc ? '1' : '0' }}"
+                                                       data-has-range="{{ $range ? '1' : '0' }}"
+                                                       data-ref-type="{{ $range ? ($range->reference_type ?: 'between') : '' }}"
+                                                       data-min="{{ $range && $range->normal_min !== null ? $range->normal_min : '' }}"
+                                                       data-max="{{ $range && $range->normal_max !== null ? $range->normal_max : '' }}"
+                                                       data-crit-low="{{ $range && $range->critical_low !== null ? $range->critical_low : '' }}"
+                                                       data-crit-high="{{ $range && $range->critical_high !== null ? $range->critical_high : '' }}"
+                                                       data-text-ref="{{ $range && $range->reference_type === 'text' ? $range->text_reference : '' }}"
+                                                       data-global-bold-setting="{{ $globalBoldSetting ? '1' : '0' }}"
+                                                       @if($isCalc) readonly @endif
+                                                       placeholder="{{ $isCalc ? 'Auto-calculated by engine' : 'Enter diagnostic value' }}">
+
+                                                @if($isCalc)
+                                                    <div class="mt-1 d-flex align-items-center justify-content-between">
+                                                        <span class="calc-indicator-badge text-xs" id="calc_indicator_{{ $res->id }}">
+                                                            @if($res->value !== null && $res->value !== '')
+                                                                 <span class="badge badge-success-soft text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Calculated</span>
+                                                            @else
+                                                                <span class="badge badge-secondary-soft text-muted font-weight-bold"><i class="fas fa-clock mr-1"></i> Pending inputs</span>
+                                                            @endif
+                                                        </span>
+                                                        <small class="text-muted text-xs" title="Formula Definition">
+                                                            <code>{{ $calc->display_expression }}</code>
+                                                        </small>
+                                                    </div>
+                                                @endif
                                             @endif
                                         </div>
                                     </td>
@@ -337,8 +512,8 @@
 
     <div class="row mb-5">
         <div class="col-12 text-right">
-            <a href="{{ route('results.entry') }}" class="btn btn-secondary mr-2 px-4 font-weight-bold">
-                <i class="fas fa-arrow-left mr-1"></i> Back
+            <a href="{{ route('results.entry', ['date' => $selectedDate, 'status' => $statusFilter]) }}" class="btn btn-secondary mr-2 px-4 font-weight-bold">
+                <i class="fas fa-arrow-left mr-1"></i> Back to Orders
             </a>
             <button type="button" class="btn btn-success px-4 font-weight-bold" id="saveResultBtn">
                 <i class="fas fa-check mr-1"></i> Submit Results
@@ -369,11 +544,85 @@
         </div>
     </div>
 </div>
+@endif
 @endsection
 
+@push('styles')
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/@ttskch/select2-bootstrap4-theme@1.5.2/dist/select2-bootstrap4.min.css" rel="stylesheet" />
+<style>
+.select2-container--bootstrap4 .select2-selection--single {
+    height: calc(1.8125rem + 2px) !important;
+    font-size: 0.875rem;
+    padding: 0.25rem 0.5rem;
+}
+.select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered {
+    line-height: 1.5;
+    padding-left: 0;
+}
+.select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow {
+    height: calc(1.8125rem + 2px) !important;
+}
+.hover-shadow:hover {
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
+    transform: translateY(-2px);
+}
+.transition-all {
+    transition: all 0.2s ease-in-out;
+}
+</style>
+@endpush
+
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 $(document).ready(function() {
+
+    // ===== Select2 Order Selector Initialization =====
+    if (typeof $.fn.select2 === 'function') {
+        $('#order_selector').select2({
+            theme: 'bootstrap4',
+            placeholder: '-- Search & Select Patient / Order --',
+            allowClear: false,
+            width: '100%'
+        });
+    }
+
+    function reloadWithFilters(targetOrderId) {
+        var dateFrom = $('#filter_date_from').val();
+        var dateTo = $('#filter_date_to').val();
+        var status = $('#filter_status').val();
+        var baseUrl = targetOrderId ? '{{ url("/results/entry") }}/' + targetOrderId : '{{ route("results.entry") }}';
+        window.location.href = baseUrl + '?date_from=' + encodeURIComponent(dateFrom) + '&date_to=' + encodeURIComponent(dateTo) + '&status=' + encodeURIComponent(status);
+    }
+
+    // Direct navigation when order is clicked/selected
+    $('#order_selector').on('change', function() {
+        var orderId = $(this).val();
+        if (orderId) {
+            reloadWithFilters(orderId);
+        }
+    });
+
+    // When date range or status filter changes: reload with new filters
+    $('#filter_date_from, #filter_date_to, #filter_status').on('change', function() {
+        reloadWithFilters(null);
+    });
+
+    // Quick Date navigation buttons
+    $('#btn_date_today, #empty_btn_today').on('click', function() {
+        var today = '{{ now()->toDateString() }}';
+        $('#filter_date_from').val(today);
+        $('#filter_date_to').val(today);
+        reloadWithFilters(null);
+    });
+
+    $('#btn_date_yesterday, #empty_btn_yesterday').on('click', function() {
+        var yday = '{{ now()->subDay()->toDateString() }}';
+        $('#filter_date_from').val(yday);
+        $('#filter_date_to').val(yday);
+        reloadWithFilters(null);
+    });
 
     // ===== Matrix toggle buttons =====
     $(document).on('click', '.matrix-btn-pos, .matrix-btn-neg', function() {
@@ -493,7 +742,7 @@ $(document).ready(function() {
         });
 
         $.ajax({
-            url: "{{ route('results.calculate-ajax', $order->id) }}",
+            url: "{{ $order ? route('results.calculate-ajax', $order->id) : '' }}",
             type: 'POST',
             data: {
                 results: payloadResults,
@@ -552,8 +801,34 @@ $(document).ready(function() {
         });
     }
 
-    function evaluateAbnormal(valStr, hasRange, refType, min, max, critLow, critHigh) {
-        if (!hasRange || valStr === '' || isNaN(valStr) || valStr === null) {
+    window.handlePredefinedSelectChange = function(selectElem, resId) {
+        var val = $(selectElem).val();
+        var customBox = $('#custom_input_container_' + resId);
+        var customInput = $('#result_custom_input_' + resId);
+        if (val === '__CUSTOM__') {
+            customBox.slideDown(150);
+            customInput.focus();
+        } else {
+            customBox.slideUp(150);
+        }
+        updateRowBoldDisplay(resId);
+    };
+
+    function evaluateAbnormal(valStr, hasRange, refType, min, max, critLow, critHigh, textRef) {
+        if (!hasRange || valStr === '' || valStr === null) {
+            return false;
+        }
+
+        refType = refType || 'between';
+
+        if (refType === 'text') {
+            if (textRef && textRef.trim() !== '') {
+                return textRef.trim().toLowerCase() !== valStr.trim().toLowerCase();
+            }
+            return false;
+        }
+
+        if (isNaN(valStr)) {
             return false;
         }
         var val = parseFloat(valStr);
@@ -562,7 +837,6 @@ $(document).ready(function() {
         if (critLow !== '' && val <= parseFloat(critLow)) return true;
         if (critHigh !== '' && val >= parseFloat(critHigh)) return true;
 
-        refType = refType || 'between';
         if (refType === 'less_than') {
             return max !== '' && val >= parseFloat(max);
         } else if (refType === 'less_than_equal') {
@@ -585,15 +859,20 @@ $(document).ready(function() {
         if (!input || !select) return;
 
         var valStr = input.value.trim();
+        if (valStr === '__CUSTOM__') {
+            var customInput = document.getElementById('result_custom_input_' + resId);
+            valStr = customInput ? customInput.value.trim() : '';
+        }
         var hasRange = input.dataset.hasRange === '1';
         var refType = input.dataset.refType;
+        var textRef = input.dataset.textRef || '';
         var min = input.dataset.min;
         var max = input.dataset.max;
         var critLow = input.dataset.critLow;
         var critHigh = input.dataset.critHigh;
         var globalSetting = input.dataset.globalBoldSetting === '1';
 
-        var isAbnormal = evaluateAbnormal(valStr, hasRange, refType, min, max, critLow, critHigh);
+        var isAbnormal = evaluateAbnormal(valStr, hasRange, refType, min, max, critLow, critHigh, textRef);
         var isAutoBold = globalSetting && isAbnormal;
 
         var mode = select.value;

@@ -8,12 +8,27 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TestParameter extends Model
 {
-    protected $fillable = ['test_id', 'report_section_id', 'parameter_test_id', 'section_name', 'parameter_name', 'unit', 'result_type', 'display_style', 'sort_order', 'is_active'];
+    protected $fillable = [
+        'test_id',
+        'report_section_id',
+        'parameter_test_id',
+        'section_name',
+        'parameter_name',
+        'unit',
+        'result_type',
+        'display_style',
+        'sort_order',
+        'is_active',
+        'has_predefined_options',
+        'allow_custom_text',
+    ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'has_predefined_options' => 'boolean',
+            'allow_custom_text' => 'boolean',
         ];
     }
 
@@ -77,5 +92,41 @@ class TestParameter extends Model
             return $this->parameterTest ? $this->parameterTest->referenceRanges : collect();
         }
         return $this->referenceRanges;
+    }
+
+    public function resultOptions(): HasMany
+    {
+        return $this->hasMany(TestResultOption::class, 'test_parameter_id')->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function getHasPredefinedOptionsAttribute($value): bool
+    {
+        if ($this->parameter_test_id && !$value) {
+            return (bool) ($this->parameterTest ? $this->parameterTest->has_predefined_options : false);
+        }
+        return (bool) $value;
+    }
+
+    public function getAllowCustomTextAttribute($value): bool
+    {
+        if ($this->parameter_test_id && $value === null) {
+            return (bool) ($this->parameterTest ? $this->parameterTest->allow_custom_text : true);
+        }
+        return $value === null ? true : (bool) $value;
+    }
+
+    /**
+     * Get active options for this parameter, falling back to linked test options if available.
+     */
+    public function getActiveOptions()
+    {
+        $options = $this->resultOptions()->where('is_active', true)->get();
+        if ($options->isNotEmpty()) {
+            return $options;
+        }
+        if ($this->parameter_test_id && $this->parameterTest) {
+            return $this->parameterTest->activeResultOptions;
+        }
+        return collect();
     }
 }

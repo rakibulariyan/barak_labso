@@ -21,10 +21,16 @@
                             <div>{{ $test->test_name }}</div>
                         </td>
                         <td>{{ $test->testDepartment->name ?? '—' }}</td>
-                        <td class="text-capitalize">{{ str_replace('_', ' ', $test->test_type) }}</td>
+                        <td>
+                            @if($test->test_type === 'manual_external')
+                                <span class="badge badge-info-soft font-weight-bold">Manual / External</span>
+                            @else
+                                <span class="text-capitalize">{{ str_replace('_', ' ', $test->test_type) }}</span>
+                            @endif
+                        </td>
                         <td class="text-center">
                             <span class="badge badge-pill badge-light font-weight-bold px-2 py-1" style="font-size: 0.9rem;">
-                                {{ $test->test_type === 'single' ? '—' : $test->parameters_count }}
+                                {{ in_array($test->test_type, ['single', 'manual_external']) ? '—' : $test->parameters_count }}
                             </span>
                         </td>
                         <td class="text-right font-weight-bold text-dark">

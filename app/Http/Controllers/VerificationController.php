@@ -88,6 +88,14 @@ class VerificationController extends Controller
             return redirect()->route('orders.show', $order->id)->with('info', 'This Test Request has already been verified and released.');
         }
 
+        $activeStructuredTests = $order->orderTests
+            ->where('result_status', '!=', 'cancelled')
+            ->filter(fn($ot) => $ot->test && $ot->test->test_type !== 'manual_external');
+
+        if ($activeStructuredTests->isEmpty()) {
+            return redirect()->route('orders.show', $order->id)->with('info', 'This test request contains only manual/external diagnostic tests which are not verified via this queue.');
+        }
+
         return view('laboratory.verification_review', compact('order'));
     }
 
@@ -129,13 +137,20 @@ class VerificationController extends Controller
                 }
             }
 
-            // Update order status to verified
-            $order->update(['status' => 'verified']);
-
-            // Update orderTests status to verified
+            // Update orderTests status to verified for submitted structured pathology tests
             foreach ($order->orderTests as $ot) {
-                $ot->update(['result_status' => 'verified']);
+                if ($ot->result_status === 'submitted' && (!$ot->test || $ot->test->test_type !== 'manual_external')) {
+                    $ot->update(['result_status' => 'verified']);
+                }
             }
+
+            // If there are still pending manual/external tests, keep order status as processing or set to verified if all active are verified
+            $hasUnfinishedTests = $order->orderTests()
+                ->where('result_status', '!=', 'cancelled')
+                ->where('result_status', '!=', 'verified')
+                ->exists();
+
+            $order->update(['status' => $hasUnfinishedTests ? 'processing' : 'verified']);
 
             // Determine report version
             $existingReportsCount = Report::where('lab_order_id', $order->id)->count();
@@ -210,9 +225,11 @@ class VerificationController extends Controller
         $order = LabOrder::findOrFail($orderId);
 
         DB::transaction(function () use ($request, $order) {
-            // Update orderTests status back to correction_required
+            // Update structured orderTests status back to correction_required
             foreach ($order->orderTests as $ot) {
-                $ot->update(['result_status' => 'correction_required']);
+                if ($ot->result_status === 'submitted' && (!$ot->test || $ot->test->test_type !== 'manual_external')) {
+                    $ot->update(['result_status' => 'correction_required']);
+                }
             }
 
             // Transition main order state back to processing/sample collected

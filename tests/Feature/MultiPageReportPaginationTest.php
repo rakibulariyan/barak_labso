@@ -11,6 +11,12 @@ use App\Http\Controllers\SettingController;
 
 class MultiPageReportPaginationTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Setting::set('report_show_signature', '1');
+        Setting::set('report_signature_enabled', '1');
+    }
     /**
      * Helper to parse and extract text for each page from DomPDF binary output
      */

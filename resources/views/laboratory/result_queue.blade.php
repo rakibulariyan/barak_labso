@@ -18,6 +18,9 @@
         <a href="{{ route('results.entry') }}?filter=corrections" class="btn btn-sm {{ $filter === 'corrections' ? 'btn-danger' : 'btn-light border' }} px-3 font-weight-bold ml-2">
             <i class="fas fa-exclamation-triangle mr-1"></i> Corrections Required
         </a>
+        <a href="{{ route('results.entry') }}?filter=manual_external" class="btn btn-sm {{ $filter === 'manual_external' ? 'btn-info' : 'btn-light border' }} px-3 font-weight-bold ml-2">
+            <i class="fas fa-file-medical-alt mr-1"></i> Manual / External Reports
+        </a>
     </div>
 </div>
 
@@ -62,8 +65,15 @@
                                     if($ot->result_status === 'submitted') $lbl = 'warning';
                                     if($ot->result_status === 'verified') $lbl = 'success';
                                     if($ot->result_status === 'correction_required') $lbl = 'danger';
+                                    $isManual = ($ot->test && $ot->test->test_type === 'manual_external');
                                 @endphp
-                                <span class="badge badge-{{ $lbl }} border">{{ $ot->test->test_code ?? 'N/A' }}</span>
+                                @if($isManual)
+                                    <span class="badge badge-info border" title="Manual / External Test: Awaiting Report">
+                                        <i class="fas fa-file-medical-alt mr-1"></i>{{ $ot->test->test_code ?? 'N/A' }}
+                                    </span>
+                                @else
+                                    <span class="badge badge-{{ $lbl }} border">{{ $ot->test->test_code ?? 'N/A' }}</span>
+                                @endif
                             @endforeach
                         </td>
                         <td class="align-middle">
@@ -76,9 +86,20 @@
                         </td>
                         <td class="align-middle text-muted">{{ $ord->referralPartner->name ?? 'None' }}</td>
                         <td class="align-middle">
-                            <a href="{{ route('results.edit', $ord->id) }}" class="btn btn-xs btn-warning font-weight-bold">
-                                <i class="fas fa-keyboard mr-1"></i> Enter Results
-                            </a>
+                            @php
+                                $hasStructuredTests = $ord->orderTests->where('result_status', '!=', 'cancelled')->contains(function($ot) {
+                                    return $ot->test && $ot->test->test_type !== 'manual_external';
+                                });
+                            @endphp
+                            @if($hasStructuredTests)
+                                <a href="{{ route('results.edit', $ord->id) }}" class="btn btn-xs btn-warning font-weight-bold">
+                                    <i class="fas fa-keyboard mr-1"></i> Enter Results
+                                </a>
+                            @else
+                                <span class="badge badge-light border text-muted px-2 py-1">
+                                    <i class="fas fa-clock mr-1 text-info"></i> Awaiting Manual Report
+                                </span>
+                            @endif
                         </td>
                     </tr>
                 @empty

@@ -24,16 +24,68 @@ class ResultController extends Controller
         $this->calculatorEngine = $calculatorEngine;
     }
 
-    // Search queue of orders needing results
-    public function entry(Request $request)
+    /**
+     * Helper to resolve Date From and Date To range from request.
+     */
+    protected function resolveDateRange(Request $request): array
     {
-        $this->authorize('results.enter');
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
 
-        $search = $request->input('search');
-        $filter = $request->input('filter'); // corrections, pending
+        if (!$dateFrom && !$dateTo) {
+            $legacyDate = $request->input('date');
+            if ($legacyDate === 'all') {
+                return [null, null];
+            } elseif ($legacyDate) {
+                return [$legacyDate, $legacyDate];
+            }
+            $today = now()->toDateString();
+            return [$today, $today];
+        }
 
+        if ($dateFrom && !$dateTo) {
+            $dateTo = $dateFrom;
+        } elseif (!$dateFrom && $dateTo) {
+            $dateFrom = $dateTo;
+        }
+
+        return [$dateFrom, $dateTo];
+    }
+
+    /**
+     * Build base query for date-wise orders matching date range & status filter.
+     */
+    protected function buildOrdersQuery(?string $dateFrom, ?string $dateTo, string $statusFilter, ?string $search = null)
+    {
         $query = LabOrder::with(['patient', 'orderTests.test'])
-            ->whereIn('status', ['pending', 'sample_collected', 'processing', 'resulted']);
+            ->whereNotIn('status', ['cancelled']);
+
+        if ($dateFrom && $dateTo) {
+            $query->where(function($q) use ($dateFrom, $dateTo) {
+                $q->where(function($dq) use ($dateFrom, $dateTo) {
+                    $dq->whereDate('registered_at', '>=', $dateFrom)
+                       ->whereDate('registered_at', '<=', $dateTo);
+                })->orWhere(function($sq) use ($dateFrom, $dateTo) {
+                    $sq->whereNull('registered_at')
+                       ->whereDate('created_at', '>=', $dateFrom)
+                       ->whereDate('created_at', '<=', $dateTo);
+                });
+            });
+        } elseif ($dateFrom) {
+            $query->where(function($q) use ($dateFrom) {
+                $q->whereDate('registered_at', '>=', $dateFrom)
+                  ->orWhere(function($sq) use ($dateFrom) {
+                      $sq->whereNull('registered_at')->whereDate('created_at', '>=', $dateFrom);
+                  });
+            });
+        } elseif ($dateTo) {
+            $query->where(function($q) use ($dateTo) {
+                $q->whereDate('registered_at', '<=', $dateTo)
+                  ->orWhere(function($sq) use ($dateTo) {
+                      $sq->whereNull('registered_at')->whereDate('created_at', '<=', $dateTo);
+                  });
+            });
+        }
 
         if ($search) {
             $query->where(function($q) use ($search) {
@@ -46,94 +98,200 @@ class ResultController extends Controller
             });
         }
 
-        if ($filter === 'corrections') {
+        if ($statusFilter === 'corrections') {
             $query->whereHas('orderTests', function($q) {
-                $q->where('result_status', 'correction_required');
+                $q->where('result_status', 'correction_required')
+                  ->whereHas('test', fn($t) => $t->where('test_type', '!=', 'manual_external'));
             });
+        } elseif ($statusFilter === 'manual_external') {
+            $query->whereHas('orderTests', function($q) {
+                $q->whereHas('test', fn($t) => $t->where('test_type', 'manual_external'))
+                  ->where('result_status', 'pending');
+            });
+        } elseif ($statusFilter === 'all_active') {
+            $query->whereNotIn('status', ['released', 'verified'])
+                  ->whereHas('orderTests', function($q) {
+                      $q->whereNotIn('result_status', ['cancelled'])
+                        ->whereHas('test', fn($t) => $t->where('test_type', '!=', 'manual_external'));
+                  });
+        } elseif ($statusFilter === 'all') {
+            $query->whereHas('orderTests', function($q) {
+                $q->whereNotIn('result_status', ['cancelled'])
+                  ->whereHas('test', fn($t) => $t->where('test_type', '!=', 'manual_external'));
+            });
+        } else {
+            // Default: 'pending' (orders requiring structured result entry, excluding pure manual/external tests)
+            $query->whereNotIn('status', ['released', 'verified'])
+                  ->whereHas('orderTests', function($q) {
+                      $q->whereNotIn('result_status', ['cancelled', 'verified'])
+                        ->whereHas('test', fn($t) => $t->where('test_type', '!=', 'manual_external'))
+                        ->where(function($sq) {
+                            $sq->whereIn('result_status', ['pending', 'sample_collected', 'processing', 'correction_required', 'submitted'])
+                               ->orWhereNull('result_status');
+                        });
+                  });
         }
 
-        $perPage = (int)$request->input('per_page', 15);
-        if (!in_array($perPage, [15, 25, 50, 100])) {
-            $perPage = 15;
-        }
-
-        $orders = $query->latest()->paginate($perPage)->withQueryString();
-
-        return view('laboratory.result_queue', compact('orders', 'search', 'filter'));
+        return $query->latest();
     }
 
-    // Displays parameter fields for result inputs
-    public function editResult($orderId)
+    /**
+     * LIS Result Entry main page with date range picker, searchable cascading dropdown, and direct form rendering.
+     */
+    public function entry(Request $request, $orderId = null)
     {
         $this->authorize('results.enter');
 
-        $order = LabOrder::with([
-            'patient',
-            'referralPartner',
-            'orderTests.test.testDepartment',
-            'orderTests.test.matrixColumns',
-            'orderTests.test.calculators.sources',
-            'orderTests.test.calculators.targetParameter',
-            'orderTests.test.parameters.parameterTest.referenceRanges',
-            'orderTests.results.parameter.parameterTest',
-            'orderTests.results.parameter.reportSection',
-            'orderTests.results.matrixColumn',
-            'orderTests.results.orderTest.test',
-            'orderTests.results.calculator',
-        ])
-        ->find($orderId);
+        $search = $request->input('search');
+        $statusFilter = $request->input('status', $request->input('filter', 'pending'));
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request);
 
-        if (!$order) {
-            return redirect()->route('results.entry')->with('error', 'Test Request not found.');
+        $targetOrderId = $orderId ?: $request->input('order_id');
+        $order = null;
+
+        // Retrieve orders for the selector dropdown
+        $orders = $this->buildOrdersQuery($dateFrom, $dateTo, $statusFilter, $search)->get();
+
+        // If no specific order was requested, automatically select the first pending order directly
+        if (!$targetOrderId && $orders->isNotEmpty()) {
+            $targetOrderId = $orders->first()->id;
         }
 
-        if ($order->status === 'cancelled') {
-            return redirect()->route('orders.show', $order->id)->with('error', 'This Test Request has been cancelled.');
-        }
+        if ($targetOrderId) {
+            $order = LabOrder::with([
+                'patient',
+                'referralPartner',
+                'orderTests.test.testDepartment',
+                'orderTests.test.matrixColumns',
+                'orderTests.test.activeResultOptions',
+                'orderTests.test.calculators.sources',
+                'orderTests.test.calculators.targetParameter',
+                'orderTests.test.parameters.parameterTest.referenceRanges',
+                'orderTests.test.parameters.parameterTest.activeResultOptions',
+                'orderTests.results.parameter.parameterTest.activeResultOptions',
+                'orderTests.results.parameter.resultOptions',
+                'orderTests.results.parameter.reportSection',
+                'orderTests.results.matrixColumn',
+                'orderTests.results.orderTest.test.activeResultOptions',
+                'orderTests.results.calculator',
+            ])->find($targetOrderId);
 
-        if (in_array($order->status, ['released', 'verified'])) {
-            if (auth()->user()->hasPermission('reports.view') || auth()->user()->hasRole('admin')) {
-                return redirect()->route('reports.pdf', $order->id);
-            }
-            return redirect()->route('orders.show', $order->id)->with('info', 'This Test Request has already been verified and released.');
-        }
+            if ($order) {
+                if ($order->status === 'cancelled') {
+                    return redirect()->route('orders.show', $order->id)->with('error', 'This Test Request has been cancelled.');
+                }
 
-        $activeTests = $order->orderTests->where('result_status', '!=', 'cancelled');
-        if ($activeTests->isEmpty()) {
-            return redirect()->route('orders.show', $order->id)->with('error', 'All tests in this request have been cancelled.');
-        }
+                if (in_array($order->status, ['released', 'verified'])) {
+                    if (auth()->user()->hasPermission('reports.view') || auth()->user()->hasRole('admin')) {
+                        return redirect()->route('reports.pdf', $order->id);
+                    }
+                    return redirect()->route('orders.show', $order->id)->with('info', 'This Test Request has already been verified and released.');
+                }
 
-        // For matrix tests: auto-initialize missing antigen×column result rows
-        foreach ($order->orderTests as $ot) {
-            if ($ot->result_status === 'cancelled') {
-                continue;
-            }
-            if (($ot->test->report_type ?? 'standard') === 'matrix') {
-                $matrixCols  = $ot->test->matrixColumns;
-                $parameters  = $ot->test->parameters()->where('is_active', true)->get();
-                foreach ($parameters as $param) {
-                    foreach ($matrixCols as $col) {
-                        Result::firstOrCreate(
-                            [
-                                'order_test_id'    => $ot->id,
-                                'test_parameter_id' => $param->id,
-                                'matrix_column_id'  => $col->id,
-                            ],
-                            [
-                                'value'      => null,
-                                'unit'       => null,
-                                'flag'       => 'normal',
-                                'entered_by' => null,
-                            ]
-                        );
+                $activeTests = $order->orderTests->where('result_status', '!=', 'cancelled');
+                $structuredTests = $activeTests->filter(function($ot) {
+                    return $ot->test && $ot->test->test_type !== 'manual_external';
+                });
+
+                if ($structuredTests->isEmpty()) {
+                    if ($orderId) {
+                        return redirect()->route('orders.show', $order->id)->with('info', 'This test request only contains manual/external diagnostic tests, which do not require structured parameter entry.');
+                    }
+                    $order = null;
+                } else {
+                    // For matrix tests: auto-initialize missing antigen×column result rows
+                    foreach ($order->orderTests as $ot) {
+                        if ($ot->result_status === 'cancelled') {
+                            continue;
+                        }
+                        if (($ot->test->report_type ?? 'standard') === 'matrix') {
+                            $matrixCols  = $ot->test->matrixColumns;
+                            $parameters  = $ot->test->parameters()->where('is_active', true)->get();
+                            foreach ($parameters as $param) {
+                                foreach ($matrixCols as $col) {
+                                    Result::firstOrCreate(
+                                        [
+                                            'order_test_id'     => $ot->id,
+                                            'test_parameter_id' => $param->id,
+                                            'matrix_column_id'  => $col->id,
+                                        ],
+                                        [
+                                            'value'      => null,
+                                            'unit'       => null,
+                                            'flag'       => 'normal',
+                                            'entered_by' => null,
+                                        ]
+                                    );
+                                }
+                            }
+                            $ot->load('results.parameter', 'results.matrixColumn');
+                        }
+                    }
+
+                    // Ensure active order is present in the orders dropdown
+                    if (!$orders->contains('id', $order->id)) {
+                        $orders->prepend($order);
                     }
                 }
-                // Refresh results relation
-                $ot->load('results.parameter', 'results.matrixColumn');
             }
         }
 
-        return view('laboratory.result_entry', compact('order'));
+        $selectedDate = $dateFrom;
+
+        return view('laboratory.result_entry', compact('order', 'orders', 'dateFrom', 'dateTo', 'selectedDate', 'statusFilter', 'search'));
+    }
+
+    /**
+     * Alias for direct order editing (backward-compatible with results.edit route).
+     */
+    public function editResult(Request $request, $orderId)
+    {
+        return $this->entry($request, $orderId);
+    }
+
+    /**
+     * AJAX endpoint returning JSON list of orders for cascading date/status filter changes.
+     */
+    public function getOrdersAjax(Request $request)
+    {
+        $this->authorize('results.enter');
+
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request);
+        $statusFilter = $request->input('status', $request->input('filter', 'pending'));
+        $search = $request->input('search');
+
+        $orders = $this->buildOrdersQuery($dateFrom, $dateTo, $statusFilter, $search)->get();
+
+        $data = $orders->map(function ($o) use ($dateFrom, $dateTo, $statusFilter) {
+            $ageDisplay = $o->patient ? $o->patient->getAgeDisplayOn($o->created_at) : 'N/A';
+            $gender = ucfirst($o->patient->gender ?? '-');
+            $patientName = $o->patient->name ?? 'Unknown Patient';
+            $label = "{$o->order_number} – {$patientName} ({$ageDisplay}, {$gender})";
+
+            $isManualOnly = $o->orderTests->where('result_status', '!=', 'cancelled')->every(function($ot) {
+                return $ot->test && $ot->test->test_type === 'manual_external';
+            });
+
+            $testsSummary = $o->orderTests->map(fn($ot) => $ot->test->test_code ?? $ot->test->test_name ?? '')->filter()->implode(', ');
+
+            return [
+                'id' => $o->id,
+                'order_number' => $o->order_number,
+                'patient_name' => $patientName,
+                'label' => $label,
+                'age_gender' => "{$ageDisplay} / {$gender}",
+                'tests_summary' => $testsSummary,
+                'status' => $o->status,
+                'is_manual_only' => $isManualOnly,
+                'url' => route('results.edit', $o->id) . "?date_from={$dateFrom}&date_to={$dateTo}&status={$statusFilter}",
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'count' => $data->count(),
+            'orders' => $data,
+        ]);
     }
 
     /**
@@ -257,6 +415,7 @@ class ResultController extends Controller
         $request->validate([
             'results' => 'required|array',
             'results.*.value' => 'nullable|string|max:100',
+            'results.*.custom_value' => 'nullable|string|max:100',
             'results.*.comment' => 'nullable|string|max:255',
             'results.*.result_format_mode' => 'nullable|string|in:auto,force_bold,force_regular',
             'test_comments' => 'nullable|array',
@@ -325,12 +484,32 @@ class ResultController extends Controller
             }
 
             foreach ($request->results as $resultId => $data) {
-                $result = Result::with('parameter')->findOrFail($resultId);
+                $result = Result::with(['parameter.parameterTest', 'orderTest.test'])->findOrFail($resultId);
                 $oldValue = $result->value;
-                $newValue = $data['value'] ?? null;
+                $rawVal = $data['value'] ?? null;
+                if ($rawVal === '__CUSTOM__') {
+                    $rawVal = $data['custom_value'] ?? null;
+                }
+                $newValue = ($rawVal !== null && trim($rawVal) !== '') ? trim($rawVal) : null;
                 $isCalculated = false;
                 $calcStatus = null;
                 $calculatorId = null;
+
+                // Server-side validation against predefined options when configured
+                $predefinedOptions = $result->getPredefinedOptions();
+                $hasPredefined = ($result->result_type === 'text') && $predefinedOptions->isNotEmpty();
+                if ($hasPredefined && $newValue !== null) {
+                    $allowsCustom = $result->allowsCustomText();
+                    if (!$allowsCustom) {
+                        $allowedValues = $predefinedOptions->pluck('option_value')->toArray();
+                        $isHistorical = ($result->value !== null && $newValue === $result->value);
+                        if (!$isHistorical && !in_array($newValue, $allowedValues, true)) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                "results.{$resultId}.value" => ["The selected value '{$newValue}' is not an authorized result option for {$result->display_name}."]
+                            ]);
+                        }
+                    }
+                }
 
                 // If this parameter is governed by an active calculator, enforce server calculation
                 if (isset($calculatedOutputsByResultId[$resultId])) {
@@ -418,9 +597,16 @@ class ResultController extends Controller
                 }
             }
 
-            // Update status & test-level comments of all orderTests matching this order
+            // Update status & test-level comments of structured orderTests matching this order
             $submittedComments = $request->input('test_comments', []);
             foreach ($order->orderTests as $ot) {
+                if ($ot->result_status === 'cancelled') {
+                    continue;
+                }
+                // Exclude manual / external tests from transition to 'submitted'
+                if ($ot->test && $ot->test->test_type === 'manual_external') {
+                    continue;
+                }
                 $updatePayload = ['result_status' => 'submitted'];
                 if (array_key_exists($ot->id, $submittedComments)) {
                     $updatePayload['comments'] = $submittedComments[$ot->id];
@@ -446,7 +632,26 @@ class ResultController extends Controller
             }
         });
 
-        return redirect()->route('results.entry')->with('success', 'Diagnostic results saved and submitted to Pathologist for verification.');
+        if ($request->filled('date_from') || $request->filled('date_to') || $request->filled('date') || $request->filled('status')) {
+            $redirectParams = [];
+            if ($request->filled('date_from')) {
+                $redirectParams['date_from'] = $request->input('date_from');
+            }
+            if ($request->filled('date_to')) {
+                $redirectParams['date_to'] = $request->input('date_to');
+            }
+            if ($request->filled('date') && !isset($redirectParams['date_from'])) {
+                $redirectParams['date'] = $request->input('date');
+            }
+            if ($request->filled('status')) {
+                $redirectParams['status'] = $request->input('status');
+            }
+            return redirect()->route('results.entry', $redirectParams)
+                ->with('success', 'Diagnostic results saved and submitted to Pathologist for verification.');
+        }
+
+        return redirect()->route('results.entry')
+            ->with('success', 'Diagnostic results saved and submitted to Pathologist for verification.');
     }
 
     /**
@@ -491,6 +696,14 @@ class ResultController extends Controller
                             $flag = 'high';
                         }
                     }
+                }
+                $normalRange = $range->formatted_range;
+            }
+        } elseif ($value !== null && $value !== '') {
+            $range = $result->matchingRange($gender, $age);
+            if ($range && $range->reference_type === 'text') {
+                if (!empty($range->text_reference)) {
+                    $flag = (strcasecmp(trim($value), trim($range->text_reference)) !== 0) ? 'abnormal' : 'normal';
                 }
                 $normalRange = $range->formatted_range;
             }

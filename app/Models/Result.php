@@ -199,11 +199,44 @@ class Result extends Model
     }
 
     /**
+     * Get active predefined options configured for this result's parameter or test.
+     */
+    public function getPredefinedOptions()
+    {
+        if ($this->test_parameter_id && $this->parameter) {
+            if ($this->parameter->has_predefined_options) {
+                return $this->parameter->getActiveOptions();
+            }
+            return collect();
+        }
+
+        if ($this->orderTest && $this->orderTest->test && $this->orderTest->test->has_predefined_options) {
+            return $this->orderTest->test->activeResultOptions;
+        }
+
+        return collect();
+    }
+
+    /**
+     * Check whether this result's parameter or test allows custom free-text fallback.
+     */
+    public function allowsCustomText(): bool
+    {
+        if ($this->test_parameter_id && $this->parameter) {
+            return (bool) $this->parameter->allow_custom_text;
+        }
+        if ($this->orderTest && $this->orderTest->test) {
+            return (bool) $this->orderTest->test->allow_custom_text;
+        }
+        return true;
+    }
+
+    /**
      * Determine if this result is automatically abnormal based on authoritative result value and applicable reference range.
      */
     public function isAutomaticAbnormal(?string $gender = null, ?int $age = null): bool
     {
-        if ($this->value === null || $this->value === '' || !is_numeric($this->value)) {
+        if ($this->value === null || $this->value === '') {
             return false;
         }
 
@@ -228,12 +261,25 @@ class Result extends Model
             }
         }
 
-        $val = floatval($this->value);
         $range = $this->matchingRange($gender, $age);
 
         if (!$range) {
-            return in_array($this->flag ?? 'normal', ['low', 'high', 'critical_low', 'critical_high'], true);
+            return in_array($this->flag ?? 'normal', ['low', 'high', 'critical_low', 'critical_high', 'abnormal'], true);
         }
+
+        // Text / categorical reference range check
+        if ($range->reference_type === 'text') {
+            if (!empty($range->text_reference)) {
+                return strcasecmp(trim((string)$this->value), trim($range->text_reference)) !== 0;
+            }
+            return false;
+        }
+
+        if (!is_numeric($this->value)) {
+            return false;
+        }
+
+        $val = floatval($this->value);
 
         if ($range->critical_low !== null && $val <= floatval($range->critical_low)) {
             return true;
