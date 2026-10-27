@@ -60,6 +60,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoices', [\App\Http\Controllers\BillingController::class, 'invoiceIndex'])->name('invoices.index');
     Route::post('/invoices/{id}/pay', [\App\Http\Controllers\BillingController::class, 'collectPayment'])->name('invoices.pay');
     Route::post('/invoices/{id}/refund', [\App\Http\Controllers\BillingController::class, 'refund'])->name('invoices.refund');
+    Route::post('/invoices/{id}/discount', [\App\Http\Controllers\BillingController::class, 'applyDiscount'])->name('invoices.discount');
+    Route::post('/orders/{id}/discount', [\App\Http\Controllers\BillingController::class, 'applyOrderDiscount'])->name('orders.discount');
     Route::get('/invoices/{id}/labcopy', [\App\Http\Controllers\BillingController::class, 'printLabCopy'])->name('invoices.labcopy');
     Route::get('/invoices/{id}/patientcopy', [\App\Http\Controllers\BillingController::class, 'printPatientInvoice'])->name('invoices.patientcopy');
     Route::get('/payments', [\App\Http\Controllers\BillingController::class, 'paymentsIndex'])->name('payments.index');

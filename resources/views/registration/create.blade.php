@@ -380,19 +380,24 @@
                                 <span class="font-weight-bold text-dark" id="subtotal_val">{{ \App\Models\Setting::get('currency_symbol', '₹') }}0.00</span>
                             </div>
                             
-                            <!-- Discount Percent Selector Row -->
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="text-muted font-weight-bold">Discount</span>
-                                <div class="d-flex align-items-center">
-                                    <input type="number" name="discount_amount_percent" id="discount_percent" class="form-control form-control-sm text-center mr-2 font-weight-bold" value="0" min="0" max="100" style="width: 70px; height: 28px;">
-                                    <span class="mr-3 font-weight-bold text-muted">%</span>
+                            <!-- Flexible Discount Selector Row -->
+                            <div class="mb-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="text-muted font-weight-bold">Discount</span>
                                     <span class="font-weight-bold text-danger" id="discount_val">- {{ \App\Models\Setting::get('currency_symbol', '₹') }}0.00</span>
+                                </div>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" step="0.01" name="discount_amount" id="discount_amount" class="form-control text-center font-weight-bold" value="0" min="0" placeholder="0">
+                                    <div class="input-group-append">
+                                        <select name="discount_type" id="discount_type" class="form-control form-control-sm bg-light font-weight-bold" style="max-width: 95px;">
+                                            <option value="percentage">% Pct</option>
+                                            <option value="flat">₹ Flat</option>
+                                        </select>
+                                    </div>
                                 </div>
                             </div>
 
                             <!-- Backend Bindings -->
-                            <input type="hidden" name="discount_type" value="percentage">
-                            <input type="hidden" name="discount_amount" id="discount_amount" value="0.00">
                             <input type="hidden" name="payment_status" id="payment_status" value="pending">
 
                             <div class="d-flex justify-content-between mb-3 border-top pt-2">
@@ -1086,26 +1091,34 @@ $(document).ready(function() {
         let subtotal = 0;
         selectedTests.forEach(t => subtotal += parseFloat(t.price));
 
-        let discountPercent = parseFloat($('#discount_percent').val()) || 0;
-        if (discountPercent > 100) {
-            discountPercent = 100;
-            $('#discount_percent').val(100);
-        }
-        if (discountPercent < 0) {
-            discountPercent = 0;
-            $('#discount_percent').val(0);
+        let discountType = $('#discount_type').val() || 'percentage';
+        let rawDiscountInput = parseFloat($('#discount_amount').val()) || 0;
+        if (rawDiscountInput < 0) {
+            rawDiscountInput = 0;
+            $('#discount_amount').val(0);
         }
 
-        let discountAmount = (subtotal * discountPercent) / 100;
-        let grandTotal = Math.max(0, subtotal - discountAmount);
+        let calculatedDiscount = 0;
+        if (discountType === 'percentage') {
+            if (rawDiscountInput > 100) {
+                rawDiscountInput = 100;
+                $('#discount_amount').val(100);
+            }
+            calculatedDiscount = (subtotal * rawDiscountInput) / 100;
+        } else {
+            calculatedDiscount = rawDiscountInput;
+        }
 
-        // Bind backend fields
-        $('#discount_amount').val(discountAmount.toFixed(2));
+        // Financial Integrity: discount never exceeds subtotal and never negative
+        calculatedDiscount = Math.min(calculatedDiscount, subtotal);
+        calculatedDiscount = Math.max(0, calculatedDiscount);
+
+        let grandTotal = Math.max(0, subtotal - calculatedDiscount);
 
         // Update displays
         $('#selected-count-badge').text(selectedTests.length);
         $('#subtotal_val').text('₹' + subtotal.toFixed(2));
-        $('#discount_val').text('- ₹' + discountAmount.toFixed(2));
+        $('#discount_val').text('- ₹' + calculatedDiscount.toFixed(2));
         $('#grand_total_val').text('₹' + grandTotal.toFixed(2));
 
         // Sync hidden test IDs inputs inside #hidden-test-ids-container
@@ -1212,7 +1225,7 @@ $(document).ready(function() {
         updatePaymentMethodUI();
     });
 
-    $('#discount_percent').on('input keyup change', function() {
+    $('#discount_amount, #discount_type').on('input keyup change', function() {
         recalculateInvoice();
     });
 

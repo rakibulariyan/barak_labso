@@ -196,9 +196,9 @@
                         </div>
                     </div>
 
-                    <!-- Payment Actions & History -->
+                    <!-- Payment & Discount Actions -->
                     <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top flex-wrap">
-                        <div>
+                        <div class="mb-2 mb-sm-0">
                             @if($inv->amount_due > 0)
                                 @can('billing.create')
                                     <button type="button" class="btn btn-sm btn-warning font-weight-bold text-dark mr-2 shadow-sm" data-toggle="modal" data-target="#orderPaymentModal">
@@ -206,17 +206,29 @@
                                     </button>
                                 @endcan
                             @endif
+
+                            @can('billing.edit')
+                                <button type="button" class="btn btn-sm btn-primary font-weight-bold mr-2 shadow-sm" data-toggle="modal" data-target="#orderDiscountModal">
+                                    <i class="fas fa-percent mr-1"></i> {{ $inv->discount_amount > 0 ? 'Modify Discount' : 'Apply Discount' }}
+                                </button>
+                            @endcan
                         </div>
                         <div>
-                            <button class="btn btn-sm btn-outline-secondary font-weight-bold" type="button" data-toggle="collapse" data-target="#orderPaymentHistory">
-                                <i class="fas fa-history mr-1"></i> View Payment History ({{ $inv->payments->count() }})
+                            <button class="btn btn-sm btn-outline-secondary font-weight-bold mr-1" type="button" data-toggle="collapse" data-target="#orderPaymentHistory">
+                                <i class="fas fa-history mr-1"></i> Payment History ({{ $inv->payments->count() }})
                             </button>
+                            @if($inv->discountLogs && $inv->discountLogs->isNotEmpty())
+                                <button class="btn btn-sm btn-outline-info font-weight-bold" type="button" data-toggle="collapse" data-target="#orderDiscountHistory">
+                                    <i class="fas fa-tags mr-1"></i> Discount Log ({{ $inv->discountLogs->count() }})
+                                </button>
+                            @endif
                         </div>
                     </div>
 
                     <!-- Collapsible Payment History Table -->
                     <div class="collapse mt-3" id="orderPaymentHistory">
                         <div class="table-responsive bg-light p-2 border rounded">
+                            <h6 class="font-weight-bold text-dark text-xs text-uppercase mb-2"><i class="fas fa-receipt mr-1 text-success"></i> Payment Transaction Records</h6>
                             <table class="table table-sm table-bordered mb-0 text-xs">
                                 <thead class="bg-white">
                                     <tr>
@@ -245,6 +257,39 @@
                             </table>
                         </div>
                     </div>
+
+                    <!-- Collapsible Discount Audit Log Table -->
+                    @if($inv->discountLogs && $inv->discountLogs->isNotEmpty())
+                        <div class="collapse mt-3" id="orderDiscountHistory">
+                            <div class="table-responsive bg-light p-2 border rounded">
+                                <h6 class="font-weight-bold text-dark text-xs text-uppercase mb-2"><i class="fas fa-history mr-1 text-info"></i> Discount Modification Audit Trail</h6>
+                                <table class="table table-sm table-bordered mb-0 text-xs">
+                                    <thead class="bg-white">
+                                        <tr>
+                                            <th>Date / Time</th>
+                                            <th>Old Discount</th>
+                                            <th>New Discount</th>
+                                            <th>Payable Total</th>
+                                            <th>Reason / Authorization</th>
+                                            <th>Modified By</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($inv->discountLogs as $dlog)
+                                            <tr>
+                                                <td>{{ $dlog->created_at->format('d-M-Y h:i A') }}</td>
+                                                <td>₹{{ number_format($dlog->old_discount_amount, 2) }} <small class="text-muted">({{ ucfirst($dlog->old_discount_type ?: 'flat') }})</small></td>
+                                                <td class="font-weight-bold text-primary">₹{{ number_format($dlog->new_discount_amount, 2) }} <small class="text-muted">({{ ucfirst($dlog->new_discount_type ?: 'flat') }})</small></td>
+                                                <td class="font-weight-bold">₹{{ number_format($dlog->new_total, 2) }}</td>
+                                                <td>{{ $dlog->reason }}</td>
+                                                <td>{{ $dlog->changer ? $dlog->changer->name : 'System' }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
         @endif
@@ -486,12 +531,185 @@
         </form>
     </div>
 </div>
+@if($order->invoice)
+<!-- Modal: Apply / Modify Discount -->
+<div class="modal fade" id="orderDiscountModal" tabindex="-1" role="dialog" aria-labelledby="orderDiscountModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <form method="POST" action="{{ route('orders.discount', $order->id) }}" id="applyDiscountForm">
+            @csrf
+            <div class="modal-content shadow border-0">
+                <div class="modal-header bg-primary text-white py-3">
+                    <h5 class="modal-title font-weight-bold" id="orderDiscountModalLabel">
+                        <i class="fas fa-percent mr-2"></i>Apply / Modify Discount
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-4">
+                    <!-- Current Financial Summary -->
+                    <div class="alert alert-light border shadow-sm mb-3 text-sm">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Receipt / Order:</span>
+                            <strong>{{ $order->order_number }} ({{ $order->invoice->invoice_number }})</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Test Subtotal:</span>
+                            <strong id="modal_subtotal_text">₹{{ number_format($order->invoice->subtotal, 2) }}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Current Discount:</span>
+                            <span class="text-danger font-weight-bold" id="modal_curr_discount_text">- ₹{{ number_format($order->invoice->discount_amount, 2) }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Amount Already Received:</span>
+                            <span class="text-success font-weight-bold" id="modal_paid_text">₹{{ number_format($order->invoice->amount_paid, 2) }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span>Current Outstanding:</span>
+                            <span class="text-danger font-weight-bold" id="modal_due_text">₹{{ number_format($order->invoice->amount_due, 2) }}</span>
+                        </div>
+                    </div>
+
+                    <!-- Discount Value & Type -->
+                    <div class="form-group mb-3">
+                        <label for="modal_discount_amount" class="font-weight-bold text-sm">Discount Value &amp; Type <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            @php
+                                $defaultDiscountVal = $order->discount_type === 'percentage'
+                                    ? ($order->total_amount > 0 ? round(($order->discount_amount / $order->total_amount) * 100, 2) : 0)
+                                    : (float) $order->discount_amount;
+                            @endphp
+                            <input type="number" step="0.01" min="0" name="discount_amount" id="modal_discount_amount" class="form-control form-control-lg font-weight-bold text-center" value="{{ $defaultDiscountVal }}" required>
+                            <div class="input-group-append">
+                                <select name="discount_type" id="modal_discount_type" class="form-control form-control-lg font-weight-bold bg-light" style="max-width: 120px;">
+                                    <option value="percentage" {{ $order->discount_type === 'percentage' ? 'selected' : '' }}>% Percent</option>
+                                    <option value="flat" {{ $order->discount_type !== 'percentage' ? 'selected' : '' }}>₹ Flat</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Calculation Preview Card -->
+                    <div class="card bg-light border p-3 mb-3">
+                        <div class="d-flex justify-content-between mb-1 text-sm">
+                            <span class="text-muted">Calculated Discount:</span>
+                            <strong class="text-danger" id="preview_discount">- ₹0.00</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1 text-sm">
+                            <span class="text-muted">New Grand Total:</span>
+                            <strong class="text-primary font-weight-bold" id="preview_grand_total">₹0.00</strong>
+                        </div>
+                        <div class="d-flex justify-content-between text-sm">
+                            <span class="text-muted">New Outstanding Balance:</span>
+                            <strong class="text-danger font-weight-bold" id="preview_balance_due">₹0.00</strong>
+                        </div>
+
+                        <!-- Overpayment / Refund Prompt -->
+                        <div class="mt-2 pt-2 border-top d-none" id="overpayment_alert_box">
+                            <div class="alert alert-warning mb-2 py-1 px-2 text-xs">
+                                <i class="fas fa-exclamation-triangle mr-1"></i>
+                                <strong>Overpayment Notice:</strong> Patient has already paid more than the new grand total. Excess amount: <strong id="excess_amount_text">₹0.00</strong>.
+                            </div>
+                            <div class="custom-control custom-checkbox text-xs">
+                                <input type="checkbox" class="custom-control-input" id="issue_refund_chk" name="issue_refund" value="1">
+                                <label class="custom-control-label font-weight-bold text-dark" for="issue_refund_chk">
+                                    Issue instant refund of <span id="refund_btn_amount">₹0.00</span> to patient
+                                </label>
+                            </div>
+                            <div class="row mt-2 d-none" id="refund_fields_wrapper">
+                                <div class="col-6">
+                                    <label class="text-xs font-weight-bold">Refund Method</label>
+                                    <select name="refund_method" class="form-control form-control-sm">
+                                        <option value="cash">Cash</option>
+                                        <option value="online">Online</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="text-xs font-weight-bold">Ref / Txn No.</label>
+                                    <input type="text" name="refund_reference" class="form-control form-control-sm" placeholder="Optional ref">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Reason / Justification -->
+                    <div class="form-group mb-0">
+                        <label for="modal_discount_reason" class="font-weight-bold text-sm">Reason / Authorization <span class="text-danger">*</span></label>
+                        <input type="text" name="reason" id="modal_discount_reason" class="form-control" placeholder="e.g. Approved by Medical Director / Concession" required>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light px-4 py-3 justify-content-between">
+                    <button type="button" class="btn btn-secondary px-4 font-weight-bold" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary px-4 font-weight-bold" id="btnSubmitDiscount">
+                        <i class="fas fa-check-circle mr-1"></i> Apply &amp; Recalculate Receipt
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
 @endif
 @endsection
 
 @push('scripts')
 <script>
 $(document).ready(function() {
+    // Live discount preview calculation in modal
+    var subtotalAmount = {{ (float) ($order->invoice ? $order->invoice->subtotal : $order->total_amount) }};
+    var amountPaidTotal = {{ (float) ($order->invoice ? $order->invoice->amount_paid : 0) }};
+
+    function recalculateModalDiscount() {
+        var rawVal = parseFloat($('#modal_discount_amount').val()) || 0;
+        var dtype = $('#modal_discount_type').val();
+        if (rawVal < 0) {
+            rawVal = 0;
+            $('#modal_discount_amount').val(0);
+        }
+
+        var calcDiscount = 0;
+        if (dtype === 'percentage') {
+            if (rawVal > 100) {
+                rawVal = 100;
+                $('#modal_discount_amount').val(100);
+            }
+            calcDiscount = (subtotalAmount * rawVal) / 100;
+        } else {
+            calcDiscount = rawVal;
+        }
+
+        calcDiscount = Math.min(calcDiscount, subtotalAmount);
+        calcDiscount = Math.max(0, calcDiscount);
+
+        var newTotal = Math.max(0, subtotalAmount - calcDiscount);
+        var newDue = Math.max(0, newTotal - amountPaidTotal);
+
+        $('#preview_discount').text('- ₹' + calcDiscount.toFixed(2));
+        $('#preview_grand_total').text('₹' + newTotal.toFixed(2));
+        $('#preview_balance_due').text('₹' + newDue.toFixed(2));
+
+        if (amountPaidTotal > newTotal) {
+            var excess = amountPaidTotal - newTotal;
+            $('#excess_amount_text').text('₹' + excess.toFixed(2));
+            $('#refund_btn_amount').text('₹' + excess.toFixed(2));
+            $('#overpayment_alert_box').removeClass('d-none');
+        } else {
+            $('#overpayment_alert_box').addClass('d-none');
+            $('#issue_refund_chk').prop('checked', false);
+            $('#refund_fields_wrapper').addClass('d-none');
+        }
+    }
+
+    $('#modal_discount_amount, #modal_discount_type').on('input keyup change', recalculateModalDiscount);
+    $('#orderDiscountModal').on('shown.bs.modal', recalculateModalDiscount);
+
+    $('#issue_refund_chk').change(function() {
+        if ($(this).is(':checked')) {
+            $('#refund_fields_wrapper').removeClass('d-none');
+        } else {
+            $('#refund_fields_wrapper').addClass('d-none');
+        }
+    });
     var currentTotalActive = 0;
 
     function updateSelectedCounters() {

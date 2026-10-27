@@ -280,8 +280,9 @@
                 }
                 $sampleTypeString = implode(', ', $sampleTypes);
 
-                $paymentStatus = strtolower($inv->payment_status ?: 'pending');
                 $isUnpaid = ($inv->amount_paid <= 0);
+                $isFullySettled = ($inv->amount_due <= 0 && ($inv->amount_paid > 0 || $inv->total == 0));
+                $paymentStatus = $isFullySettled ? 'paid' : strtolower($inv->payment_status ?: ($isUnpaid ? 'pending' : 'partial'));
                 $statusClass = $paymentStatus === 'paid' ? 'status-paid' : ($paymentStatus === 'partial' ? 'status-partial' : 'status-due');
                 $statusText = $paymentStatus === 'paid' ? 'PAID' : ($paymentStatus === 'partial' ? 'PARTIALLY PAID' : 'PENDING');
 
@@ -527,34 +528,42 @@
 
                         <!-- Right Column: Calculation Totals -->
                         <td style="width: 50%; vertical-align: top; padding-left: 4px;">
+                            @php
+                                $displaySubtotal = (float) $inv->subtotal;
+                                $displayDiscount = max(0, min((float)$inv->discount_amount, $displaySubtotal));
+                                $displayTax = isset($inv->tax_amount) && $inv->tax_amount > 0 ? (float)$inv->tax_amount : 0;
+                                $displayTotal = max(0, (float)$inv->total);
+                                $displayPaid = (float) $inv->amount_paid;
+                                $displayDue = max(0, (float)$inv->amount_due);
+                            @endphp
                             <table class="calculation-table">
                                 <tr>
                                     <td style="width: 55%; color: #444;">Subtotal:</td>
-                                    <td style="width: 45%; font-weight: bold;">{{ $currencySymbol }}{{ number_format($inv->subtotal, 2) }}</td>
+                                    <td style="width: 45%; font-weight: bold;">{{ $currencySymbol }}{{ number_format($displaySubtotal, 2) }}</td>
                                 </tr>
-                                @if($inv->discount_amount > 0)
+                                @if($displayDiscount > 0)
                                     <tr>
                                         <td style="color: #444;">Discount:</td>
-                                        <td style="font-weight: bold; color: #c62828;">- {{ $currencySymbol }}{{ number_format($inv->discount_amount, 2) }}</td>
+                                        <td style="font-weight: bold; color: #c62828;">- {{ $currencySymbol }}{{ number_format($displayDiscount, 2) }}</td>
                                     </tr>
                                 @endif
-                                @if(isset($inv->tax_amount) && $inv->tax_amount > 0)
+                                @if($displayTax > 0)
                                     <tr>
                                         <td style="color: #444;">Tax:</td>
-                                        <td style="font-weight: bold;">+ {{ $currencySymbol }}{{ number_format($inv->tax_amount, 2) }}</td>
+                                        <td style="font-weight: bold;">+ {{ $currencySymbol }}{{ number_format($displayTax, 2) }}</td>
                                     </tr>
                                 @endif
                                 <tr class="grand-total-row">
                                     <td>Grand Total:</td>
-                                    <td>{{ $currencySymbol }}{{ number_format($inv->total, 2) }}</td>
+                                    <td>{{ $currencySymbol }}{{ number_format($displayTotal, 2) }}</td>
                                 </tr>
                                 <tr>
                                     <td style="color: #444;">Amount Received:</td>
-                                    <td style="font-weight: bold; color: #2e7d32;">{{ $currencySymbol }}{{ number_format($inv->amount_paid, 2) }}</td>
+                                    <td style="font-weight: bold; color: #2e7d32;">{{ $currencySymbol }}{{ number_format($displayPaid, 2) }}</td>
                                 </tr>
                                 <tr class="due-row">
                                     <td>Outstanding Balance:</td>
-                                    <td style="color: {{ $inv->amount_due > 0 ? '#b71c1c' : '#000' }}; font-weight: bold;">{{ $currencySymbol }}{{ number_format($inv->amount_due, 2) }}</td>
+                                    <td style="color: {{ $displayDue > 0 ? '#b71c1c' : '#000' }}; font-weight: bold;">{{ $currencySymbol }}{{ number_format($displayDue, 2) }}</td>
                                 </tr>
                             </table>
                         </td>
@@ -590,8 +599,9 @@
                         }
                         $sampleTypeString = implode(', ', $sampleTypes);
 
-                        $paymentStatus = strtolower($inv->payment_status ?: 'pending');
                         $isUnpaid = ($inv->amount_paid <= 0);
+                        $isFullySettled = ($inv->amount_due <= 0 && ($inv->amount_paid > 0 || $inv->total == 0));
+                        $paymentStatus = $isFullySettled ? 'paid' : strtolower($inv->payment_status ?: ($isUnpaid ? 'pending' : 'partial'));
                         $statusClass = $paymentStatus === 'paid' ? 'status-paid' : ($paymentStatus === 'partial' ? 'status-partial' : 'status-due');
                         $statusText = $paymentStatus === 'paid' ? 'PAID' : ($paymentStatus === 'partial' ? 'PARTIALLY PAID' : 'PENDING');
 
@@ -835,34 +845,42 @@
 
                             <!-- Right Column: Calculation Totals -->
                             <td style="width: 50%; vertical-align: top; padding-left: 4px;">
+                                @php
+                                    $displaySubtotal = (float) $inv->subtotal;
+                                    $displayDiscount = max(0, min((float)$inv->discount_amount, $displaySubtotal));
+                                    $displayTax = isset($inv->tax_amount) && $inv->tax_amount > 0 ? (float)$inv->tax_amount : 0;
+                                    $displayTotal = max(0, (float)$inv->total);
+                                    $displayPaid = (float) $inv->amount_paid;
+                                    $displayDue = max(0, (float)$inv->amount_due);
+                                @endphp
                                 <table class="calculation-table">
                                     <tr>
                                         <td style="width: 55%; color: #444;">Subtotal:</td>
-                                        <td style="width: 45%; font-weight: bold;">{{ $currencySymbol }}{{ number_format($inv->subtotal, 2) }}</td>
+                                        <td style="width: 45%; font-weight: bold;">{{ $currencySymbol }}{{ number_format($displaySubtotal, 2) }}</td>
                                     </tr>
-                                    @if($inv->discount_amount > 0)
+                                    @if($displayDiscount > 0)
                                         <tr>
                                             <td style="color: #444;">Discount:</td>
-                                            <td style="font-weight: bold; color: #c62828;">- {{ $currencySymbol }}{{ number_format($inv->discount_amount, 2) }}</td>
+                                            <td style="font-weight: bold; color: #c62828;">- {{ $currencySymbol }}{{ number_format($displayDiscount, 2) }}</td>
                                         </tr>
                                     @endif
-                                    @if(isset($inv->tax_amount) && $inv->tax_amount > 0)
+                                    @if($displayTax > 0)
                                         <tr>
                                             <td style="color: #444;">Tax:</td>
-                                            <td style="font-weight: bold;">+ {{ $currencySymbol }}{{ number_format($inv->tax_amount, 2) }}</td>
+                                            <td style="font-weight: bold;">+ {{ $currencySymbol }}{{ number_format($displayTax, 2) }}</td>
                                         </tr>
                                     @endif
                                     <tr class="grand-total-row">
                                         <td>Grand Total:</td>
-                                        <td>{{ $currencySymbol }}{{ number_format($inv->total, 2) }}</td>
+                                        <td>{{ $currencySymbol }}{{ number_format($displayTotal, 2) }}</td>
                                     </tr>
                                     <tr>
                                         <td style="color: #444;">Amount Received:</td>
-                                        <td style="font-weight: bold; color: #2e7d32;">{{ $currencySymbol }}{{ number_format($inv->amount_paid, 2) }}</td>
+                                        <td style="font-weight: bold; color: #2e7d32;">{{ $currencySymbol }}{{ number_format($displayPaid, 2) }}</td>
                                     </tr>
                                     <tr class="due-row">
                                         <td>Outstanding Balance:</td>
-                                        <td style="color: {{ $inv->amount_due > 0 ? '#b71c1c' : '#000' }}; font-weight: bold;">{{ $currencySymbol }}{{ number_format($inv->amount_due, 2) }}</td>
+                                        <td style="color: {{ $displayDue > 0 ? '#b71c1c' : '#000' }}; font-weight: bold;">{{ $currencySymbol }}{{ number_format($displayDue, 2) }}</td>
                                     </tr>
                                 </table>
                             </td>

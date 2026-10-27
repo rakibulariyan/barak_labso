@@ -114,6 +114,64 @@ class BillingController extends Controller
         return redirect()->back()->with('success', 'Refund issued successfully.');
     }
 
+    // Apply or modify discount on an existing invoice
+    public function applyDiscount(Request $request, $id)
+    {
+        $this->authorize('billing.edit');
+
+        $request->validate([
+            'discount_amount' => 'required|numeric|min:0',
+            'discount_type' => 'required|in:flat,percentage',
+            'reason' => 'required|string|max:255',
+            'issue_refund' => 'nullable|boolean',
+            'refund_method' => 'nullable|in:cash,online',
+            'refund_reference' => 'nullable|string|max:100',
+        ]);
+
+        $invoice = Invoice::with('labOrder')->findOrFail($id);
+        $order = $invoice->labOrder;
+        if (!$order) {
+            return redirect()->back()->with('error', 'Associated test request order record not found.');
+        }
+
+        try {
+            $result = \App\Services\DiscountService::applyDiscountToOrderAndInvoice(
+                $order,
+                (float) $request->discount_amount,
+                $request->discount_type,
+                $request->reason,
+                Auth::id(),
+                $request->boolean('issue_refund'),
+                $request->input('refund_method', 'cash'),
+                $request->input('refund_reference')
+            );
+
+            $msg = "Discount of ₹" . number_format($result['invoice']->discount_amount, 2) . " applied successfully.";
+            if (!empty($result['refund'])) {
+                $msg .= " An overpayment refund of ₹" . number_format($result['refund']->amount, 2) . " was automatically issued.";
+            } elseif ($result['excessPaid'] > 0) {
+                $msg .= " Note: An excess payment of ₹" . number_format($result['excessPaid'], 2) . " exists on this invoice.";
+            }
+
+            return redirect()->back()->with('success', $msg);
+        } catch (\Exception $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+    }
+
+    // Apply discount directly via Order ID
+    public function applyOrderDiscount(Request $request, $id)
+    {
+        $this->authorize('billing.edit');
+
+        $order = \App\Models\LabOrder::with('invoice')->findOrFail($id);
+        if (!$order->invoice) {
+            return redirect()->back()->with('error', 'Invoice record not found for this test request order.');
+        }
+
+        return $this->applyDiscount($request, $order->invoice->id);
+    }
+
     // Generate Plain Lab Copy (Half-A4 size, 2 copies per A4 portrait sheet)
     public function printLabCopy(Request $request, $id)
     {

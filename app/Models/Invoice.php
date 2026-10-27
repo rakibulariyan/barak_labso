@@ -14,6 +14,7 @@ class Invoice extends Model
         'patient_id',
         'subtotal',
         'discount_amount',
+        'discount_type',
         'tax_amount',
         'total',
         'payment_status',
@@ -75,6 +76,11 @@ class Invoice extends Model
         return $this->hasMany(Refund::class);
     }
 
+    public function discountLogs(): HasMany
+    {
+        return $this->hasMany(DiscountLog::class)->latest();
+    }
+
     public function getCalculatedPaidAmountAttribute(): float
     {
         $paid = (float) $this->completedPayments()->sum('amount');
@@ -92,7 +98,7 @@ class Invoice extends Model
         $paid = $this->calculated_paid_amount;
         $total = (float)$this->total;
 
-        if ($paid >= $total && $total > 0) {
+        if ($this->calculated_due_amount <= 0 && ($paid > 0 || $total == 0)) {
             return 'paid';
         } elseif ($paid > 0) {
             return 'partial';

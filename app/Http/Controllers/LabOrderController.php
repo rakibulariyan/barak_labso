@@ -145,12 +145,15 @@ class LabOrderController extends Controller
             $tests = Test::whereIn('id', $request->test_ids)->get();
 
             // 1. Calculate Billing Amounts
-            $totalAmount = $tests->sum('price');
-            $discountAmount = $request->discount_amount;
-            if ($request->discount_type === 'percentage') {
-                $discountAmount = ($totalAmount * $request->discount_amount) / 100;
-            }
-            $netAmount = max(0, $totalAmount - $discountAmount);
+            $totalAmount = (float) $tests->sum('price');
+            $discountCalc = \App\Services\DiscountService::calculate(
+                $totalAmount,
+                $request->discount_type,
+                (float) $request->discount_amount
+            );
+            $discountAmount = $discountCalc['discount_amount'];
+            $discountType = $discountCalc['discount_type'];
+            $netAmount = $discountCalc['net_amount'];
 
             // 2. Generate Sequence Numbers
             $orderNumber = \App\Services\LabOrderService::generateNextOrderNumber();
@@ -177,7 +180,7 @@ class LabOrderController extends Controller
                 'status' => 'pending',
                 'total_amount' => $totalAmount,
                 'discount_amount' => $discountAmount,
-                'discount_type' => $request->discount_type,
+                'discount_type' => $discountType,
                 'net_amount' => $netAmount,
                 'notes' => $request->notes,
                 'created_by' => auth()->id(),
@@ -193,6 +196,7 @@ class LabOrderController extends Controller
                 'patient_id' => $request->patient_id,
                 'subtotal' => $totalAmount,
                 'discount_amount' => $discountAmount,
+                'discount_type' => $discountType,
                 'tax_amount' => 0,
                 'total' => $netAmount,
                 'payment_status' => 'pending',
@@ -365,15 +369,23 @@ class LabOrderController extends Controller
 
             // 3. Recalculate totals
             $currentOrderTests = $order->orderTests()->with('test')->get();
-            $totalAmount = $currentOrderTests->sum(function ($ot) {
+            $totalAmount = (float) $currentOrderTests->sum(function ($ot) {
                 return $ot->test ? (float) $ot->test->price : (float) $ot->price;
             });
 
-            $discountAmount = (float) $request->discount_amount;
-            if ($request->discount_type === 'percentage') {
-                $discountAmount = ($totalAmount * $discountAmount) / 100;
-            }
-            $netAmount = max(0, $totalAmount - $discountAmount);
+            $oldSubtotal = (float) $order->total_amount;
+            $oldDiscount = (float) $order->discount_amount;
+            $oldDiscountType = (string) $order->discount_type;
+            $oldTotal = (float) $order->net_amount;
+
+            $discountCalc = \App\Services\DiscountService::calculate(
+                $totalAmount,
+                $request->discount_type,
+                (float) $request->discount_amount
+            );
+            $discountAmount = $discountCalc['discount_amount'];
+            $discountType = $discountCalc['discount_type'];
+            $netAmount = $discountCalc['net_amount'];
 
             // 4. Update Lab Order
             $order->update([
@@ -384,7 +396,7 @@ class LabOrderController extends Controller
                 'sample_collected_at' => $sampleCollectedAt,
                 'total_amount' => $totalAmount,
                 'discount_amount' => $discountAmount,
-                'discount_type' => $request->discount_type,
+                'discount_type' => $discountType,
                 'net_amount' => $netAmount,
                 'notes' => $request->notes,
             ]);
@@ -392,6 +404,7 @@ class LabOrderController extends Controller
             // 5. Synchronize Invoice & Invoice Items
             if ($order->invoice) {
                 $invoice = $order->invoice;
+                $oldAmountDue = (float) $invoice->amount_due;
 
                 // Sync items
                 if (!empty($toRemove)) {
@@ -409,25 +422,35 @@ class LabOrderController extends Controller
                     }
                 }
 
-                // Reconcile invoice amounts with existing payments
-                $amountPaid = (float) $invoice->payments()->where('status', 'successful')->sum('amount');
-                $amountDue = max(0, $netAmount - $amountPaid);
-
-                $paymentStatus = 'pending';
-                if ($amountPaid >= $netAmount && $netAmount > 0) {
-                    $paymentStatus = 'paid';
-                } elseif ($amountPaid > 0) {
-                    $paymentStatus = 'partial';
-                }
-
                 $invoice->update([
                     'subtotal' => $totalAmount,
                     'discount_amount' => $discountAmount,
+                    'discount_type' => $discountType,
                     'total' => $netAmount,
-                    'amount_paid' => $amountPaid,
-                    'amount_due' => $amountDue,
-                    'payment_status' => $paymentStatus,
                 ]);
+
+                \App\Services\PaymentService::reconcileInvoice($invoice);
+
+                // Log discount change if modified
+                if (abs($oldDiscount - $discountAmount) > 0.001 || $oldDiscountType !== $discountType) {
+                    \App\Models\DiscountLog::create([
+                        'invoice_id' => $invoice->id,
+                        'lab_order_id' => $order->id,
+                        'old_subtotal' => $oldSubtotal,
+                        'new_subtotal' => $totalAmount,
+                        'old_discount_amount' => $oldDiscount,
+                        'new_discount_amount' => $discountAmount,
+                        'old_discount_type' => $oldDiscountType,
+                        'new_discount_type' => $discountType,
+                        'discount_input_value' => (float) $request->discount_amount,
+                        'old_total' => $oldTotal,
+                        'new_total' => $netAmount,
+                        'old_amount_due' => $oldAmountDue,
+                        'new_amount_due' => $invoice->amount_due,
+                        'reason' => 'Order details updated via edit form',
+                        'changed_by' => auth()->id(),
+                    ]);
+                }
             }
 
             // 6. Synchronize Referral Incentives

@@ -154,7 +154,7 @@ class PaymentService
         $netDue = max(0, $total - $netPaid);
 
         $status = 'pending';
-        if ($netPaid >= $total && $total > 0) {
+        if ($netDue <= 0 && ($netPaid > 0 || $total == 0)) {
             $status = 'paid';
         } elseif ($netPaid > 0) {
             $status = 'partial';

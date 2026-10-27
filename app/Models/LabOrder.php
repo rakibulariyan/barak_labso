@@ -95,4 +95,9 @@ class LabOrder extends Model
     {
         return $this->hasMany(Referral::class);
     }
+
+    public function discountLogs(): HasMany
+    {
+        return $this->hasMany(DiscountLog::class)->latest();
+    }
 }

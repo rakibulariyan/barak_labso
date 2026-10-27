@@ -239,6 +239,8 @@ $(document).ready(function() {
         if (discountType === 'percentage') {
             discount = (subtotal * discountAmt) / 100;
         }
+        discount = Math.min(discount, subtotal);
+        discount = Math.max(0, discount);
         
         var total = Math.max(0, subtotal - discount);
         var amtPaid = parseFloat($('#amount_paid').val()) || 0;

@@ -147,14 +147,17 @@ class RegistrationController extends Controller
 
             // 2. Fetch Selected Tests
             $tests = Test::whereIn('id', $request->test_ids)->get();
-            $totalAmount = $tests->sum('price');
+            $totalAmount = (float) $tests->sum('price');
             
-            // Calculate discount
-            $discountAmount = $request->discount_amount;
-            if ($request->discount_type === 'percentage') {
-                $discountAmount = ($totalAmount * $request->discount_amount) / 100;
-            }
-            $netAmount = max(0, $totalAmount - $discountAmount);
+            // Calculate discount authoritatively via DiscountService
+            $discountCalc = \App\Services\DiscountService::calculate(
+                $totalAmount,
+                $request->discount_type,
+                (float) $request->discount_amount
+            );
+            $discountAmount = $discountCalc['discount_amount'];
+            $discountType = $discountCalc['discount_type'];
+            $netAmount = $discountCalc['net_amount'];
 
             // 3. Generate Sequences
             $orderNumber = \App\Services\LabOrderService::generateNextOrderNumber();
@@ -181,7 +184,7 @@ class RegistrationController extends Controller
                 'status' => 'pending',
                 'total_amount' => $totalAmount,
                 'discount_amount' => $discountAmount,
-                'discount_type' => $request->discount_type,
+                'discount_type' => $discountType,
                 'net_amount' => $netAmount,
                 'notes' => $request->notes,
                 'created_by' => auth()->id(),
@@ -197,6 +200,7 @@ class RegistrationController extends Controller
                 'patient_id' => $patient->id,
                 'subtotal' => $totalAmount,
                 'discount_amount' => $discountAmount,
+                'discount_type' => $discountType,
                 'tax_amount' => 0,
                 'total' => $netAmount,
                 'payment_status' => 'pending',
