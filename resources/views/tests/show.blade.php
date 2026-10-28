@@ -831,26 +831,45 @@
                                             <thead class="thead-light">
                                                 <tr>
                                                     <th>Gender</th>
+                                                    <th>Age Group / Category</th>
                                                     <th>Age Min (Years)</th>
                                                     <th>Age Max (Years)</th>
                                                     <th class="text-center">Reference Range</th>
                                                     <th class="text-center">Critical Low</th>
                                                     <th class="text-center">Critical High</th>
+                                                    @can('settings.edit')
+                                                        <th class="text-right" style="width: 90px;">Actions</th>
+                                                    @endcan
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 @forelse($test->referenceRanges as $range)
                                                     <tr>
                                                         <td class="text-uppercase font-weight-bold">{{ $range->gender }}</td>
+                                                        <td>{{ $range->age_group_label ?: '—' }}</td>
                                                         <td>{{ $range->age_min !== null ? $range->age_min : 'Any' }}</td>
                                                         <td>{{ $range->age_max !== null ? $range->age_max : 'Any' }}</td>
                                                         <td class="text-center text-success font-weight-bold">{{ $range->formatted_range }}</td>
                                                         <td class="text-center text-danger font-weight-bold">{{ $range->critical_low !== null ? floatval($range->critical_low) : '—' }}</td>
                                                         <td class="text-center text-danger font-weight-bold">{{ $range->critical_high !== null ? floatval($range->critical_high) : '—' }}</td>
+                                                        @can('settings.edit')
+                                                            <td class="text-right text-nowrap">
+                                                                <button type="button" class="btn btn-xs btn-outline-info mr-1" onclick='editRangeModal({ id: "test-{{ $test->id }}", parameter_name: "{{ addslashes($test->test_name) }}", result_type: "{{ $test->result_type ?: 'numeric' }}", unit: "{{ addslashes($test->unit ?? '') }}" }, @json($range))' title="Edit Range">
+                                                                    <i class="fas fa-edit"></i>
+                                                                </button>
+                                                                <form action="{{ route('tests.delete-range', $range->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this reference range?');">
+                                                                    @csrf
+                                                                    @method('DELETE')
+                                                                    <button type="submit" class="btn btn-xs btn-outline-danger" title="Delete Range">
+                                                                        <i class="fas fa-trash"></i>
+                                                                    </button>
+                                                                </form>
+                                                            </td>
+                                                        @endcan
                                                     </tr>
                                                 @empty
                                                     <tr>
-                                                        <td colspan="6" class="text-center py-3 text-muted small">No ranges configured. Fallback range applies.</td>
+                                                        <td colspan="@can('settings.edit') 8 @else 7 @endcan" class="text-center py-3 text-muted small">No ranges configured. Fallback range applies.</td>
                                                     </tr>
                                                 @endforelse
                                             </tbody>
@@ -889,26 +908,50 @@
                                                 <thead class="thead-light">
                                                     <tr>
                                                         <th>Gender</th>
+                                                        <th>Age Group / Category</th>
                                                         <th>Age Min (Years)</th>
                                                         <th>Age Max (Years)</th>
                                                         <th class="text-center">Reference Range</th>
                                                         <th class="text-center">Critical Low</th>
                                                         <th class="text-center">Critical High</th>
+                                                        @can('settings.edit')
+                                                            <th class="text-right" style="width: 90px;">Actions</th>
+                                                        @endcan
                                                     </tr>
                                                 </thead>
                                                 <tbody>
                                                     @forelse($param->ranges as $range)
                                                         <tr>
                                                             <td class="text-uppercase font-weight-bold">{{ $range->gender }}</td>
+                                                            <td>{{ $range->age_group_label ?: '—' }}</td>
                                                             <td>{{ $range->age_min !== null ? $range->age_min : 'Any' }}</td>
                                                             <td>{{ $range->age_max !== null ? $range->age_max : 'Any' }}</td>
                                                             <td class="text-center text-success font-weight-bold">{{ $range->formatted_range }}</td>
                                                             <td class="text-center text-danger font-weight-bold">{{ $range->critical_low !== null ? floatval($range->critical_low) : '—' }}</td>
                                                             <td class="text-center text-danger font-weight-bold">{{ $range->critical_high !== null ? floatval($range->critical_high) : '—' }}</td>
+                                                            @can('settings.edit')
+                                                                <td class="text-right text-nowrap">
+                                                                    @php
+                                                                        $paramModalArg = $param->parameter_test_id 
+                                                                            ? ['id' => 'test-' . $param->parameter_test_id, 'parameter_name' => $param->parameter_name, 'result_type' => $param->result_type, 'unit' => $param->unit]
+                                                                            : ['id' => $param->id, 'parameter_name' => $param->parameter_name, 'result_type' => $param->result_type, 'unit' => $param->unit];
+                                                                    @endphp
+                                                                    <button type="button" class="btn btn-xs btn-outline-info mr-1" onclick='editRangeModal(@json($paramModalArg), @json($range))' title="Edit Range">
+                                                                        <i class="fas fa-edit"></i>
+                                                                    </button>
+                                                                    <form action="{{ route('tests.delete-range', $range->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this reference range?');">
+                                                                        @csrf
+                                                                        @method('DELETE')
+                                                                        <button type="submit" class="btn btn-xs btn-outline-danger" title="Delete Range">
+                                                                            <i class="fas fa-trash"></i>
+                                                                        </button>
+                                                                    </form>
+                                                                </td>
+                                                            @endcan
                                                         </tr>
                                                     @empty
                                                         <tr>
-                                                            <td colspan="6" class="text-center py-3 text-muted small">No ranges configured. Fallback range applies.</td>
+                                                            <td colspan="@can('settings.edit') 8 @else 7 @endcan" class="text-center py-3 text-muted small">No ranges configured. Fallback range applies.</td>
                                                         </tr>
                                                     @endforelse
                                                 </tbody>
@@ -1486,6 +1529,7 @@
     <div class="modal-dialog modal-lg" role="document">
         <form id="rangeForm" method="POST" action="">
             @csrf
+            <input type="hidden" name="range_id" id="range_id" value="">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title font-weight-bold text-dark" id="rangeModalTitle">Configure Reference Range</h5>
@@ -1496,7 +1540,7 @@
                         <div class="col-md-4">
                             <div class="form-group">
                                 <label class="font-weight-bold">Gender</label>
-                                <select name="gender" class="form-control" required>
+                                <select name="gender" id="range_gender" class="form-control" required>
                                     <option value="all">All / Unspecified</option>
                                     <option value="male">Male</option>
                                     <option value="female">Female</option>
@@ -1506,13 +1550,23 @@
                         <div class="col-md-4">
                             <div class="form-group">
                                 <label class="font-weight-bold">Min Age (Years)</label>
-                                <input type="number" name="age_min" class="form-control" placeholder="0 (Leave empty for any)">
+                                <input type="number" name="age_min" id="range_age_min" class="form-control" placeholder="0 (Leave empty for any)">
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="form-group">
                                 <label class="font-weight-bold">Max Age (Years)</label>
-                                <input type="number" name="age_max" class="form-control" placeholder="120 (Leave empty for any)">
+                                <input type="number" name="age_max" id="range_age_max" class="form-control" placeholder="120 (Leave empty for any)">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-12">
+                            <div class="form-group">
+                                <label class="font-weight-bold">Custom Age Group / Category Label <span class="text-muted font-weight-normal">(Optional)</span></label>
+                                <input type="text" name="age_group_label" id="range_age_group_label" class="form-control" placeholder="e.g. 20–24 years, Premenopausal (&lt;50 years), Postmenopausal (&gt;50 years), PCOS">
+                                <small class="text-muted">Displays this custom label on diagnostic reports (e.g. clinical stages or specific age brackets).</small>
                             </div>
                         </div>
                     </div>
@@ -2045,6 +2099,8 @@
         document.getElementById('rangeForm').action = url;
 
         // Reset fields
+        document.getElementById('range_id').value = '';
+        document.getElementById('range_age_group_label').value = '';
         document.querySelector('#rangeForm select[name="gender"]').value = 'all';
         document.querySelector('#rangeForm input[name="age_min"]').value = '';
         document.querySelector('#rangeForm input[name="age_max"]').value = '';
@@ -2055,6 +2111,42 @@
         document.querySelector('#rangeForm input[name="critical_low"]').value = '';
         document.querySelector('#rangeForm input[name="critical_high"]').value = '';
         document.querySelector('#rangeForm input[name="text_reference"]').value = '';
+
+        // Trigger change to update visibility
+        $('#range_ref_type').trigger('change');
+
+        $('#rangeModal').modal('show');
+    }
+
+    function editRangeModal(param, range) {
+        document.getElementById('rangeModalTitle').innerText = 'Edit Reference Range: ' + param.parameter_name;
+        let url = "{{ route('tests.save-range', ':paramId') }}".replace(':paramId', param.id);
+        document.getElementById('rangeForm').action = url;
+
+        // Set values
+        document.getElementById('range_id').value = range.id || '';
+        document.getElementById('range_gender').value = range.gender || 'all';
+        document.getElementById('range_age_group_label').value = range.age_group_label || '';
+        document.getElementById('range_age_min').value = (range.age_min !== null && range.age_min !== undefined) ? range.age_min : '';
+        document.getElementById('range_age_max').value = (range.age_max !== null && range.age_max !== undefined) ? range.age_max : '';
+        
+        const refType = range.reference_type || 'between';
+        document.getElementById('range_ref_type').value = refType;
+        
+        document.getElementById('range_normal_min').value = (range.normal_min !== null && range.normal_min !== undefined) ? parseFloat(range.normal_min) : '';
+        document.getElementById('range_normal_max').value = (range.normal_max !== null && range.normal_max !== undefined) ? parseFloat(range.normal_max) : '';
+        
+        if (refType === 'less_than' || refType === 'less_than_equal') {
+            document.getElementById('range_single_value').value = (range.normal_max !== null && range.normal_max !== undefined) ? parseFloat(range.normal_max) : '';
+        } else if (refType === 'greater_than' || refType === 'greater_than_equal') {
+            document.getElementById('range_single_value').value = (range.normal_min !== null && range.normal_min !== undefined) ? parseFloat(range.normal_min) : '';
+        } else {
+            document.getElementById('range_single_value').value = '';
+        }
+        
+        document.querySelector('#rangeForm input[name="critical_low"]').value = (range.critical_low !== null && range.critical_low !== undefined) ? parseFloat(range.critical_low) : '';
+        document.querySelector('#rangeForm input[name="critical_high"]').value = (range.critical_high !== null && range.critical_high !== undefined) ? parseFloat(range.critical_high) : '';
+        document.getElementById('range_text_reference').value = range.text_reference || '';
 
         // Trigger change to update visibility
         $('#range_ref_type').trigger('change');

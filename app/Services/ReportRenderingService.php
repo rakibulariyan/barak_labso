@@ -33,7 +33,10 @@ class ReportRenderingService
                 'test.testDepartment',
                 'test.reportSections',
                 'test.matrixColumns',
+                'test.referenceRanges',
                 'results.parameter.reportSection',
+                'results.parameter.referenceRanges',
+                'results.parameter.parameterTest.referenceRanges',
                 'results.matrixColumn',
             ])
             ->get();
@@ -96,7 +99,10 @@ class ReportRenderingService
             'orderTests.test.testDepartment',
             'orderTests.test.reportSections',
             'orderTests.test.matrixColumns',
+            'orderTests.test.referenceRanges',
             'orderTests.results.parameter.reportSection',
+            'orderTests.results.parameter.referenceRanges',
+            'orderTests.results.parameter.parameterTest.referenceRanges',
             'orderTests.results.matrixColumn',
         ])->findOrFail($order->id);
 

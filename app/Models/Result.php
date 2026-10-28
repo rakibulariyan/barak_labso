@@ -122,6 +122,19 @@ class Result extends Model
         return $this->orderTest->test->result_type ?? 'numeric';
     }
 
+    public function getConfiguredRangesAttribute()
+    {
+        if ($this->test_parameter_id && $this->parameter) {
+            return $this->parameter->ranges;
+        }
+
+        if ($this->orderTest && $this->orderTest->test) {
+            return $this->orderTest->test->referenceRanges;
+        }
+
+        return collect();
+    }
+
     public function matchingRange($gender, $age)
     {
         $gender = strtolower(trim($gender ?: 'all'));

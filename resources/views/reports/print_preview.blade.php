@@ -180,13 +180,51 @@
                                     @php
                                         $isBold = $res->isEffectivelyBold($boldAbnormalSetting, $gender, $age);
                                         $resultStyle = $isBold ? 'font-size: 11px; font-weight: bold;' : 'font-size: 11px; font-weight: normal;';
+                                        $ranges = $res->configured_ranges;
+                                        $hasDetailed = $ranges->count() > 1 || $ranges->contains(fn($r) => !empty($r->age_group_label) || $r->gender !== 'all' || $r->age_min !== null || $r->age_max !== null);
                                     @endphp
                                     <tr>
                                         <td style="font-weight: bold; color: #34495e;">{{ $res->parameter->parameter_name }}</td>
                                         <td style="{{ $resultStyle }}">{{ $res->value }}</td>
                                         <td>{{ $res->parameter->unit ?: '-' }}</td>
-                                        <td>{{ $res->normal_range ?? 'N/A' }}</td>
+                                        <td>
+                                            @if(!$hasDetailed)
+                                                {{ $ranges->first()?->formatted_range ?? ($res->normal_range ?? 'N/A') }}
+                                            @elseif($ranges->count() <= 2 && !$ranges->contains(fn($r) => !empty($r->age_group_label)))
+                                                @foreach($ranges as $r)
+                                                    <div>{{ ucfirst($r->gender) }}: {{ $r->formatted_range }}</div>
+                                                @endforeach
+                                            @else
+                                                <span style="font-style: italic; font-size: 10px;">Refer to table below</span>
+                                            @endif
+                                        </td>
                                     </tr>
+                                    @if($hasDetailed)
+                                        <tr>
+                                            <td colspan="4" style="padding: 4px 10px; background: #fafafa;">
+                                                <table class="table table-sm table-bordered mb-0" style="font-size: 9px;">
+                                                    <thead class="thead-light">
+                                                        <tr>
+                                                            <th>Gender / Group</th>
+                                                            <th>Age or Category</th>
+                                                            <th>Reference Range</th>
+                                                            <th>Unit</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach($ranges as $r)
+                                                            <tr>
+                                                                <td>{{ $r->display_gender }}</td>
+                                                                <td>{{ $r->display_age_or_category }}</td>
+                                                                <td style="font-weight: bold;">{{ $r->formatted_range }}</td>
+                                                                <td>{{ $res->parameter->unit ?: '-' }}</td>
+                                                            </tr>
+                                                        @endforeach
+                                                    </tbody>
+                                                </table>
+                                            </td>
+                                        </tr>
+                                    @endif
                                 @endforeach
                             @endforeach
                         </tbody>

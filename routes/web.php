@@ -163,6 +163,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/tests/{id}/parameters', [\App\Http\Controllers\TestController::class, 'addParameter'])->name('tests.add-parameter');
     Route::put('/tests/parameters/{paramId}', [\App\Http\Controllers\TestController::class, 'updateParameter'])->name('tests.update-parameter');
     Route::post('/tests/parameters/{paramId}/ranges', [\App\Http\Controllers\TestController::class, 'saveReferenceRange'])->name('tests.save-range');
+    Route::delete('/tests/ranges/{rangeId}', [\App\Http\Controllers\TestController::class, 'deleteReferenceRange'])->name('tests.delete-range');
     Route::post('/tests/{id}/change-price', [\App\Http\Controllers\TestController::class, 'changePrice'])->name('tests.change-price');
     Route::post('/tests/parameters/reorder', [\App\Http\Controllers\TestController::class, 'reorderParameters'])->name('tests.reorder-parameters');
     Route::post('/tests/parameters/{paramId}/toggle', [\App\Http\Controllers\TestController::class, 'toggleParameterStatus'])->name('tests.toggle-parameter');

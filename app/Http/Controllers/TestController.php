@@ -453,7 +453,9 @@ class TestController extends Controller
         $this->authorize('settings.edit');
 
         $request->validate([
+            'range_id' => 'nullable|integer|exists:reference_ranges,id',
             'gender' => 'required|in:male,female,all',
+            'age_group_label' => 'nullable|string|max:100',
             'age_min' => 'nullable|integer|min:0',
             'age_max' => 'nullable|integer|min:0',
             'reference_type' => 'required|in:between,less_than,less_than_equal,greater_than,greater_than_equal,text',
@@ -468,6 +470,8 @@ class TestController extends Controller
         $normalMin = $request->input('normal_min');
         $normalMax = $request->input('normal_max');
         $textReference = $request->input('text_reference');
+        $ageGroupLabel = $request->filled('age_group_label') ? trim($request->input('age_group_label')) : null;
+        $rangeId = $request->input('range_id');
 
         if ($referenceType === 'between') {
             if ($normalMin !== null && $normalMax !== null && $normalMin > $normalMax) {
@@ -496,48 +500,71 @@ class TestController extends Controller
                 ]);
             }
 
-            ReferenceRange::updateOrCreate(
-                [
-                    'test_id' => $test->id,
-                    'test_parameter_id' => null,
-                    'gender' => $request->input('gender'),
-                    'age_min' => $request->input('age_min'),
-                    'age_max' => $request->input('age_max'),
-                ],
-                [
-                    'reference_type' => $referenceType,
-                    'normal_min' => $normalMin,
-                    'normal_max' => $normalMax,
-                    'critical_low' => $request->input('critical_low'),
-                    'critical_high' => $request->input('critical_high'),
-                    'text_reference' => $textReference,
-                ]
-            );
+            $attributes = [
+                'test_id' => $test->id,
+                'test_parameter_id' => null,
+                'gender' => $request->input('gender'),
+                'age_group_label' => $ageGroupLabel,
+                'age_min' => $request->input('age_min'),
+                'age_max' => $request->input('age_max'),
+                'reference_type' => $referenceType,
+                'normal_min' => $normalMin,
+                'normal_max' => $normalMax,
+                'critical_low' => $request->input('critical_low'),
+                'critical_high' => $request->input('critical_high'),
+                'text_reference' => $textReference,
+            ];
+
+            if ($rangeId) {
+                $range = ReferenceRange::where('id', $rangeId)->where('test_id', $test->id)->firstOrFail();
+                $range->update($attributes);
+            } else {
+                ReferenceRange::create($attributes);
+            }
 
             return redirect()->route('tests.show', $test->id)->with('success', 'Reference range configured successfully.');
         } else {
             $param = TestParameter::findOrFail($paramId);
 
-            ReferenceRange::updateOrCreate(
-                [
-                    'test_id' => null,
-                    'test_parameter_id' => $param->id,
-                    'gender' => $request->input('gender'),
-                    'age_min' => $request->input('age_min'),
-                    'age_max' => $request->input('age_max'),
-                ],
-                [
-                    'reference_type' => $referenceType,
-                    'normal_min' => $normalMin,
-                    'normal_max' => $normalMax,
-                    'critical_low' => $request->input('critical_low'),
-                    'critical_high' => $request->input('critical_high'),
-                    'text_reference' => $textReference,
-                ]
-            );
+            $attributes = [
+                'test_id' => null,
+                'test_parameter_id' => $param->id,
+                'gender' => $request->input('gender'),
+                'age_group_label' => $ageGroupLabel,
+                'age_min' => $request->input('age_min'),
+                'age_max' => $request->input('age_max'),
+                'reference_type' => $referenceType,
+                'normal_min' => $normalMin,
+                'normal_max' => $normalMax,
+                'critical_low' => $request->input('critical_low'),
+                'critical_high' => $request->input('critical_high'),
+                'text_reference' => $textReference,
+            ];
+
+            if ($rangeId) {
+                $range = ReferenceRange::where('id', $rangeId)->where('test_parameter_id', $param->id)->firstOrFail();
+                $range->update($attributes);
+            } else {
+                ReferenceRange::create($attributes);
+            }
 
             return redirect()->route('tests.show', $param->test_id)->with('success', 'Reference range configured successfully.');
         }
+    }
+
+    public function deleteReferenceRange($rangeId)
+    {
+        $this->authorize('settings.edit');
+
+        $range = ReferenceRange::findOrFail($rangeId);
+        $testId = $range->test_id;
+        if (!$testId && $range->parameter) {
+            $testId = $range->parameter->test_id;
+        }
+
+        $range->delete();
+
+        return redirect()->route('tests.show', $testId)->with('success', 'Reference range deleted successfully.');
     }
 
     // Generate and download laboratory test price list as PDF

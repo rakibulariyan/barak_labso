@@ -11,6 +11,7 @@ class ReferenceRange extends Model
         'test_id',
         'test_parameter_id',
         'gender',
+        'age_group_label',
         'age_min',
         'age_max',
         'reference_type',
@@ -52,6 +53,31 @@ class ReferenceRange extends Model
             }
             return $this->text_reference ?: '—';
         }
+    }
+
+    public function getDisplayAgeOrCategoryAttribute(): string
+    {
+        if (!empty($this->age_group_label)) {
+            return $this->age_group_label;
+        }
+
+        if ($this->age_min !== null && $this->age_max !== null) {
+            return "{$this->age_min}–{$this->age_max} years";
+        } elseif ($this->age_min !== null) {
+            return "≥ {$this->age_min} years";
+        } elseif ($this->age_max !== null) {
+            return "≤ {$this->age_max} years";
+        }
+
+        return 'All Ages';
+    }
+
+    public function getDisplayGenderAttribute(): string
+    {
+        if ($this->gender === 'all') {
+            return 'All';
+        }
+        return ucfirst($this->gender);
     }
 
     public function parameter(): BelongsTo
