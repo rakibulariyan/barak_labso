@@ -11,7 +11,7 @@
 <div class="row">
     <!-- Pending Verification -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-warning p-3" onclick="window.location='{{ route('reports.verification') }}'">
+        <a href="{{ route('reports.verification') }}" class="kpi-card gradient-warning p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Pending Verification</span>
@@ -23,12 +23,12 @@
                 <span class="card-stat-change">Requires Verification</span>
                 <span class="card-update-time">Real-time</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Sent Back (Correction) -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-danger p-3" onclick="window.location='{{ route('reports.verification') }}'">
+        <a href="{{ route('reports.verification') }}" class="kpi-card gradient-danger p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Sent Back (Correction)</span>
@@ -40,12 +40,12 @@
                 <span class="card-stat-change">Under Correction</span>
                 <span class="card-update-time">In Progress</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Verified Today -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-success p-3" onclick="window.location='{{ route('reports.index') }}'">
+        <a href="{{ route('reports.index') }}" class="kpi-card gradient-success p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Verified Today</span>
@@ -57,12 +57,12 @@
                 <span class="card-stat-change">Approved Today</span>
                 <span class="card-update-time">Completed</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Reports Released Today -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-primary p-3" onclick="window.location='{{ route('reports.index') }}'">
+        <a href="{{ route('reports.index') }}" class="kpi-card gradient-primary p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Reports Released Today</span>
@@ -74,7 +74,7 @@
                 <span class="card-stat-change">Released Reports</span>
                 <span class="card-update-time">Released Status</span>
             </div>
-        </div>
+        </a>
     </div>
 </div>
 

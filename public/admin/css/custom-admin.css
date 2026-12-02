@@ -866,4 +866,204 @@ select.form-control {
 .payment-status-toggle-btn.active[data-status="partial"] { color: #d97706; }
 .payment-status-toggle-btn.active[data-status="pending"] { color: #dc2626; }
 
+/* ============================================================
+   PWA SAFE-AREA, RESPONSIVE & KEYBOARD ACCESSIBILITY
+   ============================================================ */
+
+html,
+body {
+  overflow-x: hidden;
+}
+
+.wrapper {
+  overflow-x: hidden;
+}
+
+/* Safe-area support for notched mobile devices in standalone mode */
+.main-header.navbar {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  min-height: calc(57px + env(safe-area-inset-top, 0px));
+}
+
+.main-footer {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+.main-sidebar {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Skip to main content link */
+.skip-to-content {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 2000;
+  background: var(--admin-primary);
+  color: #ffffff !important;
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  transition: top 0.15s ease;
+}
+.skip-to-content:focus {
+  top: max(10px, env(safe-area-inset-top, 10px));
+  outline: 3px solid #ffc107;
+  outline-offset: 2px;
+}
+
+/* High-contrast focus indicators (Light & Dark contexts) */
+:focus-visible {
+  outline: 2px solid var(--admin-primary) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(0, 102, 204, 0.22);
+}
+
+.main-sidebar :focus-visible,
+.user-header :focus-visible,
+.btn-primary:focus-visible,
+.btn-success:focus-visible,
+.btn-danger:focus-visible,
+.btn-info:focus-visible,
+.btn-dark:focus-visible,
+.kpi-card:focus-visible {
+  outline: 2px solid #38bdf8 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.35);
+}
+
+.kpi-card {
+  display: block;
+  text-decoration: none !important;
+}
+
+/* Smart PWA Install Button in Header */
+.pwa-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--admin-primary);
+  color: #ffffff !important;
+  border: 1px solid var(--admin-primary);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+  white-space: nowrap;
+}
+.pwa-install-btn:hover:not(:disabled) {
+  background: var(--admin-primary-hover);
+  border-color: var(--admin-primary-hover);
+  color: #ffffff !important;
+}
+.pwa-install-btn:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+@media (max-width: 575.98px) {
+  .main-header.navbar {
+    padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+  }
+  .pwa-install-btn {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+}
+
+/* iOS Safari Install Guide Modal */
+.pwa-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2050;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.pwa-modal-backdrop[hidden] {
+  display: none !important;
+}
+.pwa-modal-dialog {
+  background: #ffffff;
+  color: #1f2937;
+  border-radius: 14px;
+  max-width: 400px;
+  width: 100%;
+  padding: 24px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
+  border: 1px solid #e5e7eb;
+}
+.pwa-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.pwa-modal-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 0;
+}
+.pwa-modal-close {
+  background: transparent;
+  border: none;
+  color: #6b7280;
+  font-size: 1.25rem;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pwa-modal-close:hover {
+  background: #f3f4f6;
+  color: #111827;
+}
+.pwa-ios-steps {
+  padding-left: 20px;
+  margin: 12px 0 20px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #374151;
+}
+.pwa-ios-steps li + li {
+  margin-top: 8px;
+}
+body.pwa-modal-open {
+  overflow: hidden;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pwa-modal-dialog {
+    background: #1e293b;
+    color: #f1f5f9;
+    border-color: #334155;
+  }
+  .pwa-modal-close {
+    color: #94a3b8;
+  }
+  .pwa-modal-close:hover {
+    background: #334155;
+    color: #ffffff;
+  }
+  .pwa-ios-steps {
+    color: #cbd5e1;
+  }
+}
+
+
 

@@ -11,7 +11,7 @@
 <div class="row">
     <!-- Pending Result Entry -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-warning p-3" onclick="window.location='{{ route('results.entry') }}'">
+        <a href="{{ route('results.entry') }}" class="kpi-card gradient-warning p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Pending Result Entry</span>
@@ -23,12 +23,12 @@
                 <span class="card-stat-change">Requires Entry</span>
                 <span class="card-update-time">Real-time</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Correction Requests -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-danger p-3" onclick="window.location='{{ route('results.entry') }}?filter=corrections'">
+        <a href="{{ route('results.entry') }}?filter=corrections" class="kpi-card gradient-danger p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Correction Requests</span>
@@ -40,12 +40,12 @@
                 <span class="card-stat-change">Requires Revision</span>
                 <span class="card-update-time">High Priority</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Submitted For Verification -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-primary p-3" onclick="window.location='{{ route('results.entry') }}'">
+        <a href="{{ route('results.entry') }}" class="kpi-card gradient-primary p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Submitted to Pathologist</span>
@@ -57,12 +57,12 @@
                 <span class="card-stat-change">Awaiting Review</span>
                 <span class="card-update-time">Updated now</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Completed & Verified -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-success p-3" onclick="window.location='{{ route('results.entry') }}'">
+        <a href="{{ route('results.entry') }}" class="kpi-card gradient-success p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Completed & Verified</span>
@@ -74,7 +74,7 @@
                 <span class="card-stat-change">Released Reports</span>
                 <span class="card-update-time">Aggregated</span>
             </div>
-        </div>
+        </a>
     </div>
 </div>
 

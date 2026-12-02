@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.pwa-head')
     <title>@yield('title', 'Dashboard') | {{ \App\Models\Setting::get('site_title') ?: \App\Models\Setting::get('lab_name', 'Barak Lab') }}</title>
 
     @if(\App\Models\Setting::get('lab_favicon'))
@@ -29,6 +30,7 @@
     @stack('styles')
 </head>
 <body class="hold-transition sidebar-mini layout-fixed layout-navbar-fixed layout-footer-fixed">
+<a href="#main-content" class="skip-to-content">Skip to main content</a>
 <div class="wrapper">
 
     <!-- Navbar -->
@@ -36,7 +38,7 @@
         <!-- Left navbar links -->
         <ul class="navbar-nav">
             <li class="nav-item">
-                <a class="nav-link" data-widget="pushmenu" href="#" role="button"><i class="fas fa-bars"></i></a>
+                <a class="nav-link" data-widget="pushmenu" href="#" role="button" aria-label="Toggle navigation sidebar"><i class="fas fa-bars" aria-hidden="true"></i></a>
             </li>
             <li class="nav-item d-none d-sm-inline-block">
                 <a href="{{ route('dashboard') }}" class="nav-link">Home</a>
@@ -44,7 +46,18 @@
         </ul>
 
         <!-- Right navbar links -->
-        <ul class="navbar-nav ml-auto">
+        <ul class="navbar-nav ml-auto align-items-center">
+            <!-- Smart PWA Install Button -->
+            <li class="nav-item d-flex align-items-center mr-2">
+                <button type="button"
+                        class="pwa-install-btn d-none"
+                        data-pwa-install-btn
+                        hidden
+                        aria-label="Install Barak Lab application">
+                    <i class="fas fa-download mr-1" data-pwa-install-icon aria-hidden="true"></i>
+                    <span data-pwa-install-label>Install App</span>
+                </button>
+            </li>
             <!-- Notifications Dropdown Menu -->
             @php
                 $notifications = \App\Models\InAppNotification::where('user_id', Auth::id())
@@ -57,8 +70,8 @@
                     ->count();
             @endphp
             <li class="nav-item dropdown">
-                <a class="nav-link" data-toggle="dropdown" href="#">
-                    <i class="far fa-bell"></i>
+                <a class="nav-link" data-toggle="dropdown" href="#" role="button" aria-label="Notifications{{ $unreadCount > 0 ? ' (' . $unreadCount . ' unread)' : '' }}" aria-haspopup="true" aria-expanded="false">
+                    <i class="far fa-bell" aria-hidden="true"></i>
                     @if($unreadCount > 0)
                         <span class="badge badge-warning navbar-badge">{{ $unreadCount }}</span>
                     @endif
@@ -79,7 +92,7 @@
 
             <!-- User Dropdown Menu -->
             <li class="nav-item dropdown user-menu">
-                <a href="#" class="nav-link dropdown-toggle" data-toggle="dropdown">
+                <a href="#" class="nav-link dropdown-toggle" data-toggle="dropdown" role="button" aria-label="User account menu" aria-haspopup="true" aria-expanded="false">
                     <img src="{{ Auth::user()->employee && Auth::user()->employee->photo ? asset('storage/' . Auth::user()->employee->photo) : 'https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/img/avatar5.png' }}" class="user-image img-circle elevation-2" alt="User Image">
                     <span class="d-none d-md-inline">{{ Auth::user()->name }}</span>
                 </a>
@@ -96,11 +109,11 @@
                     <!-- Menu Footer-->
                     <li class="user-footer">
                         <a href="{{ route('portal.profile') }}" class="btn btn-default btn-flat">Profile</a>
-                        <a href="#" class="btn btn-default btn-flat float-right" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
-                            Sign out
-                        </a>
-                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
+                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-inline float-right">
                             @csrf
+                            <button type="submit" class="btn btn-default btn-flat">
+                                Sign out
+                            </button>
                         </form>
                     </li>
                 </ul>
@@ -196,7 +209,7 @@
         <!-- /.content-header -->
 
         <!-- Main content -->
-        <section class="content">
+        <section class="content" id="main-content" tabindex="-1">
             <div class="container-fluid">
                 <!-- Flash Messages -->
                 @if(session('success'))
@@ -290,6 +303,8 @@
         @endif
     });
 </script>
+@include('partials.pwa-ios-modal')
+<script src="{{ asset('admin/js/pwa-accessibility.js') }}"></script>
 @stack('scripts')
 </body>
 </html>

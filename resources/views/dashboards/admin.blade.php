@@ -13,7 +13,7 @@
 <div class="row">
     <!-- Today's Patients -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-primary p-3" onclick="window.location='{{ route('patients.index') }}'">
+        <a href="{{ route('patients.index') }}" class="kpi-card gradient-primary p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Today's Patients</span>
@@ -25,12 +25,12 @@
                 <span class="card-stat-change">Demographics Intake</span>
                 <span class="card-update-time">Real-time</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Today's Orders -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-success p-3" onclick="window.location='{{ route('orders.index') }}'">
+        <a href="{{ route('orders.index') }}" class="kpi-card gradient-success p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Today's Lab Orders</span>
@@ -42,12 +42,12 @@
                 <span class="card-stat-change">Diagnostics Queue</span>
                 <span class="card-update-time">Just updated</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Today's Cash Collection -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-warning p-3" onclick="window.location='{{ route('invoices.index') }}'">
+        <a href="{{ route('invoices.index') }}" class="kpi-card gradient-warning p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Today's Collection</span>
@@ -59,12 +59,12 @@
                 <span class="card-stat-change">Cash Revenue</span>
                 <span class="card-update-time">Live Status</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Low Stock Alert -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-danger p-3" onclick="window.location='{{ route('inventory.items.index') }}'">
+        <a href="{{ route('inventory.items.index') }}" class="kpi-card gradient-danger p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Low Stock Alerts</span>
@@ -76,7 +76,7 @@
                 <span class="card-stat-change">Requires Attention</span>
                 <span class="card-update-time">Check Inventory</span>
             </div>
-        </div>
+        </a>
     </div>
 </div>
 

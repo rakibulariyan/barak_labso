@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    @include('partials.pwa-head', ['themeColor' => '#020617', 'appleStatusBar' => 'black-translucent'])
     <title>Log In | {{ \App\Models\Setting::get('site_title') ?: \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}</title>
     @if(\App\Models\Setting::get('lab_favicon'))
       <link class="favicon" rel="icon" type="image/png" href="{{ asset('storage/' . \App\Models\Setting::get('lab_favicon')) }}">
@@ -23,6 +24,12 @@
             margin: 0;
             padding: 0;
             box-sizing: border-box;
+        }
+
+        :focus-visible {
+            outline: 2px solid #38BDF8 !important;
+            outline-offset: 2px;
+            box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.3);
         }
 
         body {
@@ -450,9 +457,9 @@
                             </div>
                             <input type="password" name="password" id="passwordInput" class="form-control-custom @error('password') is-invalid @enderror" style="border-radius: 0; border-right: 0;" placeholder="Enter password" required>
                             <div class="input-group-append">
-                                <span class="input-group-text" id="togglePassword">
-                                    <i class="fas fa-eye"></i>
-                                </span>
+                                <button type="button" class="input-group-text" id="togglePassword" aria-label="Show password" aria-pressed="false">
+                                    <i class="fas fa-eye" aria-hidden="true"></i>
+                                </button>
                             </div>
                         </div>
                         @error('password')
@@ -477,7 +484,17 @@
                 </form>
 
                 <div class="login-footer">
-                    &copy; {{ date('Y') }} {{ $authSiteName }}
+                    <div>&copy; {{ date('Y') }} {{ $authSiteName }}</div>
+                    <div class="mt-2">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-info d-none"
+                                data-pwa-install-btn
+                                hidden
+                                aria-label="Install Barak Lab application">
+                            <i class="fas fa-download mr-1" data-pwa-install-icon aria-hidden="true"></i>
+                            <span data-pwa-install-label>Install App</span>
+                        </button>
+                    </div>
                 </div>
 
             </div> <!-- /login-card -->
@@ -680,10 +697,14 @@
             passwordInput.type = 'text';
             icon.classList.remove('fa-eye');
             icon.classList.add('fa-eye-slash');
+            this.setAttribute('aria-pressed', 'true');
+            this.setAttribute('aria-label', 'Hide password');
         } else {
             passwordInput.type = 'password';
             icon.classList.remove('fa-eye-slash');
             icon.classList.add('fa-eye');
+            this.setAttribute('aria-pressed', 'false');
+            this.setAttribute('aria-label', 'Show password');
         }
     });
 
@@ -715,5 +736,7 @@
     });
 </script>
 
+@include('partials.pwa-ios-modal')
+<script src="{{ asset('admin/js/pwa-accessibility.js') }}"></script>
 </body>
 </html>

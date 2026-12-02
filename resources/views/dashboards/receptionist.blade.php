@@ -11,7 +11,7 @@
 <div class="row">
     <!-- Today's Patients -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-primary p-3" onclick="window.location='{{ route('registration.create') }}'">
+        <a href="{{ route('registration.create') }}" class="kpi-card gradient-primary p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Today's Patients</span>
@@ -23,12 +23,12 @@
                 <span class="card-stat-change">Register New</span>
                 <span class="card-update-time">Real-time</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Today's Registrations -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-success p-3" onclick="window.location='{{ route('registration.create') }}'">
+        <a href="{{ route('registration.create') }}" class="kpi-card gradient-success p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Today's Registrations</span>
@@ -40,12 +40,12 @@
                 <span class="card-stat-change">Intake / Billing</span>
                 <span class="card-update-time">Updated now</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Today's Billing -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-warning p-3" onclick="window.location='{{ route('invoices.index') }}'">
+        <a href="{{ route('invoices.index') }}" class="kpi-card gradient-warning p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Today's Total Billing</span>
@@ -57,12 +57,12 @@
                 <span class="card-stat-change">View Invoices</span>
                 <span class="card-update-time">Live Status</span>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Pending Invoices -->
     <div class="col-xl-3 col-md-6 col-12 mb-4">
-        <div class="kpi-card gradient-danger p-3" onclick="window.location='{{ route('invoices.index') }}'">
+        <a href="{{ route('invoices.index') }}" class="kpi-card gradient-danger p-3">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <span class="small font-weight-bold">Pending Payments</span>
@@ -74,7 +74,7 @@
                 <span class="card-stat-change">Collect Balance</span>
                 <span class="card-update-time">Requires Attention</span>
             </div>
-        </div>
+        </a>
     </div>
 </div>
 
