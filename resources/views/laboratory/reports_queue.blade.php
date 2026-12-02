@@ -52,22 +52,29 @@
                         <td class="align-middle text-muted">{{ $report ? $report->released_at->format('d-M-Y H:i') : '-' }}</td>
                         <td class="align-middle text-center">
                             @if($report)
-                                <div class="btn-group">
-                                    <button type="button" class="btn btn-xs btn-primary dropdown-toggle font-weight-bold" data-toggle="dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                                        <i class="fas fa-print mr-1"></i> Print Report
-                                    </button>
-                                    <div class="dropdown-menu dropdown-menu-right shadow-sm" style="font-size: 13px;">
-                                        <a class="dropdown-item py-1" href="{{ route('reports.pdf', $ord->id) }}" target="_blank">
-                                            <i class="fas fa-file-pdf text-danger mr-2" style="width: 16px;"></i> Print All
+                                <div class="d-inline-flex align-items-center">
+                                    @can('results.enter')
+                                        <a href="{{ route('results.edit', $ord->id) }}" class="btn btn-xs btn-warning font-weight-bold mr-1" title="Edit Results">
+                                            <i class="fas fa-edit mr-1"></i> Edit
                                         </a>
-                                        <a class="dropdown-item py-1 btn-custom-print" href="javascript:void(0);"
-                                           data-order-id="{{ $ord->id }}"
-                                           data-order-number="{{ $ord->order_number }}"
-                                           data-patient-name="{{ $ord->patient->name ?? 'Unknown Patient' }}"
-                                           data-fetch-url="{{ route('reports.eligible-tests', $ord->id) }}"
-                                           data-print-url="{{ route('reports.pdf', $ord->id) }}">
-                                            <i class="fas fa-sliders-h text-primary mr-2" style="width: 16px;"></i> Custom Print
-                                        </a>
+                                    @endcan
+                                    <div class="btn-group">
+                                        <button type="button" class="btn btn-xs btn-primary dropdown-toggle font-weight-bold" data-toggle="dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                            <i class="fas fa-print mr-1"></i> Print Report
+                                        </button>
+                                        <div class="dropdown-menu dropdown-menu-right shadow-sm" style="font-size: 13px;">
+                                            <a class="dropdown-item py-1" href="{{ route('reports.pdf', $ord->id) }}" target="_blank">
+                                                <i class="fas fa-file-pdf text-danger mr-2" style="width: 16px;"></i> Print All
+                                            </a>
+                                            <a class="dropdown-item py-1 btn-custom-print" href="javascript:void(0);"
+                                               data-order-id="{{ $ord->id }}"
+                                               data-order-number="{{ $ord->order_number }}"
+                                               data-patient-name="{{ $ord->patient->name ?? 'Unknown Patient' }}"
+                                               data-fetch-url="{{ route('reports.eligible-tests', $ord->id) }}"
+                                               data-print-url="{{ route('reports.pdf', $ord->id) }}">
+                                                <i class="fas fa-sliders-h text-primary mr-2" style="width: 16px;"></i> Custom Print
+                                            </a>
+                                        </div>
                                     </div>
                                 </div>
                             @else

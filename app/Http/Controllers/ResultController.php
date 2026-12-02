@@ -181,13 +181,6 @@ class ResultController extends Controller
                     return redirect()->route('orders.show', $order->id)->with('error', 'This Test Request has been cancelled.');
                 }
 
-                if (in_array($order->status, ['released', 'verified'])) {
-                    if (auth()->user()->hasPermission('reports.view') || auth()->user()->hasRole('admin')) {
-                        return redirect()->route('reports.pdf', $order->id);
-                    }
-                    return redirect()->route('orders.show', $order->id)->with('info', 'This Test Request has already been verified and released.');
-                }
-
                 $activeTests = $order->orderTests->where('result_status', '!=', 'cancelled');
                 $structuredTests = $activeTests->filter(function($ot) {
                     return $ot->test && $ot->test->test_type !== 'manual_external';
@@ -408,8 +401,8 @@ class ResultController extends Controller
             return redirect()->route('results.entry')->with('error', 'Test Request not found.');
         }
 
-        if (in_array($order->status, ['released', 'cancelled', 'verified'])) {
-            return redirect()->route('orders.show', $order->id)->with('error', 'Results cannot be entered for a ' . $order->status . ' request.');
+        if ($order->status === 'cancelled') {
+            return redirect()->route('orders.show', $order->id)->with('error', 'Results cannot be entered for a cancelled request.');
         }
 
         $request->validate([
