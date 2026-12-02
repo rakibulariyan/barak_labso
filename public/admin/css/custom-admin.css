@@ -601,39 +601,107 @@ select.form-control {
 /* ====================
    DASHBOARD KPI & GRADIENTS STYLING
    ==================== */
+a.kpi-card,
 .kpi-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 134px;
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.1);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   cursor: pointer;
-  border: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
   color: #ffffff !important;
+  text-decoration: none !important;
   margin-bottom: 1.5rem;
 }
+a.kpi-card:hover,
+a.kpi-card:focus,
+a.kpi-card:active,
+a.kpi-card:visited,
 .kpi-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.14);
+  color: #ffffff !important;
+  text-decoration: none !important;
 }
-.gradient-primary { background: linear-gradient(135deg, #0066cc, #004d99) !important; color: white !important; }
-.gradient-success { background: linear-gradient(135deg, #28a745, #1e7e34) !important; color: white !important; }
-.gradient-warning { background: linear-gradient(135deg, #f39c12, #d35400) !important; color: white !important; }
-.gradient-danger { background: linear-gradient(135deg, #dc3545, #bd2130) !important; color: white !important; }
+.kpi-card h1,
+.kpi-card h2,
+.kpi-card h3,
+.kpi-card h4,
+.kpi-card p,
+.kpi-card span,
+.kpi-card small,
+.kpi-card i {
+  color: inherit;
+}
+a.kpi-card.gradient-primary,
+.kpi-card.gradient-primary,
+.card.gradient-primary,
+.gradient-primary {
+  background-color: #0056b3 !important;
+  background-image: linear-gradient(135deg, #0066cc, #004494) !important;
+  color: #ffffff !important;
+}
+a.kpi-card.gradient-success,
+.kpi-card.gradient-success,
+.card.gradient-success,
+.gradient-success {
+  background-color: #1e7e34 !important;
+  background-image: linear-gradient(135deg, #28a745, #19692c) !important;
+  color: #ffffff !important;
+}
+a.kpi-card.gradient-warning,
+.kpi-card.gradient-warning,
+.card.gradient-warning,
+.gradient-warning {
+  background-color: #b54700 !important;
+  background-image: linear-gradient(135deg, #d96b08, #a84300) !important;
+  color: #ffffff !important;
+}
+a.kpi-card.gradient-danger,
+.kpi-card.gradient-danger,
+.card.gradient-danger,
+.gradient-danger {
+  background-color: #bd2130 !important;
+  background-image: linear-gradient(135deg, #dc3545, #a71d2a) !important;
+  color: #ffffff !important;
+}
 
-.kpi-icon {
-  opacity: 0.3;
+.kpi-card .kpi-icon {
+  opacity: 0.45;
+  color: #ffffff !important;
 }
-.card-stat-change {
+.kpi-card .border-top {
+  border-top-color: rgba(255, 255, 255, 0.22) !important;
+}
+.kpi-card .card-stat-change {
   font-size: 11px;
-  padding: 2px 6px;
+  padding: 2px 8px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.2);
-  font-weight: bold;
-  color: #ffffff;
+  background: rgba(255, 255, 255, 0.22);
+  font-weight: 700;
+  color: #ffffff !important;
 }
-.card-update-time {
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.7);
+.kpi-card .card-update-time {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+.card-kpi .text-white-50 {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+
+@media (forced-colors: active) {
+  a.kpi-card,
+  .kpi-card,
+  .card.card-kpi {
+    forced-color-adjust: auto;
+    border: 2px solid ButtonText !important;
+    background: Canvas !important;
+    color: CanvasText !important;
+  }
 }
 
 /* Today's Operational Summary Small Cards */
@@ -938,11 +1006,6 @@ body {
   outline: 2px solid #38bdf8 !important;
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.35);
-}
-
-.kpi-card {
-  display: block;
-  text-decoration: none !important;
 }
 
 /* Smart PWA Install Button in Header */

@@ -26,7 +26,7 @@
     <!-- SweetAlert2 -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
     <!-- Centralized Theme Overrides -->
-    <link rel="stylesheet" href="{{ asset('admin/css/custom-admin.css') }}">
+    <link rel="stylesheet" href="{{ asset('admin/css/custom-admin.css') }}?v={{ filemtime(public_path('admin/css/custom-admin.css')) }}">
     @stack('styles')
 </head>
 <body class="hold-transition sidebar-mini layout-fixed layout-navbar-fixed layout-footer-fixed">
