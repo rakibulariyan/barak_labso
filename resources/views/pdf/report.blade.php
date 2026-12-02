@@ -264,13 +264,15 @@
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 6px;
-            page-break-inside: auto;
+            page-break-inside: avoid;
+            break-inside: avoid;
         }
         .results-table thead {
             display: table-header-group;
         }
         .results-table tbody tr {
             page-break-inside: avoid;
+            break-inside: avoid;
         }
         .results-table th {
             background-color: #f2f2f2;
@@ -316,12 +318,44 @@
         .page-block {
             margin-bottom: 14px;
             page-break-inside: avoid;
+            break-inside: avoid;
         }
         .page-block.force-break {
             page-break-before: always;
+            break-before: page;
         }
         .page-block.large-profile {
             page-break-inside: auto;
+            break-inside: auto;
+        }
+        .page-block.large-profile .results-table {
+            page-break-inside: auto;
+            break-inside: auto;
+        }
+        .page-block.compact-profile {
+            margin-bottom: 8px;
+        }
+        .page-block.compact-profile .test-header {
+            margin-top: 4px;
+            margin-bottom: 3px;
+            padding-bottom: 2px;
+            font-size: 11px;
+        }
+        .page-block.compact-profile .results-table {
+            margin-bottom: 3px;
+        }
+        .page-block.compact-profile .results-table th {
+            padding: 3px 6px;
+            font-size: 9.5px;
+        }
+        .page-block.compact-profile .results-table td {
+            padding: 2.5px 6px;
+            font-size: 9.5px;
+            line-height: 1.2;
+        }
+        .page-block.compact-profile .section-header-row td {
+            padding: 3px 6px;
+            font-size: 9px;
         }
         .comments-box {
             border: 1px solid #cccccc;
@@ -516,63 +550,128 @@
         // 2. Calculate printable height per A4 page in points (210mm x 297mm = 595.28pt x 841.89pt)
         $totalA4HeightPt = 841.89;
         $printablePageHeight = $totalA4HeightPt - (($pageMarginTopMm + $bottomOffsetMm) * 2.83465);
+        // Reserve a small safety buffer for DomPDF sub-pixel rounding
+        $effectivePageHeight = max(200, $printablePageHeight - 10);
 
-        $footerHeightPt = !empty($comment) ? 95 : 55;
+        $footerHeightPt = 105;
+        if (!empty($comment)) {
+            $footerHeightPt += 30 + (max(1, (int)ceil(mb_strlen((string)$comment) / 85)) * 13);
+        }
+
+        $estimateBlockHeight = function(array $otList, bool $isSingleGroup, bool $compact = false) use ($getRangeDetails): float {
+            $headerPt = $compact ? 20.0 : 28.0;
+            $theadPt = $compact ? 16.0 : 21.0;
+            $rowBasePt = $compact ? 14.5 : 20.0;
+            $wrapLinePt = $compact ? 10.0 : 12.0;
+            $sectionPt = $compact ? 16.0 : 21.0;
+            $bottomMarginPt = $compact ? 10.0 : 16.0;
+
+            $contentPt = 0.0;
+            foreach ($otList as $ot) {
+                $reportType = $ot->test->report_type ?? 'standard';
+                if (!$isSingleGroup && $reportType === 'matrix') {
+                    $numSections = $ot->test->reportSections ? $ot->test->reportSections->count() : 0;
+                    $antigenCount = max(1, $ot->results->pluck('test_parameter_id')->unique()->count());
+                    $contentPt += ($numSections * $sectionPt) + ($antigenCount * ($compact ? 16.0 : 21.0));
+                } else {
+                    $seenSections = [];
+                    if ($ot->results->isEmpty()) {
+                        $contentPt += $rowBasePt;
+                    } else {
+                        foreach ($ot->results as $res) {
+                            $sec = $res->display_section ?? '';
+                            if (!$isSingleGroup && $sec !== '' && !isset($seenSections[$sec])) {
+                                $seenSections[$sec] = true;
+                                $contentPt += $sectionPt;
+                            }
+
+                            $nameText = (string)($res->display_name ?: ($ot->test->test_name ?? ''));
+                            $nameExtraLines = max(0, (int)ceil(mb_strlen($nameText) / 36) - 1);
+
+                            $defaultUnit = $isSingleGroup ? ($ot->test->unit ?? '') : ($res->parameter?->unit ?? ($ot->test->unit ?? ''));
+                            $rangeInfo = $getRangeDetails($res, $defaultUnit);
+
+                            $rangeExtraLines = 0;
+                            if (!$rangeInfo['has_detailed_table']) {
+                                $plainRange = trim(strip_tags($rangeInfo['cell_html']));
+                                $rangeExtraLines = max(0, (int)ceil(mb_strlen($plainRange) / 24) - 1);
+                            } elseif (substr_count($rangeInfo['cell_html'], '<div') > 1) {
+                                $rangeExtraLines = 1;
+                            }
+
+                            $rowPt = $rowBasePt + (max($nameExtraLines, $rangeExtraLines) * $wrapLinePt);
+                            if ($rangeInfo['has_detailed_table']) {
+                                $rowPt += ($compact ? 22.0 : 26.0) + ($rangeInfo['sorted_ranges']->count() * ($compact ? 11.0 : 13.0));
+                            }
+                            $contentPt += $rowPt;
+                        }
+                    }
+                }
+
+                if (!empty($ot->comments)) {
+                    $commentLines = max(1, (int)ceil(mb_strlen((string)$ot->comments) / 85));
+                    $contentPt += 12.0 + ($commentLines * 11.0);
+                }
+            }
+
+            return $headerPt + $theadPt + $contentPt + $bottomMarginPt;
+        };
 
         // 3. Build atomic report blocks with calculated height
         $reportBlocks = [];
         foreach ($departmentGroups as $deptKey => $deptGroup) {
             // Single tests group in this department
             if (!empty($deptGroup['single_tests'])) {
-                $totalRows = 0;
-                $extraRangeHeight = 0;
-                foreach ($deptGroup['single_tests'] as $ot) {
-                    $totalRows += max(1, $ot->results->count());
-                    foreach ($ot->results as $res) {
-                        $rangeInfo = $getRangeDetails($res, $ot->test->unit ?? '');
-                        if ($rangeInfo['has_detailed_table']) {
-                            $extraRangeHeight += 16 + ($rangeInfo['sorted_ranges']->count() * 12);
-                        }
-                    }
+                $normalHeight = $estimateBlockHeight($deptGroup['single_tests'], true, false);
+                $isCompact = false;
+                $isOversized = false;
+                $finalHeight = $normalHeight;
+
+                if ($normalHeight > $effectivePageHeight) {
+                    $compactHeight = $estimateBlockHeight($deptGroup['single_tests'], true, true);
+                    $isCompact = true;
+                    $finalHeight = $compactHeight;
+                    $isOversized = ($compactHeight > $effectivePageHeight);
                 }
-                $blockHeight = 30 + 25 + ($totalRows * 22) + $extraRangeHeight + 14;
+
                 $reportBlocks[] = [
                     'type' => 'single_tests_group',
                     'department_name' => $deptGroup['department_name'],
                     'tests' => $deptGroup['single_tests'],
-                    'height' => $blockHeight,
-                    'is_large' => ($blockHeight > ($printablePageHeight * 0.85)),
+                    'height' => $finalHeight,
+                    'is_compact' => $isCompact,
+                    'is_large' => $isOversized,
                 ];
             }
 
-            // Profile tests in this department
+            // Profile / parameterized / matrix tests in this department
             foreach ($deptGroup['profile_tests'] as $ot) {
                 $reportType = $ot->test->report_type ?? 'standard';
-                $numRows = max(1, $ot->results->count());
-                $numSections = $ot->test->reportSections ? $ot->test->reportSections->count() : 0;
-                $extraRangeHeight = 0;
-                if ($reportType !== 'matrix') {
-                    foreach ($ot->results as $res) {
-                        $rangeInfo = $getRangeDetails($res, $res->parameter?->unit ?? ($ot->test->unit ?? ''));
-                        if ($rangeInfo['has_detailed_table']) {
-                            $extraRangeHeight += 16 + ($rangeInfo['sorted_ranges']->count() * 12);
-                        }
-                    }
+                $normalHeight = $estimateBlockHeight([$ot], false, false);
+                $isCompact = false;
+                $isOversized = false;
+                $finalHeight = $normalHeight;
+
+                if ($normalHeight > $effectivePageHeight) {
+                    $compactHeight = $estimateBlockHeight([$ot], false, true);
+                    $isCompact = true;
+                    $finalHeight = $compactHeight;
+                    $isOversized = ($compactHeight > $effectivePageHeight);
                 }
-                $blockHeight = 30 + 25 + ($numSections * 22) + ($numRows * 22) + $extraRangeHeight + 14;
 
                 $reportBlocks[] = [
                     'type' => 'profile_test',
                     'order_test' => $ot,
                     'report_type' => $reportType,
-                    'height' => $blockHeight,
-                    'is_large' => ($blockHeight > ($printablePageHeight * 0.85)),
+                    'height' => $finalHeight,
+                    'is_compact' => $isCompact,
+                    'is_large' => $isOversized,
                 ];
             }
         }
 
         // 4. Page-Packing: evaluate available space & mark atomic page breaks
-        $currentAvailableSpace = $printablePageHeight;
+        $currentAvailableSpace = $effectivePageHeight;
 
         foreach ($reportBlocks as $index => &$block) {
             $neededHeight = $block['height'];
@@ -580,18 +679,17 @@
                 $neededHeight += $footerHeightPt;
             }
 
-            if ($neededHeight <= $currentAvailableSpace) {
+            if ($block['is_large']) {
+                // Oversized test gets its own dedicated page(s); never mix with preceding or following tests
+                $block['page_break_before'] = ($index > 0);
+                $currentAvailableSpace = 0;
+            } elseif ($neededHeight <= $currentAvailableSpace) {
                 $block['page_break_before'] = false;
                 $currentAvailableSpace -= $block['height'];
             } else {
-                // If it doesn't fit on current page and can fit cleanly on next page (or not first item)
-                if ($index > 0 && ($block['height'] <= $printablePageHeight || !$block['is_large'])) {
-                    $block['page_break_before'] = true;
-                    $currentAvailableSpace = $printablePageHeight - $block['height'];
-                } else {
-                    $block['page_break_before'] = false;
-                    $currentAvailableSpace = 0;
-                }
+                // Does not fit on current page: move the entire block to the next page
+                $block['page_break_before'] = ($index > 0);
+                $currentAvailableSpace = max(0, $effectivePageHeight - $block['height']);
             }
         }
         unset($block);
@@ -600,7 +698,7 @@
     <!-- Render Blocks with Content-Aware Page Distribution -->
     @foreach($reportBlocks as $block)
         @if($block['type'] === 'single_tests_group')
-            <div class="page-block {{ $block['page_break_before'] ? 'force-break' : '' }} {{ $block['is_large'] ? 'large-profile' : '' }}">
+            <div class="page-block {{ $block['page_break_before'] ? 'force-break' : '' }} {{ $block['is_compact'] ? 'compact-profile' : '' }} {{ $block['is_large'] ? 'large-profile' : '' }}">
                 <div class="test-header">
                     {{ strtoupper($block['department_name']) }}
                 </div>
@@ -679,7 +777,7 @@
                 $hasCodeInName = !empty($testCode) && stripos($testName, $testCode) !== false;
                 $displayHeading = $hasCodeInName || empty($testCode) ? $testName : "{$testName} ({$testCode})";
             @endphp
-            <div class="page-block {{ $block['page_break_before'] ? 'force-break' : '' }} {{ $block['is_large'] ? 'large-profile' : '' }}">
+            <div class="page-block {{ $block['page_break_before'] ? 'force-break' : '' }} {{ $block['is_compact'] ? 'compact-profile' : '' }} {{ $block['is_large'] ? 'large-profile' : '' }}">
                 <div class="test-header">
                     {{ $displayHeading }}
                     @if(!empty($ot->test->method))
@@ -725,9 +823,14 @@
                                     <td style="text-align: center; font-size: 10px; color: #000000;">{{ $param->sort_order ?? '—' }}</td>
                                     <td style="font-weight: bold; font-size: 10.5px; color: #000000;">{{ $param->parameter_name }}</td>
                                     @foreach($matrixCols as $col)
-                                        @php $cellVal = $matrixMap[$pid][$col->id] ?? ''; @endphp
+                                        @php
+                                            $cellVal = $matrixMap[$pid][$col->id] ?? '';
+                                            if ($cellVal !== '') {
+                                                $cellVal = str_replace("\u{2212}", '-', $cellVal);
+                                            }
+                                        @endphp
                                         <td style="text-align: center; font-size: 12px; font-weight: bold; color: #000000;">
-                                            {{ $cellVal ?: '—' }}
+                                            {{ $cellVal !== '' ? $cellVal : '-' }}
                                         </td>
                                     @endforeach
                                 </tr>

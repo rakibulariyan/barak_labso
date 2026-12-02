@@ -181,4 +181,99 @@ class ReleasedReportEditTest extends TestCase
             'status' => 'released',
         ]);
     }
+
+    public function test_widal_matrix_report_normalizes_unicode_minus_to_ascii_dash(): void
+    {
+        $dept = TestDepartment::firstOrCreate(['code' => 'SER'], ['name' => 'Serology', 'is_active' => true]);
+
+        $widal = Test::create([
+            'test_department_id' => $dept->id,
+            'test_code' => 'WIDAL-SM-' . uniqid(),
+            'test_name' => 'WIDAL TEST (WIDAL-SM)',
+            'test_type' => 'profile',
+            'report_type' => 'matrix',
+            'price' => 300,
+            'is_active' => true,
+        ]);
+
+        $col1 = \App\Models\MatrixColumn::create(['test_id' => $widal->id, 'header_name' => '1:20', 'display_order' => 1]);
+        $col2 = \App\Models\MatrixColumn::create(['test_id' => $widal->id, 'header_name' => '1:160', 'display_order' => 2]);
+
+        $param = \App\Models\TestParameter::create([
+            'test_id' => $widal->id,
+            'parameter_name' => 'S. typhi O',
+            'result_type' => 'text',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $order = LabOrder::create([
+            'order_number' => 'ORD-WIDAL-' . uniqid(),
+            'patient_id' => $this->patient->id,
+            'status' => 'released',
+            'total_amount' => 300,
+            'net_amount' => 300,
+            'created_by' => $this->adminUser->id,
+        ]);
+
+        $ot = OrderTest::create([
+            'lab_order_id' => $order->id,
+            'test_id' => $widal->id,
+            'price' => 300,
+            'status' => 'completed',
+            'result_status' => 'verified',
+        ]);
+
+        Result::create([
+            'order_test_id' => $ot->id,
+            'test_parameter_id' => $param->id,
+            'matrix_column_id' => $col1->id,
+            'value' => '+',
+            'flag' => 'normal',
+        ]);
+
+        // Legacy stored Unicode minus U+2212
+        Result::create([
+            'order_test_id' => $ot->id,
+            'test_parameter_id' => $param->id,
+            'matrix_column_id' => $col2->id,
+            'value' => "\u{2212}",
+            'flag' => 'normal',
+        ]);
+
+        $report = Report::create([
+            'lab_order_id' => $order->id,
+            'version' => 1,
+            'status' => 'released',
+            'verified_by' => $this->adminUser->id,
+            'verified_at' => now(),
+            'released_by' => $this->adminUser->id,
+            'released_at' => now(),
+        ]);
+
+        $html = view('pdf.report', [
+            'order' => LabOrder::with([
+                'patient',
+                'referralPartner',
+                'secondaryReferralPartner',
+                'collectionCentre',
+                'orderTests.test.testDepartment',
+                'orderTests.test.reportSections',
+                'orderTests.test.matrixColumns',
+                'orderTests.test.referenceRanges',
+                'orderTests.results.parameter.reportSection',
+                'orderTests.results.parameter.referenceRanges',
+                'orderTests.results.parameter.parameterTest.referenceRanges',
+                'orderTests.results.matrixColumn',
+            ])->find($order->id),
+            'report' => $report,
+            'version' => 1,
+            'pathologist' => $this->adminUser,
+            'comment' => null,
+            'headerStyle' => null,
+        ])->render();
+
+        $this->assertStringNotContainsString("\u{2212}", $html);
+        $this->assertMatchesRegularExpression('/<td[^>]*>\s*-\s*<\/td>/', $html);
+    }
 }

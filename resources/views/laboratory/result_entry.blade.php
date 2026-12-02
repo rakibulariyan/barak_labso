@@ -283,8 +283,8 @@
                                                             class="btn btn-sm matrix-btn-pos {{ $cellValue === '+' ? 'btn-success active' : 'btn-outline-secondary' }}"
                                                             data-value="+" tabindex="0">+</button>
                                                     <button type="button"
-                                                            class="btn btn-sm matrix-btn-neg {{ $cellValue === '−' ? 'btn-danger active' : 'btn-outline-secondary' }}"
-                                                            data-value="−" tabindex="0">−</button>
+                                                            class="btn btn-sm matrix-btn-neg {{ in_array($cellValue, ['-', '−'], true) ? 'btn-danger active' : 'btn-outline-secondary' }}"
+                                                            data-value="-" tabindex="0">-</button>
                                                 </div>
                                             @else
                                                 <span class="text-muted small">N/A</span>
