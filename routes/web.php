@@ -159,6 +159,7 @@ Route::middleware('auth')->group(function () {
 
     // Tests Master
     Route::get('/tests/download-prices', [\App\Http\Controllers\TestController::class, 'downloadPriceList'])->name('tests.download-prices');
+    Route::get('/tests/export-excel', [\App\Http\Controllers\TestController::class, 'exportPriceListExcel'])->name('tests.export-excel');
     Route::resource('tests', \App\Http\Controllers\TestController::class);
     Route::post('/tests/{id}/parameters', [\App\Http\Controllers\TestController::class, 'addParameter'])->name('tests.add-parameter');
     Route::put('/tests/parameters/{paramId}', [\App\Http\Controllers\TestController::class, 'updateParameter'])->name('tests.update-parameter');

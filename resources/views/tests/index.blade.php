@@ -4,15 +4,36 @@
 
 @section('content')
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
+    <div class="d-flex justify-content-between align-items-center flex-wrap mb-4">
+        <div class="mb-2 mb-sm-0">
             <h1 class="h3 mb-0 text-gray-800 font-weight-bold">Tests</h1>
             <p class="text-muted mb-0">Manage laboratory tests, pricing, parameters, and reference ranges.</p>
         </div>
-        <div>
-            <a href="{{ route('tests.download-prices') }}" class="btn btn-outline-success btn-custom mr-2">
-                <i class="fas fa-download mr-2"></i> Download Price List
-            </a>
+        <div class="d-flex align-items-center flex-wrap">
+            <div class="dropdown mr-2">
+                <button type="button"
+                        class="btn btn-outline-success btn-custom dropdown-toggle"
+                        id="exportPriceListDropdown"
+                        data-toggle="dropdown"
+                        aria-haspopup="true"
+                        aria-expanded="false">
+                    <i class="fas fa-download mr-2" aria-hidden="true"></i> Export
+                </button>
+                <div class="dropdown-menu dropdown-menu-right shadow border-0 py-1" aria-labelledby="exportPriceListDropdown" style="min-width: 190px;">
+                    <a class="dropdown-item d-flex align-items-center py-2 js-export-link"
+                       data-base-href="{{ route('tests.download-prices') }}"
+                       href="{{ route('tests.download-prices', array_filter(['search' => $search, 'status' => $status])) }}">
+                        <i class="fas fa-file-pdf text-danger mr-2" aria-hidden="true"></i>
+                        <span>Export as PDF</span>
+                    </a>
+                    <a class="dropdown-item d-flex align-items-center py-2 js-export-link"
+                       data-base-href="{{ route('tests.export-excel') }}"
+                       href="{{ route('tests.export-excel', array_filter(['search' => $search, 'status' => $status])) }}">
+                        <i class="fas fa-file-excel text-success mr-2" aria-hidden="true"></i>
+                        <span>Export as Excel</span>
+                    </a>
+                </div>
+            </div>
             @can('settings.edit')
                 <a href="{{ route('tests.create') }}" id="openAddTestModalBtn" class="btn btn-primary btn-custom">
                     <i class="fas fa-plus mr-2" aria-hidden="true"></i> Add Test
@@ -228,6 +249,14 @@ $(document).ready(function() {
                 newUrl.searchParams.set('per_page', perPage);
                 newUrl.searchParams.set('page', page);
                 window.history.replaceState({}, '', newUrl);
+
+                // Keep Export PDF & Excel links in sync with active search/status filters
+                document.querySelectorAll('.js-export-link').forEach(function(link) {
+                    const exportUrl = new URL(link.getAttribute('data-base-href'), window.location.origin);
+                    if (query) exportUrl.searchParams.set('search', query);
+                    if (status) exportUrl.searchParams.set('status', status);
+                    link.setAttribute('href', exportUrl.toString());
+                });
             },
             error: function() {
                 tableWrapper.css('opacity', '1');

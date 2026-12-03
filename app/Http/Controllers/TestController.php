@@ -588,17 +588,106 @@ class TestController extends Controller
     }
 
     // Generate and download laboratory test price list as PDF
-    public function downloadPriceList()
+    public function downloadPriceList(Request $request)
     {
         $this->authorize('settings.view');
 
-        $departments = \App\Models\TestDepartment::where('is_active', true)->with(['tests' => function ($q) {
-            $q->where('is_active', true)->orderBy('test_name');
-        }])->orderBy('name')->get();
+        $data = $this->getPriceListExportData($request);
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.price_list', compact('departments'))->setPaper('a4', 'portrait');
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.price_list', $data)->setPaper('a4', 'portrait');
 
-        return $pdf->download('Getwell_Diagnostic_Centre_Price_List.pdf');
+        return $pdf->download($data['filePrefix'] . '.pdf');
+    }
+
+    // Generate and download laboratory test price list as Excel (.xlsx)
+    public function exportPriceListExcel(Request $request)
+    {
+        $this->authorize('settings.view');
+
+        $data = $this->getPriceListExportData($request);
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Exports\TestPriceListExport(
+                tests: $data['tests'],
+                labName: $data['labName'],
+                exportDate: $data['exportDate'],
+                currencySymbol: $data['currencySymbol'],
+                filterSummary: $data['filterSummary'],
+            ),
+            $data['filePrefix'] . '.xlsx'
+        );
+    }
+
+    private function getPriceListExportData(Request $request): array
+    {
+        $search = trim((string) $request->input('search', ''));
+        $status = $request->input('status');
+
+        $query = Test::query()->with('testDepartment');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('test_code', 'like', "%{$search}%")
+                  ->orWhere('test_name', 'like', "%{$search}%");
+            });
+        }
+
+        if ($status === 'inactive') {
+            $query->where('is_active', false);
+        } elseif ($status === 'all') {
+            // Include both active and inactive when explicitly requested
+        } else {
+            // Default to active tests (preserving previous price list behavior)
+            $query->where('is_active', true);
+        }
+
+        $tests = $query->get()->sortBy([
+            fn ($a, $b) => strcmp($a->testDepartment->name ?? 'General', $b->testDepartment->name ?? 'General'),
+            fn ($a, $b) => strcmp($a->test_name, $b->test_name),
+        ])->values();
+
+        $rawShortCode = (string) \App\Models\Setting::get('lab_short_name', '');
+        $sanitizedShortCode = strtoupper((string) preg_replace('/[^A-Za-z0-9_-]/', '', trim($rawShortCode)));
+        if ($sanitizedShortCode === '') {
+            $sanitizedShortCode = 'LAB';
+        }
+
+        $exportDate = date('Y-m-d');
+        $filePrefix = "{$sanitizedShortCode}_Price_List_{$exportDate}";
+
+        $filterParts = [];
+        if ($search !== '') {
+            $filterParts[] = "Search: \"{$search}\"";
+        }
+        if ($status === 'inactive') {
+            $filterParts[] = 'Status: Inactive';
+        } elseif ($status === 'active') {
+            $filterParts[] = 'Status: Active';
+        }
+
+        $logoDataUri = null;
+        $labLogo = \App\Models\Setting::get('lab_logo');
+        if ($labLogo) {
+            $logoPath = storage_path('app/public/' . ltrim($labLogo, '/'));
+            if (is_file($logoPath)) {
+                $mime = mime_content_type($logoPath) ?: 'image/png';
+                $logoDataUri = 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($logoPath));
+            }
+        }
+
+        return [
+            'tests' => $tests,
+            'labName' => (string) \App\Models\Setting::get('lab_name', 'Barak Pathology Lab'),
+            'labAddress' => (string) \App\Models\Setting::get('lab_address', ''),
+            'labPhone' => (string) \App\Models\Setting::get('lab_phone', ''),
+            'labEmail' => (string) \App\Models\Setting::get('lab_email', ''),
+            'currencySymbol' => (string) \App\Models\Setting::get('currency_symbol', '₹'),
+            'logoDataUri' => $logoDataUri,
+            'exportDate' => $exportDate,
+            'generatedAt' => date('d-M-Y H:i'),
+            'filterSummary' => empty($filterParts) ? null : implode(', ', $filterParts),
+            'filePrefix' => $filePrefix,
+        ];
     }
 
     public function addSection(Request $request, $id)
