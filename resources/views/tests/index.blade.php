@@ -143,10 +143,13 @@
 <div class="modal fade test-master-modal test-master-modal-xl" id="viewTestModal" tabindex="-1" role="dialog" aria-labelledby="viewTestModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl" role="document">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 0.75rem;">
-            <div class="modal-header border-bottom">
-                <h5 class="modal-title font-weight-bold text-dark text-truncate pr-2" id="viewTestModalTitle">
-                    <i class="fas fa-flask text-info mr-2" aria-hidden="true"></i>Test Details
-                </h5>
+            <div class="modal-header border-bottom align-items-center">
+                <div class="d-flex align-items-center flex-wrap pr-2" style="min-width: 0;">
+                    <h5 class="modal-title font-weight-bold text-dark text-truncate" id="viewTestModalTitle">
+                        <i class="fas fa-flask text-info mr-2" aria-hidden="true"></i>Test Details
+                    </h5>
+                    <span id="viewTestModalStatus" class="ml-2"></span>
+                </div>
                 <div class="d-flex align-items-center ml-auto">
                     <a href="#" id="viewTestExternalLink" class="btn btn-sm btn-outline-secondary mr-2" title="Open in full page" aria-label="Open test in full page">
                         <i class="fas fa-external-link-alt" aria-hidden="true"></i>
@@ -405,14 +408,28 @@ $(document).ready(function() {
     const viewIframe = document.getElementById('viewTestIframe');
     const viewLoading = document.getElementById('viewTestLoading');
     const viewTitle = document.getElementById('viewTestModalTitle');
+    const viewStatus = document.getElementById('viewTestModalStatus');
     const viewExternalLink = document.getElementById('viewTestExternalLink');
+
+    function renderViewModalStatus(isActive) {
+        if (!viewStatus) return;
+        if (isActive === null || isActive === undefined) {
+            viewStatus.innerHTML = '';
+            return;
+        }
+        viewStatus.innerHTML = isActive
+            ? '<span class="badge badge-pill badge-success-soft px-3 py-1 font-weight-bold" style="font-size: 0.85rem;">● Active</span>'
+            : '<span class="badge badge-pill badge-danger-soft px-3 py-1 font-weight-bold" style="font-size: 0.85rem;">● Inactive</span>';
+    }
 
     $(document).on('click', '.js-view-test-btn', function(e) {
         e.preventDefault();
         const url = $(this).data('test-url') || $(this).attr('href');
         const title = $(this).data('test-title') || 'Test Details';
+        const activeAttr = $(this).attr('data-test-active');
 
         viewTitle.innerHTML = '<i class="fas fa-flask text-info mr-2" aria-hidden="true"></i>' + $('<div>').text(title).html();
+        renderViewModalStatus(activeAttr !== undefined ? activeAttr === '1' : null);
         viewExternalLink.setAttribute('href', url);
         viewIframe.style.display = 'none';
         viewLoading.style.display = 'flex';
@@ -438,6 +455,7 @@ $(document).ready(function() {
         }
         viewLoading.style.display = 'flex';
         viewTitle.innerHTML = '<i class="fas fa-flask text-info mr-2" aria-hidden="true"></i>Test Details';
+        renderViewModalStatus(null);
     });
 
     window.addEventListener('message', function(event) {
@@ -448,6 +466,9 @@ $(document).ready(function() {
             window.performSearch(currentPage, null, true);
         } else if (event.data.type === 'testMasterTitle' && event.data.title) {
             viewTitle.innerHTML = '<i class="fas fa-flask text-info mr-2" aria-hidden="true"></i>' + $('<div>').text(event.data.title).html();
+            if (typeof event.data.isActive === 'boolean') {
+                renderViewModalStatus(event.data.isActive);
+            }
         } else if (event.data.type === 'testMasterModalEscape') {
             if (viewModal.hasClass('show')) {
                 viewModal.modal('hide');

@@ -45,6 +45,7 @@ class TestMasterModalTest extends TestCase
         $response->assertOk();
         $response->assertSee('id="addTestModal"', false);
         $response->assertSee('id="viewTestModal"', false);
+        $response->assertSee('id="viewTestModalStatus"', false);
         $response->assertSee('id="openAddTestModalBtn"', false);
         $response->assertSee('id="summaryTotalTests"', false);
         $response->assertSee('id="summaryActiveTests"', false);
@@ -104,8 +105,16 @@ class TestMasterModalTest extends TestCase
 
         $modalResponse->assertOk();
         $modalResponse->assertDontSee('class="main-sidebar', false);
+        $modalResponse->assertDontSee('Manage test parameters, normal ranges, price history, and report templates.');
         $modalResponse->assertSee('data-test-modal-heading', false);
+        $modalResponse->assertSee('data-test-modal-active', false);
         $modalResponse->assertSee('testMasterUpdated', false);
+
+        $standaloneResponse = $this->actingAs($this->adminUser)
+            ->get(route('tests.show', $test->id));
+        $standaloneResponse->assertOk();
+        $standaloneResponse->assertSee('Manage test parameters, normal ranges, price history, and report templates.');
+        $standaloneResponse->assertSee('Back to Test List');
 
         $createFallback = $this->actingAs($this->adminUser)->get(route('tests.create'));
         $createFallback->assertOk();

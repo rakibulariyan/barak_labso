@@ -7,25 +7,29 @@
 
 @section('content')
 <div class="container-fluid">
-    <!-- Breadcrumbs -->
-    <div class="mb-4">
-        @unless($isModalEmbed)
+    @if($isModalEmbed)
+        <div class="d-none"
+             data-test-modal-heading="{{ $test->test_name }} ({{ $test->test_code }})"
+             data-test-modal-active="{{ $test->is_active ? '1' : '0' }}"></div>
+    @else
+        <!-- Breadcrumbs -->
+        <div class="mb-4">
             <a href="{{ route('tests.index') }}" class="text-muted"><i class="fas fa-arrow-left mr-2"></i> Back to Test List</a>
-        @endunless
-        <div class="d-flex justify-content-between align-items-center {{ $isModalEmbed ? '' : 'mt-2' }}">
-            <div>
-                <h1 class="h3 mb-0 text-gray-800 font-weight-bold" data-test-modal-heading="{{ $test->test_name }} ({{ $test->test_code }})">{{ $test->test_name }} ({{ $test->test_code }})</h1>
-                <p class="text-muted mb-0">Manage test parameters, normal ranges, price history, and report templates.</p>
-            </div>
-            <div>
-                @if($test->is_active)
-                    <span class="badge badge-pill badge-success-soft px-3 py-2 font-weight-bold" style="font-size: 0.95rem;">● Active</span>
-                @else
-                    <span class="badge badge-pill badge-danger-soft px-3 py-2 font-weight-bold" style="font-size: 0.95rem;">● Inactive</span>
-                @endif
+            <div class="d-flex justify-content-between align-items-center mt-2">
+                <div>
+                    <h1 class="h3 mb-0 text-gray-800 font-weight-bold">{{ $test->test_name }} ({{ $test->test_code }})</h1>
+                    <p class="text-muted mb-0">Manage test parameters, normal ranges, price history, and report templates.</p>
+                </div>
+                <div>
+                    @if($test->is_active)
+                        <span class="badge badge-pill badge-success-soft px-3 py-2 font-weight-bold" style="font-size: 0.95rem;">● Active</span>
+                    @else
+                        <span class="badge badge-pill badge-danger-soft px-3 py-2 font-weight-bold" style="font-size: 0.95rem;">● Inactive</span>
+                    @endif
+                </div>
             </div>
         </div>
-    </div>
+    @endif
 
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm mb-4" role="alert" style="border-radius: 0.5rem;">

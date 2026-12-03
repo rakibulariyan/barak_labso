@@ -49,6 +49,7 @@
                                    class="btn btn-sm btn-info btn-custom px-2 js-view-test-btn"
                                    data-test-url="{{ route('tests.show', $test->id) }}"
                                    data-test-title="{{ $test->test_name }} ({{ $test->test_code }})"
+                                   data-test-active="{{ $test->is_active ? '1' : '0' }}"
                                    title="View / Edit Test">
                                     <i class="fas fa-eye mr-1" aria-hidden="true"></i> View
                                 </a>

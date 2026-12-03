@@ -90,13 +90,14 @@
             }
         });
 
-        // Notify parent of loaded test title so the modal header stays in sync
+        // Notify parent of loaded test title and status so the modal header stays in sync
         if (window.parent && window.parent !== window) {
             const titleEl = document.querySelector('[data-test-modal-heading]');
             if (titleEl) {
                 window.parent.postMessage({
                     type: 'testMasterTitle',
                     title: titleEl.getAttribute('data-test-modal-heading'),
+                    isActive: titleEl.getAttribute('data-test-modal-active') === '1',
                     testUrl: window.location.pathname
                 }, window.location.origin);
             }
