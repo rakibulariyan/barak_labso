@@ -45,8 +45,12 @@
                         </td>
                         <td class="text-right text-nowrap">
                             <div class="btn-group btn-group-sm">
-                                <a href="{{ route('tests.show', $test->id) }}" class="btn btn-sm btn-info btn-custom px-2" title="View / Edit Test">
-                                    <i class="fas fa-eye mr-1"></i> View
+                                <a href="{{ route('tests.show', $test->id) }}"
+                                   class="btn btn-sm btn-info btn-custom px-2 js-view-test-btn"
+                                   data-test-url="{{ route('tests.show', $test->id) }}"
+                                   data-test-title="{{ $test->test_name }} ({{ $test->test_code }})"
+                                   title="View / Edit Test">
+                                    <i class="fas fa-eye mr-1" aria-hidden="true"></i> View
                                 </a>
                                 @can('settings.edit')
                                     <form action="{{ route('tests.destroy', $test->id) }}" method="POST" class="d-inline ml-1" onsubmit="return confirm('Are you sure you want to delete or deactivate test {{ addslashes($test->test_name) }}? Unreferenced tests will be permanently removed; referenced tests will be safely deactivated.');">

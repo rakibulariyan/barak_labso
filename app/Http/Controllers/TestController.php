@@ -45,15 +45,27 @@ class TestController extends Controller
             ->withQueryString();
 
         if ($request->ajax() || $request->input('ajax') == 1) {
-            return view('tests.partials.table', compact('tests'))->render();
+            $html = view('tests.partials.table', compact('tests'))->render();
+
+            if ($request->input('with_summary') == 1) {
+                return response()->json([
+                    'html' => $html,
+                    'totalTests' => Test::count(),
+                    'activeTests' => Test::where('is_active', true)->count(),
+                    'inactiveTests' => Test::where('is_active', false)->count(),
+                ]);
+            }
+
+            return $html;
         }
 
         // Calculate summary cards
         $totalTests = Test::count();
         $activeTests = Test::where('is_active', true)->count();
         $inactiveTests = Test::where('is_active', false)->count();
+        $departments = \App\Models\TestDepartment::where('is_active', true)->orderBy('name')->get();
 
-        return view('tests.index', compact('tests', 'search', 'status', 'totalTests', 'activeTests', 'inactiveTests'));
+        return view('tests.index', compact('tests', 'search', 'status', 'totalTests', 'activeTests', 'inactiveTests', 'departments'));
     }
 
     public function create()
@@ -102,6 +114,14 @@ class TestController extends Controller
 
             return $test;
         });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Test created successfully.',
+                'test' => $test,
+            ], 201);
+        }
 
         return redirect()->route('tests.show', $test->id)->with('success', 'Test created successfully.');
     }

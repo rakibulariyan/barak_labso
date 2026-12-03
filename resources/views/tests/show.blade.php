@@ -1,4 +1,7 @@
-@extends('layouts.app')
+@php
+    $isModalEmbed = request()->boolean('modal') || request()->header('Sec-Fetch-Dest') === 'iframe';
+@endphp
+@extends($isModalEmbed ? 'layouts.modal' : 'layouts.app')
 
 @section('title', $test->test_name . ' | Test Master')
 
@@ -6,10 +9,12 @@
 <div class="container-fluid">
     <!-- Breadcrumbs -->
     <div class="mb-4">
-        <a href="{{ route('tests.index') }}" class="text-muted"><i class="fas fa-arrow-left mr-2"></i> Back to Test List</a>
-        <div class="d-flex justify-content-between align-items-center mt-2">
+        @unless($isModalEmbed)
+            <a href="{{ route('tests.index') }}" class="text-muted"><i class="fas fa-arrow-left mr-2"></i> Back to Test List</a>
+        @endunless
+        <div class="d-flex justify-content-between align-items-center {{ $isModalEmbed ? '' : 'mt-2' }}">
             <div>
-                <h1 class="h3 mb-0 text-gray-800 font-weight-bold">{{ $test->test_name }} ({{ $test->test_code }})</h1>
+                <h1 class="h3 mb-0 text-gray-800 font-weight-bold" data-test-modal-heading="{{ $test->test_name }} ({{ $test->test_code }})">{{ $test->test_name }} ({{ $test->test_code }})</h1>
                 <p class="text-muted mb-0">Manage test parameters, normal ranges, price history, and report templates.</p>
             </div>
             <div>
