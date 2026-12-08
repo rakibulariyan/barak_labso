@@ -132,6 +132,7 @@ class DynamicLetterheadAndQrReportTest extends TestCase
         Setting::set('report_header_enabled', '1', 'reports', 'text');
         Setting::set('report_footer_enabled', '1', 'reports', 'text');
         Setting::set('report_show_qr_code', '1', 'reports', 'text');
+        Setting::set('report_qr_caption', 'Scan for Report', 'reports', 'text');
         Setting::set('report_online_access_enabled', '1', 'reports', 'text');
         Setting::set('report_show_signature', '1', 'reports', 'text');
         Setting::set('report_signature_enabled', '1', 'reports', 'text');
@@ -147,7 +148,7 @@ class DynamicLetterheadAndQrReportTest extends TestCase
 
         $this->assertStringContainsString('Barak Advanced Pathology &amp; Diagnostics Centre', $html);
         $this->assertStringContainsString('REG/LAB/2026/0099', $html);
-        $this->assertStringContainsString('Scan to View &amp; Download Report', $html);
+        $this->assertStringContainsString('Scan for Report', $html);
         $this->assertStringContainsString('Dr. A. K. Sharma', $html);
         $this->assertStringContainsString('MBBS, MD (Pathology)', $html);
         $this->assertStringContainsString('SMC-45678', $html);
@@ -171,9 +172,26 @@ class DynamicLetterheadAndQrReportTest extends TestCase
         ])->render();
 
         $this->assertStringNotContainsString('REG/LAB/2026/0099', $htmlDisabled);
-        $this->assertStringNotContainsString('Scan to View &amp; Download Report', $htmlDisabled);
+        $this->assertStringNotContainsString('Scan for Report', $htmlDisabled);
         $this->assertStringNotContainsString('Authorized Signatory', $htmlDisabled);
         $this->assertStringNotContainsString('*** END OF REPORT ***', $htmlDisabled);
+
+        // Doctor name & designation still render when signature image is disabled
+        Setting::set('report_show_signature', '1', 'reports', 'text');
+        Setting::set('report_sig_show_image', '0', 'reports', 'text');
+        Setting::set('report_signature_enabled', '0', 'reports', 'text');
+        $htmlDocOnly = view('pdf.report', [
+            'order' => $this->order->fresh(['patient', 'orderTests.test.testDepartment', 'orderTests.results']),
+            'report' => $this->report,
+            'version' => 1,
+            'pathologist' => $this->adminUser,
+            'comment' => null,
+            'headerStyle' => 'letterhead_report',
+        ])->render();
+
+        $this->assertStringContainsString('Dr. A. K. Sharma', $htmlDocOnly);
+        $this->assertStringContainsString('Consultant Pathologist', $htmlDocOnly);
+        $this->assertStringNotContainsString('alt="Signature"', $htmlDocOnly);
     }
 
     public function test_qr_code_creates_version_bound_token_and_enforces_online_access_and_amendment_invalidation(): void

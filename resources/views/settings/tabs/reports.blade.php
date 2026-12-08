@@ -369,11 +369,11 @@
                     <div class="row">
                         @php
                             $footerSwitches = [
-                                ['key' => 'report_footer_show_contact', 'label' => 'Show Footer Contact Info', 'class' => 'dynamic-ftr-ctrl'],
-                                ['key' => 'report_footer_show_accent_line', 'label' => 'Show Footer Accent Line', 'class' => 'dynamic-ftr-ctrl'],
-                                ['key' => 'report_footer_show_disclaimer', 'label' => 'Show Medical Disclaimer', 'class' => ''],
-                                ['key' => 'report_footer_show_page_number', 'label' => 'Show Page Numbering', 'class' => ''],
-                                ['key' => 'report_footer_show_end_of_report', 'label' => 'Show End of Report Indicator', 'class' => ''],
+                                ['key' => 'report_footer_show_contact', 'label' => 'Show Footer Contact Info', 'class' => 'dynamic-ftr-ctrl', 'default' => '0'],
+                                ['key' => 'report_footer_show_accent_line', 'label' => 'Show Footer Accent Line', 'class' => 'dynamic-ftr-ctrl', 'default' => '1'],
+                                ['key' => 'report_footer_show_disclaimer', 'label' => 'Show Medical Disclaimer', 'class' => '', 'default' => '1'],
+                                ['key' => 'report_footer_show_page_number', 'label' => 'Show Page Numbering', 'class' => '', 'default' => '1'],
+                                ['key' => 'report_footer_show_end_of_report', 'label' => 'Show End of Report Indicator', 'class' => '', 'default' => '1'],
                             ];
                         @endphp
                         @foreach($footerSwitches as $sw)
@@ -382,7 +382,7 @@
                                     <span class="small font-weight-bold text-dark">{{ $sw['label'] }}</span>
                                     <div class="custom-control custom-switch mb-0">
                                         <input type="hidden" name="{{ $sw['key'] }}_present" value="1">
-                                        <input type="checkbox" class="custom-control-input live-preview-trigger {{ $sw['class'] }}" id="{{ $sw['key'] }}" name="{{ $sw['key'] }}" value="1" {{ \App\Models\Setting::get($sw['key'], '1') == '1' ? 'checked' : '' }}>
+                                        <input type="checkbox" class="custom-control-input live-preview-trigger {{ $sw['class'] }}" id="{{ $sw['key'] }}" name="{{ $sw['key'] }}" value="1" {{ \App\Models\Setting::get($sw['key'], $sw['default']) == '1' ? 'checked' : '' }}>
                                         <label class="custom-control-label" for="{{ $sw['key'] }}"></label>
                                     </div>
                                 </div>
@@ -429,7 +429,7 @@
                     <div class="row">
                         <div class="col-md-5 mb-2">
                             <label for="report_qr_caption" class="form-label-custom">QR Code Caption</label>
-                            <input type="text" name="report_qr_caption" id="report_qr_caption" class="form-control form-control-custom live-preview-trigger" value="{{ \App\Models\Setting::get('report_qr_caption', 'Scan to View & Download Report') }}" maxlength="100">
+                            <input type="text" name="report_qr_caption" id="report_qr_caption" class="form-control form-control-custom live-preview-trigger" value="{{ \App\Models\Setting::get('report_qr_caption', 'Scan for Report') }}" maxlength="100">
                         </div>
                         <div class="col-md-3 mb-2">
                             <label for="report_qr_caption_position" class="form-label-custom">Caption Layout</label>
@@ -441,7 +441,7 @@
                         </div>
                         <div class="col-md-2 mb-2">
                             <label for="report_qr_size" class="form-label-custom">Size (mm)</label>
-                            <input type="number" name="report_qr_size" id="report_qr_size" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_qr_size', '25') }}" min="15" max="45">
+                            <input type="number" name="report_qr_size" id="report_qr_size" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_qr_size', '21') }}" min="15" max="45">
                         </div>
                         <div class="col-md-2 mb-2">
                             <label for="report_qr_validity_hours" class="form-label-custom">Hours</label>
@@ -482,6 +482,7 @@
                     <div class="row">
                         @php
                             $sigSwitches = [
+                                ['key' => 'report_sig_show_image', 'label' => 'Show Signature Image'],
                                 ['key' => 'report_sig_show_name', 'label' => 'Show Doctor Name'],
                                 ['key' => 'report_sig_show_qualification', 'label' => 'Show Qualification'],
                                 ['key' => 'report_sig_show_designation', 'label' => 'Show Designation'],
@@ -546,7 +547,7 @@
                         </div>
                         <div class="col-sm-4 mb-2">
                             <label for="report_logo_size" class="form-label-custom">Logo Size (mm)</label>
-                            <input type="number" name="report_logo_size" id="report_logo_size" class="form-control form-control-custom dynamic-hdr-ctrl" value="{{ \App\Models\Setting::get('report_logo_size', '16') }}" min="10" max="28">
+                            <input type="number" name="report_logo_size" id="report_logo_size" class="form-control form-control-custom dynamic-hdr-ctrl" value="{{ \App\Models\Setting::get('report_logo_size', '21') }}" min="10" max="28">
                         </div>
                         <div class="col-sm-4 mb-2">
                             <label for="report_header_height" class="form-label-custom">Built-in Header (mm)</label>
@@ -554,7 +555,7 @@
                         </div>
                         <div class="col-sm-4 mb-2">
                             <label for="report_footer_height" class="form-label-custom">Built-in Footer (mm)</label>
-                            <input type="number" name="report_footer_height" id="report_footer_height" class="form-control form-control-custom dynamic-ftr-ctrl" value="{{ \App\Models\Setting::get('report_footer_height', '15') }}" min="8" max="30">
+                            <input type="number" name="report_footer_height" id="report_footer_height" class="form-control form-control-custom dynamic-ftr-ctrl" value="{{ \App\Models\Setting::get('report_footer_height', '12') }}" min="8" max="30">
                         </div>
                         <div class="col-sm-3 mb-0">
                             <label for="print_top_offset_rep" class="form-label-custom">Top Margin (mm)</label>
@@ -674,15 +675,17 @@
                                 <div id="pv-qr-block" class="text-center" style="font-size: 7.5px;">
                                     <i class="fas fa-qrcode fa-2x text-dark"></i>
                                     <div id="pv-qr-caption" class="mt-1 font-weight-bold" style="max-width: 82px; line-height: 1.1;">
-                                        {{ \App\Models\Setting::get('report_qr_caption', 'Scan to View & Download Report') }}
+                                        {{ \App\Models\Setting::get('report_qr_caption', 'Scan for Report') }}
                                     </div>
                                 </div>
                                 <div id="pv-sig-block" class="text-right" style="font-size: 8px;">
-                                    @if($sigPreview)
-                                        <img src="{{ asset('storage/' . $sigPreview) }}" alt="Signature" style="max-height: 26px; max-width: 80px; object-fit: contain;"><br>
-                                    @else
-                                        <div class="text-muted font-italic">[ Signature ]</div>
-                                    @endif
+                                    <div id="pv-sig-img-wrap">
+                                        @if($sigPreview)
+                                            <img src="{{ asset('storage/' . $sigPreview) }}" alt="Signature" style="max-height: 26px; max-width: 80px; object-fit: contain;"><br>
+                                        @else
+                                            <div class="text-muted font-italic">[ Signature ]</div>
+                                        @endif
+                                    </div>
                                     <div id="pv-sig-name" class="font-weight-bold">{{ \App\Models\Setting::get('signatory_name', 'Dr. Authorized Signatory') }}</div>
                                     <div id="pv-sig-qual" class="text-muted">{{ \App\Models\Setting::get('signatory_qualification', 'MBBS, MD (Pathology)') }}</div>
                                     <div id="pv-sig-desig" class="text-muted">{{ \App\Models\Setting::get('signatory_designation', 'Consultant Pathologist') }}</div>
@@ -788,10 +791,11 @@ $(function() {
 
         var qrVisible = $('#report_show_qr_code').is(':checked') && $('#report_online_access_enabled').is(':checked');
         $('#pv-qr-block').toggleClass('d-none', !qrVisible);
-        $('#pv-qr-caption').text($('#report_qr_caption').val() || 'Scan to View & Download Report');
+        $('#pv-qr-caption').text($('#report_qr_caption').val() || 'Scan for Report');
 
         var sigVisible = $('#report_show_signature').is(':checked');
         $('#pv-sig-block').toggleClass('d-none', !sigVisible);
+        $('#pv-sig-img-wrap').toggleClass('d-none', !$('#report_sig_show_image').is(':checked'));
         $('#pv-sig-name').toggleClass('d-none', !$('#report_sig_show_name').is(':checked'));
         $('#pv-sig-qual').toggleClass('d-none', !$('#report_sig_show_qualification').is(':checked'));
         $('#pv-sig-desig').toggleClass('d-none', !$('#report_sig_show_designation').is(':checked'));
