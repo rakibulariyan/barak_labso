@@ -628,6 +628,17 @@ $(document).ready(function() {
                     icon: 'success',
                     title: response.message || 'Configurations saved successfully.'
                 });
+
+                if (response.warnings && response.warnings.length > 0) {
+                    var $warnBox = $('#reportUploadWarnings');
+                    if ($warnBox.length) {
+                        $warnBox.html('<i class="fas fa-exclamation-triangle mr-1"></i> ' + response.warnings.join('<br>')).removeClass('d-none');
+                    } else {
+                        Swal.fire({ icon: 'warning', title: 'Image Quality Notice', html: response.warnings.join('<br>') });
+                    }
+                } else {
+                    $('#reportUploadWarnings').addClass('d-none').empty();
+                }
             },
             error: function(xhr) {
                 var errorMsg = 'Failed to save configurations. Please verify inputs.';

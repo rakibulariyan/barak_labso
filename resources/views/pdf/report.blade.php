@@ -40,14 +40,54 @@
         $ftrShowPageNo = \App\Models\Setting::get('report_footer_show_page_number', '1') == '1';
         $ftrShowEndOfReport = \App\Models\Setting::get('report_footer_show_end_of_report', '1') == '1';
 
-        // Appearance
+        // Appearance & Template
+        $selectedTemplate = \App\Models\Setting::get('report_letterhead_template', 'corporate_medical');
         $headerAccentColor = \App\Models\Setting::get('report_header_accent_color', '#0f4c81') ?: '#0f4c81';
-        $headerBgColor = \App\Models\Setting::get('report_header_bg_color', '#ffffff') ?: '#ffffff';
+        $headerBgColor = $selectedTemplate === 'minimal_medical'
+            ? '#ffffff'
+            : (\App\Models\Setting::get('report_header_bg_color', '#ffffff') ?: '#ffffff');
+        $headerTextColor = \App\Models\Setting::get('report_header_text_color', '#0f172a') ?: '#0f172a';
         $footerAccentColor = \App\Models\Setting::get('report_footer_accent_color', '#0f4c81') ?: '#0f4c81';
-        $footerBgColor = \App\Models\Setting::get('report_footer_bg_color', '#ffffff') ?: '#ffffff';
+        $footerBgColor = $selectedTemplate === 'minimal_medical'
+            ? '#ffffff'
+            : (\App\Models\Setting::get('report_footer_bg_color', '#ffffff') ?: '#ffffff');
+        $footerTextColor = \App\Models\Setting::get('report_footer_text_color', '#334155') ?: '#334155';
         $logoSizeMm = max(10, min(28, (float) \App\Models\Setting::get('report_logo_size', 16)));
         $configuredHeaderHeightMm = max(25, min(60, (float) \App\Models\Setting::get('report_header_height', 34)));
         $configuredFooterHeightMm = max(8, min(30, (float) \App\Models\Setting::get('report_footer_height', 15)));
+
+        // Custom Header & Footer Artwork
+        $customHeaderImage = \App\Models\Setting::get('report_custom_header_image');
+        $customFooterImage = \App\Models\Setting::get('report_custom_footer_image');
+        $customHeaderHeightMm = max(15, min(70, (float) \App\Models\Setting::get('report_custom_header_height', 40)));
+        $customFooterHeightMm = max(10, min(45, (float) \App\Models\Setting::get('report_custom_footer_height', 20)));
+        $useCustomHeader = $headerEnabled
+            && $effectiveHeaderStyle === 'letterhead_report'
+            && \App\Models\Setting::get('report_custom_header_enabled', '0') === '1'
+            && !empty($customHeaderImage)
+            && (\Illuminate\Support\Facades\Storage::disk('public')->exists($customHeaderImage) || file_exists(public_path('storage/' . $customHeaderImage)));
+        $useCustomFooter = $brandedFooterEnabled
+            && $effectiveHeaderStyle === 'letterhead_report'
+            && \App\Models\Setting::get('report_custom_footer_enabled', '0') === '1'
+            && !empty($customFooterImage)
+            && (\Illuminate\Support\Facades\Storage::disk('public')->exists($customFooterImage) || file_exists(public_path('storage/' . $customFooterImage)));
+
+        $resolveArtworkSrc = function (?string $relPath): ?string {
+            if (empty($relPath)) {
+                return null;
+            }
+            $absPath = \Illuminate\Support\Facades\Storage::disk('public')->exists($relPath)
+                ? \Illuminate\Support\Facades\Storage::disk('public')->path($relPath)
+                : public_path('storage/' . $relPath);
+            if (!file_exists($absPath)) {
+                return null;
+            }
+            if (strtolower(pathinfo($absPath, PATHINFO_EXTENSION)) === 'svg') {
+                $svg = @file_get_contents($absPath);
+                return $svg !== false ? ('data:image/svg+xml;base64,' . base64_encode($svg)) : null;
+            }
+            return $absPath;
+        };
 
         // QR & Signature
         $qrUrl = null;
@@ -163,12 +203,21 @@
             $headerTopOffsetMm = -($demographicsMm + 4);
             $bottomOffsetMm = $configuredBottomOffset;
         } else {
-            $activeHeaderMm = $headerEnabled
-                ? ($effectiveHeaderStyle === 'letterhead_report' ? $configuredHeaderHeightMm : 19)
-                : 0;
+            if ($useCustomHeader) {
+                $activeHeaderMm = $customHeaderHeightMm;
+            } elseif ($headerEnabled) {
+                $activeHeaderMm = $effectiveHeaderStyle === 'letterhead_report'
+                    ? ($selectedTemplate === 'minimal_medical' ? min($configuredHeaderHeightMm, 26) : $configuredHeaderHeightMm)
+                    : 19;
+            } else {
+                $activeHeaderMm = 0;
+            }
             $pageMarginTopMm = $activeHeaderMm + $demographicsMm + 9;
             $headerTopOffsetMm = -($pageMarginTopMm - 8);
-            $bottomOffsetMm = $footerEnabled ? max($configuredFooterHeightMm + 6, 18) : 9;
+            $activeFooterMm = $useCustomFooter
+                ? ($customFooterHeightMm + ($ftrShowDisclaimer ? 6 : 2))
+                : ($footerEnabled ? $configuredFooterHeightMm : 0);
+            $bottomOffsetMm = $footerEnabled ? max($activeFooterMm + 6, 18) : 9;
             if ($qrEnabled && $qrPages === 'every_page') {
                 $bottomOffsetMm = max($bottomOffsetMm, $qrSizeMm + 18);
             }
@@ -439,66 +488,161 @@
     <!-- Repeating Page Header (repeats on every page) -->
     <header class="report-header">
         @if($headerEnabled && $effectiveHeaderStyle === 'letterhead_report')
-            @php
-                $regDisplay = '';
-                if (!empty($labRegNo)) {
-                    $trimmedReg = trim($labRegNo);
-                    $regDisplay = preg_match('/^reg(\.|istration)?\s*(no\.?|#|:)/i', $trimmedReg)
-                        ? $trimmedReg
-                        : 'Reg. No: ' . $trimmedReg;
-                }
-            @endphp
-            <div style="background-color: {{ $headerBgColor }};">
-                @if($hdrShowAccent)
-                    <div style="height: 2.5px; background-color: {{ $headerAccentColor }}; margin-bottom: 4px;"></div>
+            @if($useCustomHeader)
+                @php $customHdrSrc = $resolveArtworkSrc($customHeaderImage); @endphp
+                @if($customHdrSrc)
+                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 4px;">
+                        <tr>
+                            <td style="text-align: center; vertical-align: middle; padding: 0;">
+                                <img src="{{ $customHdrSrc }}" style="max-width: 100%; max-height: {{ $customHeaderHeightMm }}mm; width: auto; height: auto; display: block; margin: 0 auto;" alt="Custom Letterhead Header">
+                            </td>
+                        </tr>
+                    </table>
                 @endif
-                <table style="width: 100%; border-collapse: collapse; border-bottom: 1.5px solid #1e293b; margin-bottom: 4px; background-color: {{ $headerBgColor }};">
-                    <tr>
-                        <!-- Left Section: Laboratory Branding (55%) -->
-                        <td style="width: 55%; vertical-align: middle; padding: 3px 10px 5px 2px;">
-                            <table style="width: 100%; border-collapse: collapse;">
-                                <tr>
-                                    @if($hdrShowLogo && $repLogo && file_exists(public_path('storage/' . $repLogo)))
-                                        <td style="width: {{ $logoSizeMm + 3 }}mm; vertical-align: middle; padding-right: 8px;">
-                                            <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: {{ $logoSizeMm }}mm; max-width: {{ $logoSizeMm * 2 }}mm; width: auto; height: auto; display: block;" alt="Logo">
-                                        </td>
-                                    @endif
-                                    <td style="vertical-align: middle;">
-                                        @if($hdrShowName)
-                                            <div style="font-size: 16.5pt; font-weight: bold; text-transform: uppercase; color: #0f172a; line-height: 1.15; letter-spacing: 0.2px; word-wrap: break-word;">
-                                                {{ $labName }}
-                                            </div>
-                                        @endif
-                                        @if($hdrShowTagline && !empty($labTagline))
-                                            <div style="font-size: 8.5pt; color: #334155; margin-top: 2px; line-height: 1.25; word-wrap: break-word;">
-                                                {{ $labTagline }}
-                                            </div>
-                                        @endif
+            @else
+                @php
+                    $regDisplay = '';
+                    if (!empty($labRegNo)) {
+                        $trimmedReg = trim($labRegNo);
+                        $regDisplay = preg_match('/^reg(\.|istration)?\s*(no\.?|#|:)/i', $trimmedReg)
+                            ? $trimmedReg
+                            : 'Reg. No: ' . $trimmedReg;
+                    }
+                @endphp
+
+                @if($selectedTemplate === 'classic_medical')
+                    <!-- Template 01: Classic Medical -->
+                    <div style="background-color: {{ $headerBgColor }};">
+                        @if($hdrShowAccent)
+                            <div style="height: 3px; background-color: {{ $headerAccentColor }}; margin-bottom: 5px;"></div>
+                        @endif
+                        <table style="width: 100%; border-collapse: collapse; border-bottom: 1.5px solid #1e293b; margin-bottom: 4px; background-color: {{ $headerBgColor }};">
+                            <tr>
+                                @if($hdrShowLogo && $repLogo && file_exists(public_path('storage/' . $repLogo)))
+                                    <td style="width: {{ $logoSizeMm + 5 }}mm; vertical-align: middle; padding: 3px 10px 6px 2px;">
+                                        <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: {{ $logoSizeMm + 2 }}mm; max-width: {{ ($logoSizeMm + 2) * 2 }}mm; width: auto; height: auto; display: block;" alt="Logo">
                                     </td>
-                                </tr>
-                            </table>
-                        </td>
-                        <!-- Right Section: Laboratory Information (45%) -->
-                        <td style="width: 45%; vertical-align: middle; text-align: right; padding: 3px 2px 5px 10px; {{ $hdrShowDivider ? 'border-left: 1px solid #cbd5e1;' : '' }} font-size: 8.5pt; line-height: 1.35; color: #1e293b; word-wrap: break-word;">
-                            @if($hdrShowAddress && !empty($labAddressLine))
-                                <div style="word-wrap: break-word;">{{ $labAddressLine }}</div>
-                            @endif
-                            @if($hdrShowPhone && !empty($labPhone))
-                                <div><strong>Tel:</strong> {{ $labPhone }}</div>
-                            @endif
-                            @if($hdrShowEmail && !empty($labEmail))
-                                <div><strong>Email:</strong> {{ $labEmail }}</div>
-                            @endif
-                            @if($hdrShowWebsite && !empty($labWebsite))
-                                <div><strong>Web:</strong> {{ $labWebsite }}</div>
-                            @endif
-                            @if($hdrShowRegNo && !empty($regDisplay))
-                                <div>{{ $regDisplay }}</div>
-                            @endif
-                        </td>
-                    </tr>
-                </table>
-            </div>
+                                @endif
+                                <td style="vertical-align: middle; padding: 3px 2px 6px 2px;">
+                                    @if($hdrShowName)
+                                        <div style="font-size: 16.5pt; font-weight: bold; text-transform: uppercase; color: {{ $headerTextColor }}; line-height: 1.15; letter-spacing: 0.3px; word-wrap: break-word;">
+                                            {{ $labName }}
+                                        </div>
+                                    @endif
+                                    @if($hdrShowTagline && !empty($labTagline))
+                                        <div style="font-size: 8.5pt; color: {{ $headerTextColor }}; opacity: 0.85; margin-top: 2px; line-height: 1.25; word-wrap: break-word;">
+                                            {{ $labTagline }}
+                                        </div>
+                                    @endif
+                                    @php
+                                        $classicMetaParts = array_filter([
+                                            ($hdrShowAddress && !empty($labAddressLine)) ? $labAddressLine : null,
+                                            ($hdrShowPhone && !empty($labPhone)) ? 'Tel: ' . $labPhone : null,
+                                            ($hdrShowEmail && !empty($labEmail)) ? $labEmail : null,
+                                            ($hdrShowWebsite && !empty($labWebsite)) ? $labWebsite : null,
+                                            ($hdrShowRegNo && !empty($regDisplay)) ? $regDisplay : null,
+                                        ]);
+                                    @endphp
+                                    @if(!empty($classicMetaParts))
+                                        <div style="font-size: 8.5pt; color: {{ $headerTextColor }}; opacity: 0.8; margin-top: 2px; line-height: 1.3; word-wrap: break-word;">
+                                            {{ implode('  |  ', $classicMetaParts) }}
+                                        </div>
+                                    @endif
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                @elseif($selectedTemplate === 'minimal_medical')
+                    <!-- Template 03: Minimal Medical (Ink-Efficient) -->
+                    <table style="width: 100%; border-collapse: collapse; border-bottom: 0.75px solid #94a3b8; margin-bottom: 4px; background-color: #ffffff;">
+                        <tr>
+                            <td style="width: 60%; vertical-align: middle; padding: 2px 8px 4px 0;">
+                                <table style="width: 100%; border-collapse: collapse;">
+                                    <tr>
+                                        @if($hdrShowLogo && $repLogo && file_exists(public_path('storage/' . $repLogo)))
+                                            <td style="width: {{ min(14, $logoSizeMm) + 3 }}mm; vertical-align: middle; padding-right: 6px;">
+                                                <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: {{ min(14, $logoSizeMm) }}mm; max-width: 28mm; width: auto; height: auto; display: block;" alt="Logo">
+                                            </td>
+                                        @endif
+                                        <td style="vertical-align: middle;">
+                                            @if($hdrShowName)
+                                                <div style="font-size: 16pt; font-weight: bold; color: {{ $headerTextColor }}; line-height: 1.15; word-wrap: break-word;">
+                                                    {{ $labName }}
+                                                </div>
+                                            @endif
+                                            @if($hdrShowTagline && !empty($labTagline))
+                                                <div style="font-size: 8pt; color: #475569; margin-top: 1px;">{{ $labTagline }}</div>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                            <td style="width: 40%; vertical-align: middle; text-align: right; padding: 2px 0 4px 8px; font-size: 8pt; line-height: 1.3; color: #334155;">
+                                @if($hdrShowAddress && !empty($labAddressLine))<div>{{ $labAddressLine }}</div>@endif
+                                <div>
+                                    @if($hdrShowPhone && !empty($labPhone)){{ $labPhone }}@endif
+                                    @if($hdrShowPhone && !empty($labPhone) && $hdrShowEmail && !empty($labEmail)) &bull; @endif
+                                    @if($hdrShowEmail && !empty($labEmail)){{ $labEmail }}@endif
+                                </div>
+                                @if($hdrShowRegNo && !empty($regDisplay))<div>{{ $regDisplay }}</div>@endif
+                            </td>
+                        </tr>
+                    </table>
+                @else
+                    <!-- Template 02: Corporate Medical (Two-Column) -->
+                    <div style="background-color: {{ $headerBgColor }};">
+                        @if($hdrShowAccent)
+                            <div style="height: 2.5px; background-color: {{ $headerAccentColor }}; margin-bottom: 4px;"></div>
+                        @endif
+                        <table style="width: 100%; border-collapse: collapse; border-bottom: 1.5px solid #1e293b; margin-bottom: 4px; background-color: {{ $headerBgColor }};">
+                            <tr>
+                                <!-- Left Section: Laboratory Branding (55%) -->
+                                <td style="width: 55%; vertical-align: middle; padding: 3px 10px 5px 2px;">
+                                    <table style="width: 100%; border-collapse: collapse;">
+                                        <tr>
+                                            @if($hdrShowLogo && $repLogo && file_exists(public_path('storage/' . $repLogo)))
+                                                <td style="width: {{ $logoSizeMm + 3 }}mm; vertical-align: middle; padding-right: 8px;">
+                                                    <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: {{ $logoSizeMm }}mm; max-width: {{ $logoSizeMm * 2 }}mm; width: auto; height: auto; display: block;" alt="Logo">
+                                                </td>
+                                            @endif
+                                            <td style="vertical-align: middle;">
+                                                @if($hdrShowName)
+                                                    <div style="font-size: 16.5pt; font-weight: bold; text-transform: uppercase; color: {{ $headerTextColor }}; line-height: 1.15; letter-spacing: 0.2px; word-wrap: break-word;">
+                                                        {{ $labName }}
+                                                    </div>
+                                                @endif
+                                                @if($hdrShowTagline && !empty($labTagline))
+                                                    <div style="font-size: 8.5pt; color: {{ $headerTextColor }}; opacity: 0.85; margin-top: 2px; line-height: 1.25; word-wrap: break-word;">
+                                                        {{ $labTagline }}
+                                                    </div>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                                <!-- Right Section: Laboratory Information (45%) -->
+                                <td style="width: 45%; vertical-align: middle; text-align: right; padding: 3px 2px 5px 10px; {{ $hdrShowDivider ? 'border-left: 1px solid #cbd5e1;' : '' }} font-size: 8.5pt; line-height: 1.35; color: {{ $headerTextColor }}; word-wrap: break-word;">
+                                    @if($hdrShowAddress && !empty($labAddressLine))
+                                        <div style="word-wrap: break-word;">{{ $labAddressLine }}</div>
+                                    @endif
+                                    @if($hdrShowPhone && !empty($labPhone))
+                                        <div><strong>Tel:</strong> {{ $labPhone }}</div>
+                                    @endif
+                                    @if($hdrShowEmail && !empty($labEmail))
+                                        <div><strong>Email:</strong> {{ $labEmail }}</div>
+                                    @endif
+                                    @if($hdrShowWebsite && !empty($labWebsite))
+                                        <div><strong>Web:</strong> {{ $labWebsite }}</div>
+                                    @endif
+                                    @if($hdrShowRegNo && !empty($regDisplay))
+                                        <div>{{ $regDisplay }}</div>
+                                    @endif
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                @endif
+            @endif
         @elseif($headerEnabled && $effectiveHeaderStyle === 'standard')
             <table style="width: 100%; border-bottom: 1.5px solid #000000; margin-bottom: 4px; padding-bottom: 3px; background-color: {{ $headerBgColor }};">
                 <tr>
@@ -594,26 +738,44 @@
     @endphp
     @if($footerEnabled)
         <footer class="page-footer">
-            <div style="{{ $brandedFooterEnabled ? 'border-top: 0.75px solid #cbd5e1; padding: 3px 4px 0 4px; background-color: ' . $footerBgColor . ';' : 'padding-top: 2px;' }}">
-                @if($brandedFooterEnabled && $ftrShowContact && !empty($footerContactLine))
+            @if($useCustomFooter)
+                @php $customFtrSrc = $resolveArtworkSrc($customFooterImage); @endphp
+                @if($customFtrSrc)
                     <table style="width: 100%; border-collapse: collapse; margin-bottom: 2px;">
                         <tr>
-                            <td style="font-size: 8.2pt; color: #334155; text-align: left; width: 78%;">
-                                {{ $footerContactLine }}
+                            <td style="text-align: center; vertical-align: middle; padding: 0;">
+                                <img src="{{ $customFtrSrc }}" style="max-width: 100%; max-height: {{ $customFooterHeightMm }}mm; width: auto; height: auto; display: block; margin: 0 auto;" alt="Custom Letterhead Footer">
                             </td>
-                            <td style="width: 22%; text-align: right;"></td>
                         </tr>
                     </table>
                 @endif
                 @if($ftrShowDisclaimer && !empty($reportFooterText))
-                    <div style="font-size: 8.2pt; color: #475569; text-align: left; line-height: 1.25;">
+                    <div style="font-size: 8pt; color: #475569; text-align: left; line-height: 1.25;">
                         {{ $reportFooterText }}
                     </div>
                 @endif
-                @if($brandedFooterEnabled && $ftrShowAccent)
-                    <div style="height: 2px; background-color: {{ $footerAccentColor }}; margin-top: 3px;"></div>
-                @endif
-            </div>
+            @else
+                <div style="{{ $brandedFooterEnabled ? ($selectedTemplate === 'minimal_medical' ? 'border-top: 0.75px solid #cbd5e1; padding: 3px 2px 0 2px; background-color: #ffffff;' : 'border-top: 0.75px solid #cbd5e1; padding: 3px 4px 0 4px; background-color: ' . $footerBgColor . ';') : 'padding-top: 2px;' }}">
+                    @if($brandedFooterEnabled && $ftrShowContact && !empty($footerContactLine))
+                        <table style="width: 100%; border-collapse: collapse; margin-bottom: 2px;">
+                            <tr>
+                                <td style="font-size: 8.2pt; color: {{ $footerTextColor }}; text-align: left; width: 78%;">
+                                    {{ $footerContactLine }}
+                                </td>
+                                <td style="width: 22%; text-align: right;"></td>
+                            </tr>
+                        </table>
+                    @endif
+                    @if($ftrShowDisclaimer && !empty($reportFooterText))
+                        <div style="font-size: 8.2pt; color: {{ $footerTextColor }}; opacity: 0.9; text-align: left; line-height: 1.25;">
+                            {{ $reportFooterText }}
+                        </div>
+                    @endif
+                    @if($brandedFooterEnabled && $ftrShowAccent && $selectedTemplate !== 'minimal_medical')
+                        <div style="height: 2px; background-color: {{ $footerAccentColor }}; margin-top: 3px;"></div>
+                    @endif
+                </div>
+            @endif
         </footer>
     @endif
 

@@ -106,15 +106,22 @@ class SettingController extends Controller
             $rules = [
                 'report_footer' => 'nullable|string|max:500',
                 'report_header_style' => 'nullable|string|in:letterhead,standard,without_header,letterhead_report',
+                'report_letterhead_template' => 'nullable|string|in:classic_medical,corporate_medical,minimal_medical,custom_letterhead',
                 'report_default_digital_format' => 'nullable|string|in:letterhead_report,standard,without_header',
                 'report_tagline' => 'nullable|string|max:255',
                 'report_header_accent_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
                 'report_header_bg_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+                'report_header_text_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
                 'report_footer_accent_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
                 'report_footer_bg_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+                'report_footer_text_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
                 'report_logo_size' => 'nullable|numeric|min:10|max:28',
                 'report_header_height' => 'nullable|numeric|min:25|max:60',
                 'report_footer_height' => 'nullable|numeric|min:8|max:30',
+                'report_custom_header_height' => 'nullable|numeric|min:15|max:70',
+                'report_custom_footer_height' => 'nullable|numeric|min:10|max:45',
+                'report_custom_header_image' => 'nullable|file|mimes:png,jpg,jpeg,svg|max:2048',
+                'report_custom_footer_image' => 'nullable|file|mimes:png,jpg,jpeg,svg|max:2048',
                 'report_qr_size' => 'nullable|numeric|min:15|max:45',
                 'report_qr_caption' => 'nullable|string|max:100',
                 'report_qr_caption_position' => 'nullable|in:below,beside',
@@ -134,10 +141,11 @@ class SettingController extends Controller
                 'report_show_qr_code' => 'nullable|in:0,1',
             ];
             $keysToSave = [
-                'report_footer', 'report_header_style', 'report_default_digital_format',
-                'report_tagline', 'report_header_accent_color', 'report_header_bg_color',
-                'report_footer_accent_color', 'report_footer_bg_color',
+                'report_footer', 'report_header_style', 'report_letterhead_template', 'report_default_digital_format',
+                'report_tagline', 'report_header_accent_color', 'report_header_bg_color', 'report_header_text_color',
+                'report_footer_accent_color', 'report_footer_bg_color', 'report_footer_text_color',
                 'report_logo_size', 'report_header_height', 'report_footer_height',
+                'report_custom_header_height', 'report_custom_footer_height',
                 'report_qr_size', 'report_qr_caption', 'report_qr_caption_position', 'report_qr_placement',
                 'report_qr_validity_hours', 'report_qr_pages',
                 'print_top_offset', 'print_bottom_offset', 'print_left_offset', 'print_right_offset',
@@ -271,6 +279,8 @@ class SettingController extends Controller
                 // Doctor signature sub-toggles
                 'report_sig_show_name', 'report_sig_show_qualification', 'report_sig_show_designation',
                 'report_sig_show_reg_number', 'report_sig_show_label',
+                // Custom letterhead toggles
+                'report_custom_header_enabled', 'report_custom_footer_enabled',
             ];
             foreach ($reportToggles as $tKey) {
                 if ($request->has($tKey . '_present')) {
@@ -287,6 +297,44 @@ class SettingController extends Controller
             if ($request->has('report_signature_enabled_present')) {
                 $repSigVal = $request->has('report_signature_enabled') ? '1' : '0';
                 Setting::set('report_signature_enabled', $repSigVal);
+            }
+        }
+
+        // Handle custom letterhead header/footer uploads with SVG sanitization & dimension checks
+        $uploadWarnings = [];
+        if ($section === 'reports' || $section === 'all') {
+            $letterheadImgService = app(\App\Services\LetterheadImageService::class);
+
+            foreach (['header', 'footer'] as $slot) {
+                $settingKey = "report_custom_{$slot}_image";
+                $removeKey = "remove_{$settingKey}";
+
+                if ($request->input($removeKey) === '1') {
+                    // Clear setting without deleting archived file on disk so older versions stay intact
+                    $oldVal = Setting::get($settingKey);
+                    Setting::set($settingKey, null, 'reports', 'text');
+                    $oldValues[$settingKey] = $oldVal;
+                    $newValues[$settingKey] = null;
+                } elseif ($request->hasFile($settingKey)) {
+                    $result = $letterheadImgService->processUpload($request->file($settingKey), $slot);
+                    $oldVal = Setting::get($settingKey);
+                    Setting::set($settingKey, $result['path'], 'reports', 'text');
+                    $oldValues[$settingKey] = $oldVal;
+                    $newValues[$settingKey] = $result['path'];
+                    $uploadWarnings = array_merge($uploadWarnings, $result['warnings']);
+                }
+            }
+
+            // Prevent saving invalid custom configuration when custom header/footer is enabled without artwork
+            if (Setting::get('report_custom_header_enabled', '0') === '1' && empty(Setting::get('report_custom_header_image'))) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'report_custom_header_image' => 'Custom Header is enabled, but no header image is uploaded. Please upload a header image or disable Custom Header.',
+                ]);
+            }
+            if (Setting::get('report_custom_footer_enabled', '0') === '1' && empty(Setting::get('report_custom_footer_image'))) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'report_custom_footer_image' => 'Custom Footer is enabled, but no footer image is uploaded. Please upload a footer image or disable Custom Footer.',
+                ]);
             }
         }
 
@@ -327,6 +375,7 @@ class SettingController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => ucfirst($section) . ' configurations saved successfully.',
+                'warnings' => $uploadWarnings,
                 'last_updated' => now()->format('d M Y, h:i A'),
                 'user' => Auth::user()->name ?? 'Administrator',
             ]);
@@ -691,7 +740,14 @@ class SettingController extends Controller
 
         $defaults = [
             'report_header_style' => 'letterhead_report',
+            'report_letterhead_template' => 'corporate_medical',
             'report_default_digital_format' => 'letterhead_report',
+            'report_custom_header_enabled' => '0',
+            'report_custom_footer_enabled' => '0',
+            'report_custom_header_height' => '40',
+            'report_custom_footer_height' => '20',
+            'report_header_text_color' => '#0f172a',
+            'report_footer_text_color' => '#334155',
             'report_footer' => 'This is an electronically verified laboratory report. Clinical correlation is advised.',
             'report_header_enabled' => '1',
             'report_header_show_logo' => '1',
