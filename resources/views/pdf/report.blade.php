@@ -216,14 +216,17 @@
         $leftOffsetMm = (float)\App\Models\Setting::get('print_left_offset', 11);
         $rightOffsetMm = (float)\App\Models\Setting::get('print_right_offset', 11);
 
-        // Header height & margin geometry (no wasted blank space when components are disabled)
+        // Permanent reserved QR & Doctor Signature zone height (never reclaimed when disabled)
+        $reservedQrSigZoneMm = 28;
+
+        // Header height & margin geometry
         $demographicsMm = $showPatientInfo ? 26 : 4;
 
         if ($effectiveHeaderStyle === 'without_header') {
-            // Pre-printed physical stationery clearance: top & bottom offsets preserved
+            // Pre-printed physical stationery clearance: top offset preserved, permanent bottom zone reserved
             $pageMarginTopMm = $configuredTopOffset + $demographicsMm + 6;
             $headerTopOffsetMm = -($demographicsMm + 4);
-            $bottomOffsetMm = $configuredBottomOffset;
+            $bottomOffsetMm = max($configuredBottomOffset, $reservedQrSigZoneMm + 12);
         } else {
             if ($useCustomHeader) {
                 $activeHeaderMm = $customHeaderHeightMm;
@@ -238,11 +241,8 @@
             $headerTopOffsetMm = -($pageMarginTopMm - 8);
             $activeFooterMm = $useCustomFooter
                 ? ($customFooterHeightMm + ($ftrShowDisclaimer ? 6 : 2))
-                : ($footerEnabled ? $configuredFooterHeightMm : 0);
-            $bottomOffsetMm = $footerEnabled ? max($activeFooterMm + 6, 18) : 9;
-            if ($qrEnabled && $qrPages === 'every_page') {
-                $bottomOffsetMm = max($bottomOffsetMm, $qrSizeMm + 18);
-            }
+                : ($footerEnabled ? $configuredFooterHeightMm : 12);
+            $bottomOffsetMm = $reservedQrSigZoneMm + $activeFooterMm + 5;
         }
 
         $sampleTypesMap = [];
@@ -477,7 +477,7 @@
         }
         footer.page-footer {
             position: fixed;
-            bottom: -{{ max(5, (float)$bottomOffsetMm - 4) }}mm;
+            bottom: -{{ max(4, (float)$bottomOffsetMm - 4) }}mm;
             left: 0;
             right: 0;
             font-size: 8.2pt;
@@ -807,18 +807,16 @@
         </footer>
     @endif
 
-    @if($qrEnabled && $qrPages === 'every_page')
+    @if($qrEnabled)
         @php
             $qrFixedData = \App\Services\QrCodeService::pngDataUri($qrUrl, 5, 2);
-            $qrPosCss = match($qrPlacement) {
-                'bottom_right' => 'right: 0;',
-                'bottom_center' => 'left: 50%; margin-left: -' . ($qrSizeMm / 2) . 'mm;',
-                default => 'left: 0;',
-            };
         @endphp
-        <div style="position: fixed; bottom: -{{ max(4, (float)$bottomOffsetMm - ($footerEnabled ? $configuredFooterHeightMm + 2 : 3)) }}mm; {{ $qrPosCss }} text-align: center; background: #ffffff;">
-            <img src="{{ $qrFixedData }}" style="width: {{ $qrSizeMm }}mm; height: {{ $qrSizeMm }}mm; display: block; margin: 0 auto;" alt="QR Access">
-            <div style="font-size: 8pt; font-weight: bold; color: #1e293b; margin-top: 2px;">{{ $qrCaption }}</div>
+        <!-- Fixed QR Code (Bottom-Left of Every Page inside Permanently Reserved Zone) -->
+        <div style="position: fixed; bottom: -{{ $reservedQrSigZoneMm }}mm; left: 0; text-align: center; background: #ffffff;">
+            <img src="{{ $qrFixedData }}" style="width: {{ $qrSizeMm }}mm; height: {{ $qrSizeMm }}mm; display: block; margin: 0 auto;" alt="QR Report Access">
+            <div style="font-size: 8pt; font-weight: bold; color: #1e293b; margin-top: 2px; text-align: center; line-height: 1.2;">
+                {{ $qrCaption }}
+            </div>
         </div>
     @endif
 
@@ -858,13 +856,8 @@
         // Reserve a small safety buffer for DomPDF sub-pixel rounding
         $effectivePageHeight = max(200, $printablePageHeight - 10);
 
-        $footerHeightPt = 20;
-        if ($qrEnabled && $qrPages !== 'every_page') {
-            $footerHeightPt = max($footerHeightPt, ($qrSizeMm * 2.83465) + 28);
-        }
-        if ($sigEnabled) {
-            $footerHeightPt = max($footerHeightPt, $sigImageEnabled ? 95 : 55);
-        }
+        // QR & Doctor Signature are in the fixed @page bottom margin; body flow only budgets End of Report + Pathologist Remarks
+        $footerHeightPt = 22;
         if (!empty($comment)) {
             $footerHeightPt += 30 + (max(1, (int)ceil(mb_strlen((string)$comment) / 85)) * 13);
         }
@@ -1219,83 +1212,39 @@
         <div class="end-report-text">*** END OF REPORT ***</div>
     @endif
 
-    @php
-        $showBottomQr = $qrEnabled && $qrPages !== 'every_page';
-    @endphp
-
-    @if($showBottomQr || $sigEnabled)
-        <!-- Signatures & QR Verification Section (Independent Layout) -->
-        <table style="width: 100%; margin-top: 14px; page-break-inside: avoid; border: none; border-collapse: collapse;">
-            <tr>
-                @if($showBottomQr)
-                    @php
-                        $qrData = \App\Services\QrCodeService::pngDataUri($qrUrl, 5, 2);
-                        $qrAlign = $sigEnabled ? 'left' : match($qrPlacement) {
-                            'bottom_right' => 'right',
-                            'bottom_center' => 'center',
-                            default => 'left',
-                        };
-                    @endphp
-                    <td style="width: {{ $sigEnabled ? '48%' : '100%' }}; vertical-align: bottom; text-align: {{ $qrAlign }};">
-                        @if($qrCaptionPos === 'beside')
-                            <table style="display: inline-table; border-collapse: collapse; border: none; background: #ffffff;">
-                                <tr>
-                                    <td style="vertical-align: middle; padding-right: 6px; border: none;">
-                                        <img src="{{ $qrData }}" style="width: {{ $qrSizeMm }}mm; height: {{ $qrSizeMm }}mm; display: block;" alt="QR Report Access">
-                                    </td>
-                                    <td style="vertical-align: middle; text-align: left; border: none;">
-                                        <div style="font-size: 8pt; font-weight: bold; color: #1e293b; line-height: 1.25; max-width: 32mm;">
-                                            {{ $qrCaption }}
-                                        </div>
-                                    </td>
-                                </tr>
-                            </table>
-                        @else
-                            <div style="display: inline-block; text-align: center; background: #ffffff;">
-                                <img src="{{ $qrData }}" style="width: {{ $qrSizeMm }}mm; height: {{ $qrSizeMm }}mm; display: block; margin: 0 auto;" alt="QR Report Access">
-                                <div style="font-size: 8pt; font-weight: bold; color: #1e293b; margin-top: 2px; text-align: center; line-height: 1.2;">
-                                    {{ $qrCaption }}
-                                </div>
-                            </div>
-                        @endif
-                    </td>
+    @if($sigEnabled)
+        <!-- Fixed Authorized Doctor Signature (Bottom-Right of Final Page Only inside Permanently Reserved Zone) -->
+        <div style="position: fixed; bottom: -{{ $reservedQrSigZoneMm }}mm; right: 0; text-align: right;">
+            <div style="display: inline-block; text-align: center; min-width: 165px;">
+                @if($sigImageEnabled && $sigPath && file_exists(public_path('storage/' . $sigPath)))
+                    <img src="{{ public_path('storage/' . $sigPath) }}" style="max-height: 36px; max-width: 140px; width: auto; display: block; margin: 0 auto 2px auto;" alt="Signature">
+                @elseif($sigImageEnabled)
+                    <div style="height: 20px;"></div>
                 @endif
-
-                @if($sigEnabled)
-                    <td style="width: {{ $showBottomQr ? '52%' : '100%' }}; vertical-align: bottom; text-align: right;">
-                        <div style="display: inline-block; text-align: center; min-width: 165px;">
-                            @if($sigImageEnabled && $sigPath && file_exists(public_path('storage/' . $sigPath)))
-                                <img src="{{ public_path('storage/' . $sigPath) }}" style="max-height: 40px; max-width: 145px; width: auto; display: block; margin: 0 auto 3px auto;" alt="Signature">
-                            @elseif($sigImageEnabled)
-                                <div style="height: 24px;"></div>
-                            @endif
-                            <div style="border-top: 1px solid #334155; padding-top: 3px;">
-                                @if($sigShowName && $sigName !== '')
-                                    <div style="font-size: 10.5pt; font-weight: bold; color: #0f172a;">{{ $sigName }}</div>
-                                @endif
-                                @if($sigShowQual && $sigQual !== '')
-                                    <div style="font-size: 8.5pt; color: #334155;">{{ $sigQual }}</div>
-                                @endif
-                                @if($sigShowDesig && $sigDesig !== '')
-                                    <div style="font-size: 8.5pt; color: #475569;">{{ $sigDesig }}</div>
-                                @endif
-                                @if($sigShowRegNo && $sigReg !== '')
-                                    @php
-                                        $sigRegDisplay = preg_match('/^reg(\.|istration)?\s*(no\.?|#|:)/i', $sigReg)
-                                            ? $sigReg
-                                            : 'Reg. No: ' . $sigReg;
-                                    @endphp
-                                    <div style="font-size: 8pt; color: #64748b;">{{ $sigRegDisplay }}</div>
-                                @endif
-                                @if($sigShowLabel)
-                                    <div style="font-size: 7.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; color: #0f172a; margin-top: 2px;">Authorized Signatory</div>
-                                @endif
-                            </div>
-                        </div>
-                    </td>
-                @endif
-            </tr>
-        </table>
+                <div style="border-top: 1px solid #334155; padding-top: 2px;">
+                    @if($sigShowName && $sigName !== '')
+                        <div style="font-size: 10pt; font-weight: bold; color: #0f172a; line-height: 1.15;">{{ $sigName }}</div>
+                    @endif
+                    @if($sigShowQual && $sigQual !== '')
+                        <div style="font-size: 8pt; color: #334155; line-height: 1.15;">{{ $sigQual }}</div>
+                    @endif
+                    @if($sigShowDesig && $sigDesig !== '')
+                        <div style="font-size: 8pt; color: #475569; line-height: 1.15;">{{ $sigDesig }}</div>
+                    @endif
+                    @if($sigShowRegNo && $sigReg !== '')
+                        @php
+                            $sigRegDisplay = preg_match('/^reg(\.|istration)?\s*(no\.?|#|:)/i', $sigReg)
+                                ? $sigReg
+                                : 'Reg. No: ' . $sigReg;
+                        @endphp
+                        <div style="font-size: 7.5pt; color: #64748b; line-height: 1.15;">{{ $sigRegDisplay }}</div>
+                    @endif
+                    @if($sigShowLabel)
+                        <div style="font-size: 7.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; color: #0f172a; margin-top: 1px;">Authorized Signatory</div>
+                    @endif
+                </div>
+            </div>
+        </div>
     @endif
 
     @if($brandedFooterEnabled && $ftrShowPageNo)

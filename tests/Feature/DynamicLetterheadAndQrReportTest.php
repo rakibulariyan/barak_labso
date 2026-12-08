@@ -320,4 +320,38 @@ class DynamicLetterheadAndQrReportTest extends TestCase
         $pdfRes->assertStatus(200);
         $this->assertStringStartsWith('%PDF', $pdfRes->getContent());
     }
+
+    public function test_permanent_reserved_footer_zone_keeps_identical_margins_across_all_qr_and_signature_combinations(): void
+    {
+        $combos = [
+            ['qr' => '1', 'sig' => '1'],
+            ['qr' => '0', 'sig' => '1'],
+            ['qr' => '1', 'sig' => '0'],
+            ['qr' => '0', 'sig' => '0'],
+        ];
+
+        $margins = [];
+        foreach ($combos as $c) {
+            Setting::set('report_show_qr_code', $c['qr'], 'reports', 'text');
+            Setting::set('report_online_access_enabled', '1', 'reports', 'text');
+            Setting::set('report_show_signature', $c['sig'], 'reports', 'text');
+            Setting::set('report_signature_enabled', $c['sig'], 'reports', 'text');
+
+            $html = view('pdf.report', [
+                'order' => $this->order->fresh(['patient', 'orderTests.test.testDepartment', 'orderTests.results']),
+                'report' => $this->report,
+                'version' => 1,
+                'pathologist' => $this->adminUser,
+                'comment' => null,
+                'headerStyle' => 'letterhead_report',
+            ])->render();
+
+            preg_match('/margin-bottom:\s*([\d.]+mm);/', $html, $m);
+            $this->assertNotEmpty($m[1] ?? null);
+            $margins[] = $m[1];
+        }
+
+        // All 4 combinations must reserve the exact same bottom margin
+        $this->assertCount(1, array_unique($margins), 'Reserved footer zone height must remain identical regardless of QR/signature toggles.');
+    }
 }
