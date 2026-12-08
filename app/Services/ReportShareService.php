@@ -365,4 +365,31 @@ class ReportShareService
 
         return route('shared-reports.short', ['token' => $rawToken]);
     }
+
+    /**
+     * Generate or retrieve a persistent, order-specific QR access URL for invoices/receipts.
+     * Allows status checking before release and verified report access after release.
+     */
+    public function getOrCreateOrderQrUrl(object $order): ?string
+    {
+        if (!$order instanceof LabOrder || empty($order->id) || $order->status === 'cancelled') {
+            return null;
+        }
+
+        if (Setting::get('report_show_qr_code', '1') !== '1' || Setting::get('report_online_access_enabled', '1') !== '1') {
+            return null;
+        }
+
+        if (!empty($order->qr_token) && !empty($order->qr_token_hash)) {
+            return route('shared-reports.order-short', ['token' => $order->qr_token]);
+        }
+
+        $rawToken = bin2hex(random_bytes(16));
+        $order->updateQuietly([
+            'qr_token' => $rawToken,
+            'qr_token_hash' => ReportShare::hashToken($rawToken),
+        ]);
+
+        return route('shared-reports.order-short', ['token' => $rawToken]);
+    }
 }

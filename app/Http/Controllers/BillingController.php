@@ -222,7 +222,7 @@ class BillingController extends Controller
         $pdf = Pdf::loadView('pdf.invoice', [
             'invoices' => $invoices,
             'invoice' => $invoices->first(),
-        ])->setPaper('a4', 'portrait');
+        ])->setPaper('a4', 'portrait')->setOption('isPhpEnabled', true);
 
         $firstInv = $invoices->first();
         $isUnpaid = ($firstInv->amount_paid <= 0);

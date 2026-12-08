@@ -234,6 +234,10 @@ Route::get('/r/{token}', [\App\Http\Controllers\PublicReportController::class, '
     ->middleware('throttle:30,1')
     ->name('shared-reports.short');
 
+Route::get('/s/{token}', [\App\Http\Controllers\PublicReportController::class, 'orderStatus'])
+    ->middleware('throttle:30,1')
+    ->name('shared-reports.order-short');
+
 Route::prefix('shared-reports')->group(function () {
     Route::get('/{token}', [\App\Http\Controllers\PublicReportController::class, 'show'])
         ->middleware('throttle:30,1')

@@ -38,6 +38,8 @@ class LabOrder extends Model
         'discount_type',
         'net_amount',
         'notes',
+        'qr_token',
+        'qr_token_hash',
         'created_by',
     ];
 
@@ -49,6 +51,7 @@ class LabOrder extends Model
             'total_amount' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'net_amount' => 'decimal:2',
+            'qr_token' => 'encrypted',
         ];
     }
 

@@ -214,4 +214,63 @@ class PublicReportController extends Controller
             'X-Robots-Tag' => 'noindex, nofollow',
         ]);
     }
+
+    /**
+     * Persistent order-level QR endpoint for invoices:
+     * shows test processing status before release, and redirects to verified report access after release.
+     */
+    public function orderStatus(Request $request, string $token)
+    {
+        $branding = $this->shareService->getLabBranding();
+
+        if (\App\Models\Setting::get('report_online_access_enabled', '1') !== '1') {
+            return response()->view('reports.public_unavailable', [
+                'share' => null,
+                'branding' => $branding,
+                'disabledReason' => 'Online report access is currently disabled by the laboratory.',
+            ], 410);
+        }
+
+        $order = \App\Models\LabOrder::with(['patient', 'currentReport', 'orderTests.test'])
+            ->where('qr_token_hash', ReportShare::hashToken($token))
+            ->first();
+
+        if (!$order || $order->status === 'cancelled') {
+            return response()->view('reports.public_unavailable', [
+                'share' => null,
+                'branding' => $branding,
+                'disabledReason' => $order ? 'This test request has been cancelled.' : null,
+            ], 410);
+        }
+
+        if ($order->status === 'released' && $order->currentReport && $order->currentReport->status === 'released') {
+            $reportUrl = $this->shareService->getOrCreateQrAccessUrl($order, $order->currentReport);
+            if ($reportUrl) {
+                return redirect()->to($reportUrl);
+            }
+        }
+
+        $testsStatus = $order->orderTests
+            ->where('result_status', '!=', 'cancelled')
+            ->map(function ($ot) {
+                $statusLabel = match ($ot->result_status) {
+                    'verified' => 'Verified',
+                    'submitted' => 'Awaiting Verification',
+                    'correction_required' => 'In Review',
+                    default => 'In Progress',
+                };
+                return [
+                    'name' => $ot->test->test_name ?? 'Laboratory Investigation',
+                    'status' => $statusLabel,
+                ];
+            })
+            ->values();
+
+        return view('reports.public_order_status', [
+            'order' => $order,
+            'branding' => $branding,
+            'maskedName' => $this->maskName($order->patient?->name),
+            'testsStatus' => $testsStatus,
+        ]);
+    }
 }
