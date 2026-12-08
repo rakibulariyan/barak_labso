@@ -152,7 +152,7 @@ class DynamicLetterheadAndQrReportTest extends TestCase
         $this->assertStringContainsString('Dr. A. K. Sharma', $html);
         $this->assertStringContainsString('MBBS, MD (Pathology)', $html);
         $this->assertStringContainsString('SMC-45678', $html);
-        $this->assertStringContainsString('Authorized Signatory', $html);
+        $this->assertStringContainsStringIgnoringCase('Authorized Signatory', $html);
         $this->assertStringContainsString('*** END OF REPORT ***', $html);
 
         // Now disable header, footer, QR, and signature independently
@@ -353,5 +353,83 @@ class DynamicLetterheadAndQrReportTest extends TestCase
 
         // All 4 combinations must reserve the exact same bottom margin
         $this->assertCount(1, array_unique($margins), 'Reserved footer zone height must remain identical regardless of QR/signature toggles.');
+    }
+
+    public function test_multipage_pdf_renders_signature_only_on_final_page_qr_on_every_page_and_accurate_page_numbers(): void
+    {
+        Setting::set('report_header_style', 'letterhead_report', 'reports', 'text');
+        Setting::set('report_letterhead_template', 'corporate_medical', 'reports', 'text');
+        Setting::set('report_show_qr_code', '1', 'reports', 'text');
+        Setting::set('report_online_access_enabled', '1', 'reports', 'text');
+        Setting::set('report_show_signature', '1', 'reports', 'text');
+        Setting::set('report_signature_enabled', '1', 'reports', 'text');
+        Setting::set('report_footer_show_page_number', '1', 'reports', 'text');
+
+        // Build enough profile tests to span 3+ pages
+        $dept = TestDepartment::firstOrCreate(['code' => 'BIO'], ['name' => 'Biochemistry', 'is_active' => true]);
+        for ($i = 1; $i <= 6; $i++) {
+            $t = Test::create([
+                'test_department_id' => $dept->id,
+                'test_code' => 'PROF_' . $i . '_' . uniqid(),
+                'test_name' => 'Comprehensive Metabolic Panel ' . $i,
+                'test_type' => 'profile',
+                'result_type' => 'numeric',
+                'price' => 500,
+                'is_active' => true,
+            ]);
+            $ot = OrderTest::create([
+                'lab_order_id' => $this->order->id,
+                'test_id' => $t->id,
+                'price' => 500,
+                'status' => 'completed',
+                'result_status' => 'verified',
+            ]);
+            for ($p = 1; $p <= 8; $p++) {
+                Result::create([
+                    'order_test_id' => $ot->id,
+                    'value' => (string) (50 + $p),
+                    'unit' => 'mg/dL',
+                    'flag' => 'normal',
+                    'normal_range' => '40 - 120',
+                ]);
+            }
+        }
+
+        $res = $this->actingAs($this->adminUser)
+            ->get(route('reports.pdf', ['id' => $this->order->id, 'header_style' => 'letterhead_report']));
+        $res->assertStatus(200);
+        $pdfBinary = $res->getContent();
+
+        preg_match_all('/(\d+)\s+0\s+obj\s*<<\s*\/Type\s*\/Page\b(.*?)\bendobj/s', $pdfBinary, $pageObjs, PREG_SET_ORDER);
+        $pageCount = count($pageObjs);
+        $this->assertGreaterThanOrEqual(3, $pageCount, 'Report must span at least 3 pages.');
+
+        foreach ($pageObjs as $idx => $pObj) {
+            $pageNum = $idx + 1;
+            preg_match('/\/Contents\s+(\d+)\s+0\s+R/', $pObj[2], $cm);
+            $objStart = strpos($pdfBinary, $cm[1] . ' 0 obj');
+            $objEnd = strpos($pdfBinary, 'endobj', $objStart);
+            $chunk = substr($pdfBinary, $objStart, $objEnd - $objStart);
+            $sPos = strpos($chunk, "stream\r\n");
+            $offset = 8;
+            if ($sPos === false) {
+                $sPos = strpos($chunk, "stream\n");
+                $offset = 7;
+            }
+            $ePos = strpos($chunk, 'endstream');
+            $streamData = substr($chunk, $sPos + $offset, $ePos - ($sPos + $offset));
+            $text = @gzuncompress($streamData) ?: $streamData;
+
+            $this->assertStringContainsString("Page {$pageNum} of {$pageCount}", $text, "Page {$pageNum} missing accurate page numbering.");
+            $this->assertStringContainsString('Scan for Report', $text, "Page {$pageNum} missing QR caption.");
+
+            if ($pageNum < $pageCount) {
+                $this->assertStringNotContainsString('Dr. A. K. Sharma', $text, "Intermediate page {$pageNum} must NOT render doctor signature.");
+                $this->assertStringNotContainsString('*** END OF REPORT ***', $text, "Intermediate page {$pageNum} must NOT render END OF REPORT.");
+            } else {
+                $this->assertStringContainsString('Dr. A. K. Sharma', $text, 'Final page must render doctor signature.');
+                $this->assertStringContainsString('*** END OF REPORT ***', $text, 'Final page must render END OF REPORT.');
+            }
+        }
     }
 }

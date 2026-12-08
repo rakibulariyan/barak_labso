@@ -239,10 +239,11 @@
             }
             $pageMarginTopMm = $activeHeaderMm + $demographicsMm + 9;
             $headerTopOffsetMm = -($pageMarginTopMm - 8);
+            $pageNumberRowMm = ($brandedFooterEnabled && $ftrShowPageNo) ? 4.5 : 0;
             $activeFooterMm = $useCustomFooter
-                ? ($customFooterHeightMm + ($ftrShowDisclaimer ? 6 : 2))
-                : ($footerEnabled ? $configuredFooterHeightMm : 12);
-            $bottomOffsetMm = $reservedQrSigZoneMm + $activeFooterMm + 5;
+                ? ($customFooterHeightMm + ($ftrShowDisclaimer ? 6 : 2) + $pageNumberRowMm)
+                : ($footerEnabled ? max($configuredFooterHeightMm, 12) + $pageNumberRowMm : 12);
+            $bottomOffsetMm = $reservedQrSigZoneMm + $activeFooterMm + 4;
         }
 
         $sampleTypesMap = [];
@@ -477,7 +478,7 @@
         }
         footer.page-footer {
             position: fixed;
-            bottom: -{{ max(4, (float)$bottomOffsetMm - 4) }}mm;
+            bottom: -{{ max(3, (float)$bottomOffsetMm - 3) }}mm;
             left: 0;
             right: 0;
             font-size: 8.2pt;
@@ -778,29 +779,31 @@
                     </table>
                 @endif
                 @if($ftrShowDisclaimer && !empty($reportFooterText))
-                    <div style="font-size: 8pt; color: #475569; text-align: left; line-height: 1.25;">
+                    <div style="font-size: 8.2pt; color: #475569; text-align: center; line-height: 1.25;">
                         {{ $reportFooterText }}
                     </div>
+                @endif
+                @if($brandedFooterEnabled && $ftrShowPageNo)
+                    <div style="height: 12pt; line-height: 12pt; margin-top: 2px;"></div>
                 @endif
             @else
                 <div style="{{ $brandedFooterEnabled ? ($selectedTemplate === 'minimal_medical' ? 'border-top: 0.75px solid #cbd5e1; padding: 3px 2px 0 2px; background-color: #ffffff;' : 'border-top: 0.75px solid #cbd5e1; padding: 3px 4px 0 4px; background-color: ' . $footerBgColor . ';') : 'padding-top: 2px;' }}">
                     @if($brandedFooterEnabled && $ftrShowContact && !empty($footerContactLine))
-                        <table style="width: 100%; border-collapse: collapse; margin-bottom: 2px;">
-                            <tr>
-                                <td style="font-size: 8.2pt; color: {{ $footerTextColor }}; text-align: left; width: 78%;">
-                                    {{ $footerContactLine }}
-                                </td>
-                                <td style="width: 22%; text-align: right;"></td>
-                            </tr>
-                        </table>
+                        <div style="font-size: 8.2pt; color: {{ $footerTextColor }}; text-align: center; margin-bottom: 2px; line-height: 1.25;">
+                            {{ $footerContactLine }}
+                        </div>
                     @endif
                     @if($ftrShowDisclaimer && !empty($reportFooterText))
-                        <div style="font-size: 8.2pt; color: {{ $footerTextColor }}; opacity: 0.9; text-align: left; line-height: 1.25;">
+                        <div style="font-size: 8.2pt; color: {{ $footerTextColor }}; opacity: 0.92; text-align: center; line-height: 1.25;">
                             {{ $reportFooterText }}
                         </div>
                     @endif
+                    @if($brandedFooterEnabled && $ftrShowPageNo)
+                        <!-- Dedicated row for right-aligned Page X of Y above bottom accent line -->
+                        <div style="height: 12pt; line-height: 12pt; margin-top: 2px;"></div>
+                    @endif
                     @if($brandedFooterEnabled && $ftrShowAccent && $selectedTemplate !== 'minimal_medical')
-                        <div style="height: 2px; background-color: {{ $footerAccentColor }}; margin-top: 3px;"></div>
+                        <div style="height: 2px; background-color: {{ $footerAccentColor }}; margin-top: 2px;"></div>
                     @endif
                 </div>
             @endif
@@ -1212,53 +1215,100 @@
         <div class="end-report-text">*** END OF REPORT ***</div>
     @endif
 
-    @if($sigEnabled)
-        <!-- Fixed Authorized Doctor Signature (Bottom-Right of Final Page Only inside Permanently Reserved Zone) -->
-        <div style="position: fixed; bottom: -{{ $reservedQrSigZoneMm }}mm; right: 0; text-align: right;">
-            <div style="display: inline-block; text-align: center; min-width: 165px;">
-                @if($sigImageEnabled && $sigPath && file_exists(public_path('storage/' . $sigPath)))
-                    <img src="{{ public_path('storage/' . $sigPath) }}" style="max-height: 36px; max-width: 140px; width: auto; display: block; margin: 0 auto 2px auto;" alt="Signature">
-                @elseif($sigImageEnabled)
-                    <div style="height: 20px;"></div>
-                @endif
-                <div style="border-top: 1px solid #334155; padding-top: 2px;">
-                    @if($sigShowName && $sigName !== '')
-                        <div style="font-size: 10pt; font-weight: bold; color: #0f172a; line-height: 1.15;">{{ $sigName }}</div>
-                    @endif
-                    @if($sigShowQual && $sigQual !== '')
-                        <div style="font-size: 8pt; color: #334155; line-height: 1.15;">{{ $sigQual }}</div>
-                    @endif
-                    @if($sigShowDesig && $sigDesig !== '')
-                        <div style="font-size: 8pt; color: #475569; line-height: 1.15;">{{ $sigDesig }}</div>
-                    @endif
-                    @if($sigShowRegNo && $sigReg !== '')
-                        @php
-                            $sigRegDisplay = preg_match('/^reg(\.|istration)?\s*(no\.?|#|:)/i', $sigReg)
-                                ? $sigReg
-                                : 'Reg. No: ' . $sigReg;
-                        @endphp
-                        <div style="font-size: 7.5pt; color: #64748b; line-height: 1.15;">{{ $sigRegDisplay }}</div>
-                    @endif
-                    @if($sigShowLabel)
-                        <div style="font-size: 7.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; color: #0f172a; margin-top: 1px;">Authorized Signatory</div>
-                    @endif
-                </div>
-            </div>
-        </div>
-    @endif
-
-    @if($brandedFooterEnabled && $ftrShowPageNo)
+    @if($sigEnabled || ($brandedFooterEnabled && $ftrShowPageNo))
+        @php
+            $sigImgAbsPath = ($sigImageEnabled && $sigPath && file_exists(public_path('storage/' . $sigPath)))
+                ? public_path('storage/' . $sigPath)
+                : null;
+            $sigImgW = 0;
+            $sigImgH = 0;
+            if ($sigImgAbsPath) {
+                $imgDims = @getimagesize($sigImgAbsPath);
+                if ($imgDims && $imgDims[0] > 0 && $imgDims[1] > 0) {
+                    $maxH = 34.0;
+                    $maxW = 130.0;
+                    $ratio = min($maxW / $imgDims[0], $maxH / $imgDims[1]);
+                    $sigImgW = round($imgDims[0] * $ratio, 2);
+                    $sigImgH = round($imgDims[1] * $ratio, 2);
+                }
+            }
+            $sigLines = [];
+            if ($sigShowName && $sigName !== '') {
+                $sigLines[] = ['text' => $sigName, 'size' => 10.0, 'bold' => true, 'color' => [0.059, 0.090, 0.165], 'gap' => 12];
+            }
+            if ($sigShowQual && $sigQual !== '') {
+                $sigLines[] = ['text' => $sigQual, 'size' => 8.0, 'bold' => false, 'color' => [0.200, 0.255, 0.333], 'gap' => 10];
+            }
+            if ($sigShowDesig && $sigDesig !== '') {
+                $sigLines[] = ['text' => $sigDesig, 'size' => 8.0, 'bold' => false, 'color' => [0.278, 0.333, 0.412], 'gap' => 10];
+            }
+            if ($sigShowRegNo && $sigReg !== '') {
+                $sigRegDisplay = preg_match('/^reg(\.|istration)?\s*(no\.?|#|:)/i', $sigReg)
+                    ? $sigReg
+                    : 'Reg. No: ' . $sigReg;
+                $sigLines[] = ['text' => $sigRegDisplay, 'size' => 7.5, 'bold' => false, 'color' => [0.392, 0.455, 0.545], 'gap' => 9.5];
+            }
+            if ($sigShowLabel) {
+                $sigLines[] = ['text' => 'AUTHORIZED SIGNATORY', 'size' => 7.5, 'bold' => true, 'color' => [0.059, 0.090, 0.165], 'gap' => 9.5];
+            }
+        @endphp
         <script type="text/php">
             if (isset($pdf)) {
-                $font = $fontMetrics->getFont("Helvetica", "normal");
-                $size = 8.2;
-                $color = array(0.20, 0.25, 0.33);
-                $text = "Page {PAGE_NUM} of {PAGE_COUNT}";
-                $width = $fontMetrics->get_text_width("Page 99 of 99", $font, $size);
                 $rightMarginPt = {{ (float)$rightOffsetMm }} * 2.83465;
-                $x = $pdf->get_width() - $rightMarginPt - $width;
-                $y = $pdf->get_height() - 32;
-                $pdf->page_text($x, $y, $text, $font, $size, $color);
+
+                @if($brandedFooterEnabled && $ftrShowPageNo)
+                    $pFont = $fontMetrics->getFont("Helvetica", "normal");
+                    $pSize = 8.0;
+                    $pColor = array(0.20, 0.25, 0.33);
+                    $pText = "Page {PAGE_NUM} of {PAGE_COUNT}";
+                    $pWidth = $fontMetrics->get_text_width("Page 9 of 9", $pFont, $pSize);
+                    $pX = $pdf->get_width() - $rightMarginPt - $pWidth;
+                    $pY = $pdf->get_height() - 22;
+                    $pdf->page_text($pX, $pY, $pText, $pFont, $pSize, $pColor);
+                @endif
+
+                @if($sigEnabled)
+                    $sigLinesArr = {!! var_export($sigLines, true) !!};
+                    $sigImgPath = {!! var_export($sigImgAbsPath, true) !!};
+                    $sigImgW = {{ (float)$sigImgW }};
+                    $sigImgH = {{ (float)$sigImgH }};
+
+                    $pdf->page_script(function ($pageNumber, $pageCount, $canvas, $fontMetrics) use ($rightMarginPt, $sigLinesArr, $sigImgPath, $sigImgW, $sigImgH) {
+                        if ($pageNumber !== $pageCount) {
+                            return;
+                        }
+                        $lines = is_array($sigLinesArr) ? $sigLinesArr : [];
+                        $blockWidth = 140.0;
+                        $blockRight = $canvas->get_width() - $rightMarginPt;
+                        $blockLeft = $blockRight - $blockWidth;
+                        $blockCenter = $blockLeft + ($blockWidth / 2.0);
+
+                        $totalTextH = 0.0;
+                        foreach ($lines as $ln) {
+                            $totalTextH += $ln['gap'];
+                        }
+                        // Bottom baseline aligned with QR caption (~60pt above bottom paper edge)
+                        $bottomY = $canvas->get_height() - 60.0;
+                        $ruleY = $bottomY - $totalTextH - 4.0;
+
+                        if ($sigImgPath && $sigImgW > 0 && $sigImgH > 0 && file_exists($sigImgPath)) {
+                            $imgX = $blockCenter - ($sigImgW / 2.0);
+                            $imgY = $ruleY - $sigImgH - 3.0;
+                            $canvas->image($sigImgPath, $imgX, $imgY, $sigImgW, $sigImgH);
+                        }
+
+                        $canvas->line($blockLeft, $ruleY, $blockRight, $ruleY, array(0.20, 0.255, 0.333), 0.75);
+
+                        $currY = $ruleY + 3.0;
+                        foreach ($lines as $ln) {
+                            $f = $fontMetrics->getFont("Helvetica", !empty($ln['bold']) ? "bold" : "normal");
+                            $w = $fontMetrics->get_text_width($ln['text'], $f, $ln['size']);
+                            $tx = $blockCenter - ($w / 2.0);
+                            $canvas->text($tx, $currY, $ln['text'], $f, $ln['size'], $ln['color']);
+                            $currY += $ln['gap'];
+                        }
+                    });
+                @endif
             }
         </script>
     @endif
