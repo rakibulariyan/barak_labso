@@ -42,10 +42,12 @@
 
         // Appearance
         $headerAccentColor = \App\Models\Setting::get('report_header_accent_color', '#0f4c81') ?: '#0f4c81';
+        $headerBgColor = \App\Models\Setting::get('report_header_bg_color', '#ffffff') ?: '#ffffff';
         $footerAccentColor = \App\Models\Setting::get('report_footer_accent_color', '#0f4c81') ?: '#0f4c81';
-        $logoSizeMm = max(12, min(35, (float) \App\Models\Setting::get('report_logo_size', 22)));
-        $configuredHeaderHeightMm = max(25, min(60, (float) \App\Models\Setting::get('report_header_height', 36)));
-        $configuredFooterHeightMm = max(8, min(30, (float) \App\Models\Setting::get('report_footer_height', 14)));
+        $footerBgColor = \App\Models\Setting::get('report_footer_bg_color', '#ffffff') ?: '#ffffff';
+        $logoSizeMm = max(10, min(28, (float) \App\Models\Setting::get('report_logo_size', 16)));
+        $configuredHeaderHeightMm = max(25, min(60, (float) \App\Models\Setting::get('report_header_height', 34)));
+        $configuredFooterHeightMm = max(8, min(30, (float) \App\Models\Setting::get('report_footer_height', 15)));
 
         // QR & Signature
         $qrUrl = null;
@@ -57,8 +59,9 @@
             }
         }
         $qrEnabled = !empty($qrUrl);
-        $qrSizeMm = max(15, min(45, (float) \App\Models\Setting::get('report_qr_size', 24)));
+        $qrSizeMm = max(15, min(45, (float) \App\Models\Setting::get('report_qr_size', 25)));
         $qrCaption = \App\Models\Setting::get('report_qr_caption', 'Scan to View & Download Report') ?: 'Scan to View & Download Report';
+        $qrCaptionPos = \App\Models\Setting::get('report_qr_caption_position', 'below');
         $qrPlacement = \App\Models\Setting::get('report_qr_placement', 'bottom_left');
         $qrPages = \App\Models\Setting::get('report_qr_pages', 'final_only');
 
@@ -148,11 +151,11 @@
 
         $configuredTopOffset = (float)\App\Models\Setting::get('print_top_offset', 45);
         $configuredBottomOffset = (float)\App\Models\Setting::get('print_bottom_offset', 30);
-        $leftOffsetMm = (float)\App\Models\Setting::get('print_left_offset', 15);
-        $rightOffsetMm = (float)\App\Models\Setting::get('print_right_offset', 15);
+        $leftOffsetMm = (float)\App\Models\Setting::get('print_left_offset', 11);
+        $rightOffsetMm = (float)\App\Models\Setting::get('print_right_offset', 11);
 
         // Header height & margin geometry (no wasted blank space when components are disabled)
-        $demographicsMm = $showPatientInfo ? 28 : 5;
+        $demographicsMm = $showPatientInfo ? 26 : 4;
 
         if ($effectiveHeaderStyle === 'without_header') {
             // Pre-printed physical stationery clearance: top & bottom offsets preserved
@@ -161,26 +164,35 @@
             $bottomOffsetMm = $configuredBottomOffset;
         } else {
             $activeHeaderMm = $headerEnabled
-                ? ($effectiveHeaderStyle === 'letterhead_report' ? $configuredHeaderHeightMm : 20)
+                ? ($effectiveHeaderStyle === 'letterhead_report' ? $configuredHeaderHeightMm : 19)
                 : 0;
-            $pageMarginTopMm = $activeHeaderMm + $demographicsMm + 7;
-            $headerTopOffsetMm = -($pageMarginTopMm - 3);
-            $bottomOffsetMm = $footerEnabled ? max($configuredFooterHeightMm + 4, 14) : 10;
+            $pageMarginTopMm = $activeHeaderMm + $demographicsMm + 9;
+            $headerTopOffsetMm = -($pageMarginTopMm - 8);
+            $bottomOffsetMm = $footerEnabled ? max($configuredFooterHeightMm + 6, 18) : 9;
             if ($qrEnabled && $qrPages === 'every_page') {
-                $bottomOffsetMm = max($bottomOffsetMm, $qrSizeMm + 16);
+                $bottomOffsetMm = max($bottomOffsetMm, $qrSizeMm + 18);
             }
         }
 
-        $sampleTypes = [];
+        $sampleTypesMap = [];
         foreach ($order->orderTests as $ot) {
             if ($ot->result_status === 'cancelled') {
                 continue;
             }
-            if ($ot->test->sample_type) {
-                $sampleTypes[] = $ot->test->sample_type;
+            $rawSample = trim((string) ($ot->test->sample_type ?? ''));
+            if ($rawSample !== '') {
+                foreach (explode(',', $rawSample) as $part) {
+                    $cleanPart = trim($part);
+                    if ($cleanPart !== '') {
+                        $lowerKey = mb_strtolower($cleanPart);
+                        if (!isset($sampleTypesMap[$lowerKey])) {
+                            $sampleTypesMap[$lowerKey] = $cleanPart;
+                        }
+                    }
+                }
             }
         }
-        $sampleTypes = array_unique($sampleTypes);
+        $sampleTypes = array_values($sampleTypesMap);
         if (empty($sampleTypes)) {
             $sampleTypes[] = 'Blood'; // default fallback
         }
@@ -238,11 +250,11 @@
         }
         .report-title-container {
             text-align: center;
-            margin-top: 3px;
-            margin-bottom: 4px;
+            margin-top: 2px;
+            margin-bottom: 2px;
         }
         .report-title {
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 1.5px;
@@ -252,15 +264,15 @@
             display: inline-block;
         }
         .test-header {
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: bold;
-            margin-top: 10px;
-            margin-bottom: 6px;
+            margin-top: 4px;
+            margin-bottom: 4px;
             text-transform: uppercase;
             letter-spacing: 0.4px;
             color: #000000;
             border-bottom: 1px solid #000000;
-            padding-bottom: 3px;
+            padding-bottom: 2px;
         }
         .results-table {
             width: 100%;
@@ -394,11 +406,11 @@
         }
         footer.page-footer {
             position: fixed;
-            bottom: -{{ max(4, (float)$bottomOffsetMm - 3) }}mm;
+            bottom: -{{ max(5, (float)$bottomOffsetMm - 4) }}mm;
             left: 0;
             right: 0;
-            font-size: 7.8px;
-            color: #555555;
+            font-size: 8.2pt;
+            color: #334155;
         }
         @if(\App\Models\Setting::get('report_watermark'))
         .watermark {
@@ -427,73 +439,84 @@
     <!-- Repeating Page Header (repeats on every page) -->
     <header class="report-header">
         @if($headerEnabled && $effectiveHeaderStyle === 'letterhead_report')
-            @if($hdrShowAccent)
-                <div style="height: 2.5px; background-color: {{ $headerAccentColor }}; margin-bottom: 5px;"></div>
-            @endif
-            <table style="width: 100%; border-collapse: collapse; border-bottom: 1.5px solid #1e293b; margin-bottom: 5px; padding-bottom: 5px;">
-                <tr>
-                    <!-- Left Section: Laboratory Branding (55%) -->
-                    <td style="width: 55%; vertical-align: middle; padding-right: 10px; padding-bottom: 5px;">
-                        <table style="width: 100%; border-collapse: collapse;">
-                            <tr>
-                                @if($hdrShowLogo && $repLogo && file_exists(public_path('storage/' . $repLogo)))
-                                    <td style="width: {{ $logoSizeMm + 3 }}mm; vertical-align: middle; padding-right: 8px;">
-                                        <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: {{ $logoSizeMm }}mm; width: auto; max-width: {{ $logoSizeMm + 12 }}mm; display: block;" alt="Logo">
+            @php
+                $regDisplay = '';
+                if (!empty($labRegNo)) {
+                    $trimmedReg = trim($labRegNo);
+                    $regDisplay = preg_match('/^reg(\.|istration)?\s*(no\.?|#|:)/i', $trimmedReg)
+                        ? $trimmedReg
+                        : 'Reg. No: ' . $trimmedReg;
+                }
+            @endphp
+            <div style="background-color: {{ $headerBgColor }};">
+                @if($hdrShowAccent)
+                    <div style="height: 2.5px; background-color: {{ $headerAccentColor }}; margin-bottom: 4px;"></div>
+                @endif
+                <table style="width: 100%; border-collapse: collapse; border-bottom: 1.5px solid #1e293b; margin-bottom: 4px; background-color: {{ $headerBgColor }};">
+                    <tr>
+                        <!-- Left Section: Laboratory Branding (55%) -->
+                        <td style="width: 55%; vertical-align: middle; padding: 3px 10px 5px 2px;">
+                            <table style="width: 100%; border-collapse: collapse;">
+                                <tr>
+                                    @if($hdrShowLogo && $repLogo && file_exists(public_path('storage/' . $repLogo)))
+                                        <td style="width: {{ $logoSizeMm + 3 }}mm; vertical-align: middle; padding-right: 8px;">
+                                            <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: {{ $logoSizeMm }}mm; max-width: {{ $logoSizeMm * 2 }}mm; width: auto; height: auto; display: block;" alt="Logo">
+                                        </td>
+                                    @endif
+                                    <td style="vertical-align: middle;">
+                                        @if($hdrShowName)
+                                            <div style="font-size: 16.5pt; font-weight: bold; text-transform: uppercase; color: #0f172a; line-height: 1.15; letter-spacing: 0.2px; word-wrap: break-word;">
+                                                {{ $labName }}
+                                            </div>
+                                        @endif
+                                        @if($hdrShowTagline && !empty($labTagline))
+                                            <div style="font-size: 8.5pt; color: #334155; margin-top: 2px; line-height: 1.25; word-wrap: break-word;">
+                                                {{ $labTagline }}
+                                            </div>
+                                        @endif
                                     </td>
-                                @endif
-                                <td style="vertical-align: middle;">
-                                    @if($hdrShowName)
-                                        <div style="font-size: 14px; font-weight: bold; text-transform: uppercase; color: #0f172a; line-height: 1.15; letter-spacing: 0.3px;">
-                                            {{ $labName }}
-                                        </div>
-                                    @endif
-                                    @if($hdrShowTagline && !empty($labTagline))
-                                        <div style="font-size: 8.5px; color: #475569; margin-top: 2px; line-height: 1.25;">
-                                            {{ $labTagline }}
-                                        </div>
-                                    @endif
-                                </td>
-                            </tr>
-                        </table>
-                    </td>
-                    <!-- Right Section: Laboratory Information (45%) -->
-                    <td style="width: 45%; vertical-align: middle; text-align: right; padding-left: 10px; padding-bottom: 5px; {{ $hdrShowDivider ? 'border-left: 1px solid #cbd5e1;' : '' }} font-size: 8px; line-height: 1.35; color: #334155;">
-                        @if($hdrShowAddress && !empty($labAddressLine))
-                            <div>{{ $labAddressLine }}</div>
-                        @endif
-                        @if($hdrShowPhone && !empty($labPhone))
-                            <div><strong>Tel:</strong> {{ $labPhone }}</div>
-                        @endif
-                        @if($hdrShowEmail && !empty($labEmail))
-                            <div><strong>Email:</strong> {{ $labEmail }}</div>
-                        @endif
-                        @if($hdrShowWebsite && !empty($labWebsite))
-                            <div><strong>Web:</strong> {{ $labWebsite }}</div>
-                        @endif
-                        @if($hdrShowRegNo && !empty($labRegNo))
-                            <div><strong>Reg. No:</strong> {{ $labRegNo }}</div>
-                        @endif
-                    </td>
-                </tr>
-            </table>
+                                </tr>
+                            </table>
+                        </td>
+                        <!-- Right Section: Laboratory Information (45%) -->
+                        <td style="width: 45%; vertical-align: middle; text-align: right; padding: 3px 2px 5px 10px; {{ $hdrShowDivider ? 'border-left: 1px solid #cbd5e1;' : '' }} font-size: 8.5pt; line-height: 1.35; color: #1e293b; word-wrap: break-word;">
+                            @if($hdrShowAddress && !empty($labAddressLine))
+                                <div style="word-wrap: break-word;">{{ $labAddressLine }}</div>
+                            @endif
+                            @if($hdrShowPhone && !empty($labPhone))
+                                <div><strong>Tel:</strong> {{ $labPhone }}</div>
+                            @endif
+                            @if($hdrShowEmail && !empty($labEmail))
+                                <div><strong>Email:</strong> {{ $labEmail }}</div>
+                            @endif
+                            @if($hdrShowWebsite && !empty($labWebsite))
+                                <div><strong>Web:</strong> {{ $labWebsite }}</div>
+                            @endif
+                            @if($hdrShowRegNo && !empty($regDisplay))
+                                <div>{{ $regDisplay }}</div>
+                            @endif
+                        </td>
+                    </tr>
+                </table>
+            </div>
         @elseif($headerEnabled && $effectiveHeaderStyle === 'standard')
-            <table style="width: 100%; border-bottom: 1.5px solid #000000; margin-bottom: 5px; padding-bottom: 3px;">
+            <table style="width: 100%; border-bottom: 1.5px solid #000000; margin-bottom: 4px; padding-bottom: 3px; background-color: {{ $headerBgColor }};">
                 <tr>
-                    <td style="width: 25%; vertical-align: middle;">
+                    <td style="width: 22%; vertical-align: middle;">
                         @if($hdrShowLogo && $repLogo && file_exists(public_path('storage/' . $repLogo)))
-                            <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: 15mm; width: auto; max-width: 38mm;" alt="Logo">
+                            <img src="{{ public_path('storage/' . $repLogo) }}" style="max-height: {{ min(15, $logoSizeMm) }}mm; width: auto; height: auto; max-width: 34mm;" alt="Logo">
                         @endif
                     </td>
-                    <td style="width: 75%; vertical-align: middle; text-align: right;">
+                    <td style="width: 78%; vertical-align: middle; text-align: right;">
                         @if($hdrShowName)
-                            <div style="font-size: 13px; font-weight: bold; text-transform: uppercase; color: #000000;">
+                            <div style="font-size: 16pt; font-weight: bold; text-transform: uppercase; color: #000000; line-height: 1.15;">
                                 {{ $labName }}
                             </div>
                         @endif
                         @if($hdrShowAddress && !empty($labAddressLine))
-                            <div style="font-size: 8px; color: #333333; margin-top: 1px;">{{ $labAddressLine }}</div>
+                            <div style="font-size: 8.5pt; color: #333333; margin-top: 1px;">{{ $labAddressLine }}</div>
                         @endif
-                        <div style="font-size: 8px; color: #555555; margin-top: 1px;">
+                        <div style="font-size: 8.5pt; color: #475569; margin-top: 1px;">
                             @if($hdrShowPhone && !empty($labPhone))Phone: {{ $labPhone }}@endif
                             @if($hdrShowPhone && !empty($labPhone) && $hdrShowEmail && !empty($labEmail)) | @endif
                             @if($hdrShowEmail && !empty($labEmail))Email: {{ $labEmail }}@endif
@@ -561,7 +584,7 @@
 
     <!-- Branded Footer (repeats on every page when enabled) -->
     @php
-        $reportFooterText = \App\Models\Setting::get('report_footer') ?: 'Computer Generated Clinical Report — Authentic only with authorized verification QR code.';
+        $reportFooterText = \App\Models\Setting::get('report_footer') ?: 'This is an electronically verified laboratory report. Clinical correlation is advised.';
         $footerContactParts = array_filter([
             !empty($labPhone) ? 'Tel: ' . $labPhone : null,
             !empty($labEmail) ? $labEmail : null,
@@ -571,14 +594,19 @@
     @endphp
     @if($footerEnabled)
         <footer class="page-footer">
-            <div style="{{ $brandedFooterEnabled ? 'border-top: 0.75px solid #cbd5e1; padding-top: 3px;' : 'padding-top: 2px;' }}">
+            <div style="{{ $brandedFooterEnabled ? 'border-top: 0.75px solid #cbd5e1; padding: 3px 4px 0 4px; background-color: ' . $footerBgColor . ';' : 'padding-top: 2px;' }}">
                 @if($brandedFooterEnabled && $ftrShowContact && !empty($footerContactLine))
-                    <div style="font-size: 7.5px; color: #475569; text-align: left; margin-bottom: 1.5px;">
-                        {{ $footerContactLine }}
-                    </div>
+                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 2px;">
+                        <tr>
+                            <td style="font-size: 8.2pt; color: #334155; text-align: left; width: 78%;">
+                                {{ $footerContactLine }}
+                            </td>
+                            <td style="width: 22%; text-align: right;"></td>
+                        </tr>
+                    </table>
                 @endif
                 @if($ftrShowDisclaimer && !empty($reportFooterText))
-                    <div style="font-size: 7.5px; color: #64748b; text-align: center;">
+                    <div style="font-size: 8.2pt; color: #475569; text-align: left; line-height: 1.25;">
                         {{ $reportFooterText }}
                     </div>
                 @endif
@@ -598,9 +626,9 @@
                 default => 'left: 0;',
             };
         @endphp
-        <div style="position: fixed; bottom: -{{ max(4, (float)$bottomOffsetMm - ($footerEnabled ? $configuredFooterHeightMm + 2 : 3)) }}mm; {{ $qrPosCss }} text-align: center; background: #ffffff; border: 0.75px solid #cbd5e1; padding: 2px 3px;">
+        <div style="position: fixed; bottom: -{{ max(4, (float)$bottomOffsetMm - ($footerEnabled ? $configuredFooterHeightMm + 2 : 3)) }}mm; {{ $qrPosCss }} text-align: center; background: #ffffff;">
             <img src="{{ $qrFixedData }}" style="width: {{ $qrSizeMm }}mm; height: {{ $qrSizeMm }}mm; display: block; margin: 0 auto;" alt="QR Access">
-            <div style="font-size: 6.5px; font-weight: bold; color: #334155; margin-top: 1.5px;">{{ $qrCaption }}</div>
+            <div style="font-size: 8pt; font-weight: bold; color: #1e293b; margin-top: 2px;">{{ $qrCaption }}</div>
         </div>
     @endif
 
@@ -1006,7 +1034,7 @@
 
     @if($showBottomQr || $sigEnabled)
         <!-- Signatures & QR Verification Section (Independent Layout) -->
-        <table style="width: 100%; margin-top: 20px; page-break-inside: avoid; border: none; border-collapse: collapse;">
+        <table style="width: 100%; margin-top: 16px; page-break-inside: avoid; border: none; border-collapse: collapse;">
             <tr>
                 @if($showBottomQr)
                     @php
@@ -1017,39 +1045,59 @@
                             default => 'left',
                         };
                     @endphp
-                    <td style="width: {{ $sigEnabled ? '42%' : '100%' }}; vertical-align: bottom; text-align: {{ $qrAlign }};">
-                        <div style="display: inline-block; text-align: center; border: 0.75px solid #cbd5e1; padding: 4px; background: #ffffff;">
-                            <img src="{{ $qrData }}" style="width: {{ $qrSizeMm }}mm; height: {{ $qrSizeMm }}mm; display: block; margin: 0 auto;" alt="QR Report Access">
-                            <div style="font-size: 7px; font-weight: bold; color: #334155; margin-top: 2px; max-width: {{ $qrSizeMm + 8 }}mm; line-height: 1.2;">
-                                {{ $qrCaption }}
+                    <td style="width: {{ $sigEnabled ? '48%' : '100%' }}; vertical-align: bottom; text-align: {{ $qrAlign }};">
+                        @if($qrCaptionPos === 'beside')
+                            <table style="display: inline-table; border-collapse: collapse; border: none;">
+                                <tr>
+                                    <td style="vertical-align: middle; padding-right: 8px; border: none;">
+                                        <img src="{{ $qrData }}" style="width: {{ $qrSizeMm }}mm; height: {{ $qrSizeMm }}mm; display: block;" alt="QR Report Access">
+                                    </td>
+                                    <td style="vertical-align: middle; text-align: left; border: none;">
+                                        <div style="font-size: 8.5pt; font-weight: bold; color: #1e293b; line-height: 1.25; max-width: 36mm;">
+                                            {{ $qrCaption }}
+                                        </div>
+                                    </td>
+                                </tr>
+                            </table>
+                        @else
+                            <div style="display: inline-block; text-align: center;">
+                                <img src="{{ $qrData }}" style="width: {{ $qrSizeMm }}mm; height: {{ $qrSizeMm }}mm; display: block; margin: 0 auto;" alt="QR Report Access">
+                                <div style="font-size: 8.5pt; font-weight: bold; color: #1e293b; margin-top: 3px; max-width: {{ $qrSizeMm + 16 }}mm; line-height: 1.2;">
+                                    {{ $qrCaption }}
+                                </div>
                             </div>
-                        </div>
+                        @endif
                     </td>
                 @endif
 
                 @if($sigEnabled)
-                    <td style="width: {{ $showBottomQr ? '58%' : '100%' }}; vertical-align: bottom; text-align: right;">
-                        <div style="display: inline-block; text-align: center; min-width: 180px;">
+                    <td style="width: {{ $showBottomQr ? '52%' : '100%' }}; vertical-align: bottom; text-align: right;">
+                        <div style="display: inline-block; text-align: center; min-width: 175px;">
                             @if($sigPath && file_exists(public_path('storage/' . $sigPath)))
                                 <img src="{{ public_path('storage/' . $sigPath) }}" style="max-height: 44px; max-width: 150px; width: auto; display: block; margin: 0 auto 3px auto;" alt="Signature">
                             @else
-                                <div style="height: 32px;"></div>
+                                <div style="height: 30px;"></div>
                             @endif
                             <div style="border-top: 1px solid #334155; padding-top: 3px;">
                                 @if($sigShowName && !empty($sigName))
-                                    <div style="font-size: 10.5px; font-weight: bold; color: #0f172a;">{{ $sigName }}</div>
+                                    <div style="font-size: 10.5pt; font-weight: bold; color: #0f172a;">{{ $sigName }}</div>
                                 @endif
                                 @if($sigShowQual && !empty($sigQual))
-                                    <div style="font-size: 8.5px; color: #334155;">{{ $sigQual }}</div>
+                                    <div style="font-size: 8.5pt; color: #334155;">{{ $sigQual }}</div>
                                 @endif
                                 @if($sigShowDesig && !empty($sigDesig))
-                                    <div style="font-size: 8.5px; color: #475569;">{{ $sigDesig }}</div>
+                                    <div style="font-size: 8.5pt; color: #475569;">{{ $sigDesig }}</div>
                                 @endif
                                 @if($sigShowRegNo && !empty($sigReg))
-                                    <div style="font-size: 8px; color: #64748b;">Reg. No: {{ $sigReg }}</div>
+                                    @php
+                                        $sigRegDisplay = preg_match('/^reg(\.|istration)?\s*(no\.?|#|:)/i', trim($sigReg))
+                                            ? trim($sigReg)
+                                            : 'Reg. No: ' . trim($sigReg);
+                                    @endphp
+                                    <div style="font-size: 8pt; color: #64748b;">{{ $sigRegDisplay }}</div>
                                 @endif
                                 @if($sigShowLabel)
-                                    <div style="font-size: 7.5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; color: #0f172a; margin-top: 2px;">Authorized Signatory</div>
+                                    <div style="font-size: 7.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; color: #0f172a; margin-top: 2px;">Authorized Signatory</div>
                                 @endif
                             </div>
                         </div>
@@ -1063,12 +1111,13 @@
         <script type="text/php">
             if (isset($pdf)) {
                 $font = $fontMetrics->getFont("Helvetica", "normal");
-                $size = 7.5;
-                $color = array(0.28, 0.33, 0.41);
+                $size = 8.2;
+                $color = array(0.20, 0.25, 0.33);
                 $text = "Page {PAGE_NUM} of {PAGE_COUNT}";
                 $width = $fontMetrics->get_text_width("Page 99 of 99", $font, $size);
-                $x = $pdf->get_width() - $width - 28;
-                $y = $pdf->get_height() - 26;
+                $rightMarginPt = {{ (float)$rightOffsetMm }} * 2.83465;
+                $x = $pdf->get_width() - $rightMarginPt - $width;
+                $y = $pdf->get_height() - 32;
                 $pdf->page_text($x, $y, $text, $font, $size, $color);
             }
         </script>

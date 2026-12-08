@@ -1,7 +1,9 @@
 @php
     $headerStyle = \App\Models\Setting::get('report_header_style', 'letterhead_report');
     $headerAccent = \App\Models\Setting::get('report_header_accent_color', '#0f4c81');
+    $headerBg = \App\Models\Setting::get('report_header_bg_color', '#ffffff');
     $footerAccent = \App\Models\Setting::get('report_footer_accent_color', '#0f4c81');
+    $footerBg = \App\Models\Setting::get('report_footer_bg_color', '#ffffff');
     $labName = \App\Models\Setting::get('lab_name', 'Barak Pathology Lab');
     $labTagline = \App\Models\Setting::get('report_tagline') ?: \App\Models\Setting::get('lab_tagline', 'ISO 15189:2022 Accredited Diagnostic Centre');
     $labAddress = \App\Models\Setting::get('lab_address', '123 Medical Blvd, Health City');
@@ -208,16 +210,24 @@
                     </div>
 
                     <div class="row">
-                        <div class="col-md-6 mb-2">
+                        <div class="col-md-5 mb-2">
                             <label for="report_qr_caption" class="form-label-custom">QR Code Caption</label>
                             <input type="text" name="report_qr_caption" id="report_qr_caption" class="form-control form-control-custom live-preview-trigger" value="{{ \App\Models\Setting::get('report_qr_caption', 'Scan to View & Download Report') }}" maxlength="100">
                         </div>
                         <div class="col-md-3 mb-2">
-                            <label for="report_qr_size" class="form-label-custom">QR Size (mm)</label>
-                            <input type="number" name="report_qr_size" id="report_qr_size" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_qr_size', '24') }}" min="15" max="45">
+                            <label for="report_qr_caption_position" class="form-label-custom">Caption Layout</label>
+                            @php $qrCapPos = \App\Models\Setting::get('report_qr_caption_position', 'below'); @endphp
+                            <select name="report_qr_caption_position" id="report_qr_caption_position" class="form-control form-control-custom">
+                                <option value="below" {{ $qrCapPos === 'below' ? 'selected' : '' }}>Below QR</option>
+                                <option value="beside" {{ $qrCapPos === 'beside' ? 'selected' : '' }}>Beside QR</option>
+                            </select>
                         </div>
-                        <div class="col-md-3 mb-2">
-                            <label for="report_qr_validity_hours" class="form-label-custom">Validity (Hours)</label>
+                        <div class="col-md-2 mb-2">
+                            <label for="report_qr_size" class="form-label-custom">Size (mm)</label>
+                            <input type="number" name="report_qr_size" id="report_qr_size" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_qr_size', '25') }}" min="15" max="45">
+                        </div>
+                        <div class="col-md-2 mb-2">
+                            <label for="report_qr_validity_hours" class="form-label-custom">Hours</label>
                             <input type="number" name="report_qr_validity_hours" id="report_qr_validity_hours" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_qr_validity_hours', '168') }}" min="1" max="8760">
                         </div>
                         <div class="col-md-6 mb-0">
@@ -286,13 +296,21 @@
                 </div>
                 <div class="card-body">
                     <div class="row">
-                        <div class="col-sm-6 mb-3">
-                            <label for="report_header_accent_color" class="form-label-custom">Header Accent Color</label>
+                        <div class="col-sm-3 mb-3">
+                            <label for="report_header_accent_color" class="form-label-custom">Header Accent</label>
                             <input type="color" name="report_header_accent_color" id="report_header_accent_color" class="form-control form-control-sm live-preview-trigger" value="{{ $headerAccent }}" style="height: 36px;">
                         </div>
-                        <div class="col-sm-6 mb-3">
-                            <label for="report_footer_accent_color" class="form-label-custom">Footer Accent Color</label>
+                        <div class="col-sm-3 mb-3">
+                            <label for="report_header_bg_color" class="form-label-custom">Header Bg</label>
+                            <input type="color" name="report_header_bg_color" id="report_header_bg_color" class="form-control form-control-sm live-preview-trigger" value="{{ $headerBg }}" style="height: 36px;">
+                        </div>
+                        <div class="col-sm-3 mb-3">
+                            <label for="report_footer_accent_color" class="form-label-custom">Footer Accent</label>
                             <input type="color" name="report_footer_accent_color" id="report_footer_accent_color" class="form-control form-control-sm live-preview-trigger" value="{{ $footerAccent }}" style="height: 36px;">
+                        </div>
+                        <div class="col-sm-3 mb-3">
+                            <label for="report_footer_bg_color" class="form-label-custom">Footer Bg</label>
+                            <input type="color" name="report_footer_bg_color" id="report_footer_bg_color" class="form-control form-control-sm live-preview-trigger" value="{{ $footerBg }}" style="height: 36px;">
                         </div>
                         <div class="col-12 mb-3">
                             <label for="report_tagline" class="form-label-custom">Laboratory Tagline Override</label>
@@ -300,11 +318,11 @@
                         </div>
                         <div class="col-12 mb-3">
                             <label for="report_footer" class="form-label-custom">Medical Disclaimer Text</label>
-                            <textarea name="report_footer" id="report_footer" rows="2" class="form-control form-control-custom live-preview-trigger">{{ old('report_footer', \App\Models\Setting::get('report_footer', 'Computer Generated Clinical Report — Authentic only with authorized verification QR code.')) }}</textarea>
+                            <textarea name="report_footer" id="report_footer" rows="2" class="form-control form-control-custom live-preview-trigger">{{ old('report_footer', \App\Models\Setting::get('report_footer', 'This is an electronically verified laboratory report. Clinical correlation is advised.')) }}</textarea>
                         </div>
                         <div class="col-sm-4 mb-2">
                             <label for="report_logo_size" class="form-label-custom">Logo Size (mm)</label>
-                            <input type="number" name="report_logo_size" id="report_logo_size" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_logo_size', '22') }}" min="12" max="35">
+                            <input type="number" name="report_logo_size" id="report_logo_size" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_logo_size', '16') }}" min="10" max="28">
                         </div>
                         <div class="col-sm-4 mb-2">
                             <label for="report_header_height" class="form-label-custom">Header Height (mm)</label>
@@ -484,9 +502,13 @@ $(function() {
         $('#pv-right-col').css('border-left', $('#report_header_show_vertical_divider').is(':checked') ? '1px solid #cbd5e1' : 'none');
 
         var hColor = $('#report_header_accent_color').val() || '#0f4c81';
+        var hBg = $('#report_header_bg_color').val() || '#ffffff';
         var fColor = $('#report_footer_accent_color').val() || '#0f4c81';
+        var fBg = $('#report_footer_bg_color').val() || '#ffffff';
         $('#pv-header-accent').css('background', hColor);
+        $('#pv-two-col-header').css('background', hBg);
         $('#pv-footer-accent').css('background', fColor);
+        $('#pv-footer-block').css('background', fBg);
 
         var taglineVal = $('#report_tagline').val();
         if (taglineVal) $('#pv-lab-tagline').text(taglineVal);

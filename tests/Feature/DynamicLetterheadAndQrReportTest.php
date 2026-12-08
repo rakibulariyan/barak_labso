@@ -240,4 +240,66 @@ class DynamicLetterheadAndQrReportTest extends TestCase
         $this->assertEquals('#0f4c81', Setting::get('report_header_accent_color'));
         $this->assertEquals('1', Setting::get('report_online_access_enabled'));
     }
+
+    public function test_refinements_background_colors_reg_prefix_dedup_sample_types_and_unit_fallback(): void
+    {
+        Setting::set('report_header_bg_color', '#f0f9ff', 'reports', 'text');
+        Setting::set('report_footer_bg_color', '#f8fafc', 'reports', 'text');
+        Setting::set('lab_reg_number', 'Reg. No: LAB-2026-999', 'identity', 'text');
+        Setting::set('signatory_reg_number', 'Reg. No: SMC-45678', 'signatory', 'text');
+        Setting::set('report_qr_caption_position', 'beside', 'reports', 'text');
+
+        $dept = TestDepartment::firstOrCreate(['code' => 'BIO'], ['name' => 'Biochemistry', 'is_active' => true]);
+        $test2 = Test::create([
+            'test_department_id' => $dept->id,
+            'test_code' => 'LFT_' . uniqid(),
+            'test_name' => 'Serum Bilirubin',
+            'test_type' => 'single',
+            'result_type' => 'numeric',
+            'sample_type' => 'Serum, Blood',
+            'unit' => '',
+            'price' => 200,
+            'is_active' => true,
+        ]);
+
+        $ot2 = OrderTest::create([
+            'lab_order_id' => $this->order->id,
+            'test_id' => $test2->id,
+            'price' => 200,
+            'status' => 'completed',
+            'result_status' => 'verified',
+        ]);
+
+        $res2 = Result::create([
+            'order_test_id' => $ot2->id,
+            'value' => '0.9',
+            'unit' => 'mg/dL',
+            'flag' => 'normal',
+            'normal_range' => '0.2 - 1.2',
+        ]);
+
+        // Unit fallback when test->unit is empty string
+        $this->assertEquals('mg/dL', $res2->fresh()->display_unit);
+
+        $html = view('pdf.report', [
+            'order' => $this->order->fresh(['patient', 'orderTests.test.testDepartment', 'orderTests.results']),
+            'report' => $this->report,
+            'version' => 1,
+            'pathologist' => $this->adminUser,
+            'comment' => null,
+            'headerStyle' => 'letterhead_report',
+        ])->render();
+
+        $this->assertStringContainsString('background-color: #f0f9ff', $html);
+        $this->assertStringContainsString('background-color: #f8fafc', $html);
+        $this->assertStringContainsString('Reg. No: LAB-2026-999', $html);
+        $this->assertStringNotContainsString('Reg. No: Reg. No:', $html);
+        $this->assertStringContainsString('Blood, Serum', $html);
+
+        // Ensure actual PDF generation succeeds with these refinements
+        $pdfRes = $this->actingAs($this->adminUser)
+            ->get(route('reports.pdf', ['id' => $this->order->id, 'header_style' => 'letterhead_report']));
+        $pdfRes->assertStatus(200);
+        $this->assertStringStartsWith('%PDF', $pdfRes->getContent());
+    }
 }

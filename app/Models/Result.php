@@ -80,9 +80,12 @@ class Result extends Model
     public function getDisplayUnitAttribute(): ?string
     {
         if ($this->test_parameter_id) {
-            return $this->parameter->unit ?? $this->unit;
+            $unit = $this->parameter?->unit ?: ($this->parameter?->parameterTest?->unit ?: $this->unit);
+        } else {
+            $unit = $this->orderTest?->test?->unit ?: $this->unit;
         }
-        return $this->orderTest->test->unit ?? $this->unit;
+
+        return ($unit !== null && $unit !== '') ? $unit : null;
     }
 
     public function getDisplaySectionAttribute(): ?string
