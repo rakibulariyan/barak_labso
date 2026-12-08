@@ -75,77 +75,6 @@
             return $boldAbnormalSetting && (!empty($res->is_abnormal) || in_array($res->flag ?? 'normal', ['low', 'high', 'critical_low', 'critical_high']));
         };
 
-        $genderWeight = function($g) {
-            return match(strtolower(trim((string)$g))) {
-                'male' => 1,
-                'female' => 2,
-                default => 3,
-            };
-        };
-
-        $getRangeDetails = function($res, $defaultUnit = '') use ($genderWeight) {
-            $ranges = collect();
-            if ($res instanceof \App\Models\Result) {
-                $ranges = $res->configured_ranges;
-            } elseif (isset($res->configured_ranges) && is_iterable($res->configured_ranges)) {
-                $ranges = collect($res->configured_ranges);
-            }
-
-            if ($ranges->isEmpty()) {
-                return [
-                    'has_detailed_table' => false,
-                    'cell_html' => e($res->normal_range ?? '—'),
-                    'sorted_ranges' => collect(),
-                    'unit' => ($res->display_unit ?? null) ?: ($defaultUnit ?: '—'),
-                ];
-            }
-
-            $sortedRanges = $ranges->sort(function($a, $b) use ($genderWeight) {
-                $gwA = $genderWeight($a->gender ?? 'all');
-                $gwB = $genderWeight($b->gender ?? 'all');
-                if ($gwA !== $gwB) return $gwA <=> $gwB;
-                
-                $minA = $a->age_min ?? -1;
-                $minB = $b->age_min ?? -1;
-                if ($minA !== $minB) return $minA <=> $minB;
-
-                return ($a->id ?? 0) <=> ($b->id ?? 0);
-            });
-
-            $hasDetailedTable = $sortedRanges->count() > 1 || $sortedRanges->contains(function($r) {
-                return !empty($r->age_group_label) || ($r->gender ?? 'all') !== 'all' || ($r->age_min ?? null) !== null || ($r->age_max ?? null) !== null;
-            });
-
-            $unit = ($res->display_unit ?? null) ?: ($defaultUnit ?: '—');
-
-            if (!$hasDetailedTable) {
-                $firstRange = $sortedRanges->first();
-                $formatted = method_exists($firstRange, 'getFormattedRangeAttribute') || isset($firstRange->formatted_range)
-                    ? $firstRange->formatted_range
-                    : ($firstRange->normal_range ?? '—');
-                $cellHtml = e($formatted);
-            } elseif ($sortedRanges->count() <= 2 && !$sortedRanges->contains(fn($r) => !empty($r->age_group_label) || ($r->age_min ?? null) !== null || ($r->age_max ?? null) !== null)) {
-                $lines = [];
-                foreach ($sortedRanges as $r) {
-                    $gLabel = ucfirst($r->gender ?? 'All');
-                    $formatted = method_exists($r, 'getFormattedRangeAttribute') || isset($r->formatted_range)
-                        ? $r->formatted_range
-                        : ($r->normal_range ?? '—');
-                    $lines[] = "<div style='line-height: 1.25;'>{$gLabel}: <strong>" . e($formatted) . "</strong></div>";
-                }
-                $cellHtml = implode('', $lines);
-            } else {
-                $cellHtml = '<span style="color: #444; font-size: 9px; font-style: italic;">Refer to table below</span>';
-            }
-
-            return [
-                'has_detailed_table' => $hasDetailedTable,
-                'cell_html' => $cellHtml,
-                'sorted_ranges' => $sortedRanges,
-                'unit' => $unit,
-            ];
-        };
-
         $configuredTopOffset = (float)\App\Models\Setting::get('print_top_offset', 45);
         $bottomOffsetMm = (float)\App\Models\Setting::get('print_bottom_offset', 30);
         $leftOffsetMm = (float)\App\Models\Setting::get('print_left_offset', 15);
@@ -290,9 +219,12 @@
         .results-table td {
             border: 1px solid #e5e5e5;
             padding: 5px 8px;
-            vertical-align: middle;
+            vertical-align: top;
             font-size: 10.5px;
             color: #000000;
+        }
+        .results-table td .inline-range-table td {
+            border: none;
         }
         .section-header-row td {
             background-color: #f7f7f7;
@@ -558,11 +490,11 @@
             $footerHeightPt += 30 + (max(1, (int)ceil(mb_strlen((string)$comment) / 85)) * 13);
         }
 
-        $estimateBlockHeight = function(array $otList, bool $isSingleGroup, bool $compact = false) use ($getRangeDetails): float {
+        $estimateBlockHeight = function(array $otList, bool $isSingleGroup, bool $compact = false): float {
             $headerPt = $compact ? 20.0 : 28.0;
             $theadPt = $compact ? 16.0 : 21.0;
-            $rowBasePt = $compact ? 14.5 : 20.0;
-            $wrapLinePt = $compact ? 10.0 : 12.0;
+            $cellPadPt = $compact ? 6.0 : 8.5;
+            $linePt = $compact ? 10.5 : 13.0;
             $sectionPt = $compact ? 16.0 : 21.0;
             $bottomMarginPt = $compact ? 10.0 : 16.0;
 
@@ -576,7 +508,7 @@
                 } else {
                     $seenSections = [];
                     if ($ot->results->isEmpty()) {
-                        $contentPt += $rowBasePt;
+                        $contentPt += $cellPadPt + $linePt;
                     } else {
                         foreach ($ot->results as $res) {
                             $sec = $res->display_section ?? '';
@@ -586,22 +518,15 @@
                             }
 
                             $nameText = (string)($res->display_name ?: ($ot->test->test_name ?? ''));
-                            $nameExtraLines = max(0, (int)ceil(mb_strlen($nameText) / 36) - 1);
+                            $nameLines = max(1, (int)ceil(mb_strlen($nameText) / 30));
 
-                            $defaultUnit = $isSingleGroup ? ($ot->test->unit ?? '') : ($res->parameter?->unit ?? ($ot->test->unit ?? ''));
-                            $rangeInfo = $getRangeDetails($res, $defaultUnit);
+                            $prepared = \App\Services\ReferenceRangeFormatter::prepare($res, $res->normal_range ?? null);
+                            $rangeLines = $prepared['line_count'];
 
-                            $rangeExtraLines = 0;
-                            if (!$rangeInfo['has_detailed_table']) {
-                                $plainRange = trim(strip_tags($rangeInfo['cell_html']));
-                                $rangeExtraLines = max(0, (int)ceil(mb_strlen($plainRange) / 24) - 1);
-                            } elseif (substr_count($rangeInfo['cell_html'], '<div') > 1) {
-                                $rangeExtraLines = 1;
-                            }
-
-                            $rowPt = $rowBasePt + (max($nameExtraLines, $rangeExtraLines) * $wrapLinePt);
-                            if ($rangeInfo['has_detailed_table']) {
-                                $rowPt += ($compact ? 22.0 : 26.0) + ($rangeInfo['sorted_ranges']->count() * ($compact ? 11.0 : 13.0));
+                            $rowLines = max($nameLines, $rangeLines);
+                            $rowPt = $cellPadPt + ($rowLines * $linePt);
+                            if ($prepared['mode'] === 'inline_groups' && count($prepared['groups']) > 1) {
+                                $rowPt += (count($prepared['groups']) - 1) * 2.5;
                             }
                             $contentPt += $rowPt;
                         }
@@ -706,10 +631,10 @@
                 <table class="results-table">
                     <thead>
                         <tr>
-                            <th style="width: 40%;">Test</th>
-                            <th style="width: 20%;">Result</th>
-                            <th style="width: 15%;">Unit</th>
-                            <th style="width: 25%;">Reference Range</th>
+                            <th style="width: 33%;">Test Name</th>
+                            <th style="width: 14%;">Result</th>
+                            <th style="width: 13%;">Unit</th>
+                            <th style="width: 40%;">Reference Range</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -717,43 +642,15 @@
                             @foreach($ot->results as $res)
                                 @php
                                     $isBold = $checkIsBold($res);
-                                    $rangeInfo = $getRangeDetails($res, $ot->test->unit ?? '');
                                 @endphp
                                 <tr>
-                                    <td style="color: #000000; font-weight: normal;">{{ $res->display_name ?: $ot->test->test_name }}</td>
-                                    <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px;">{{ $res->value }}</td>
-                                    <td style="color: #000000;">{{ $res->display_unit ?: ($ot->test->unit ?: '-') }}</td>
-                                    <td style="color: #000000;">{!! $rangeInfo['cell_html'] !!}</td>
+                                    <td style="color: #000000; font-weight: normal; vertical-align: top;">{{ $res->display_name ?: $ot->test->test_name }}</td>
+                                    <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px; vertical-align: top;">{{ $res->value }}</td>
+                                    <td style="color: #000000; vertical-align: top;">{{ $res->display_unit ?: ($ot->test->unit ?: '-') }}</td>
+                                    <td style="color: #000000; vertical-align: top;">
+                                        @include('pdf.partials.inline_reference_range', ['res' => $res, 'fallbackRange' => $res->normal_range ?? 'N/A'])
+                                    </td>
                                 </tr>
-                                @if($rangeInfo['has_detailed_table'])
-                                    <tr style="page-break-inside: avoid;">
-                                        <td colspan="4" style="padding: 2px 6px 4px 10px; background-color: #fafafa; border-top: none; border-bottom: 1px solid #dcdcdc;">
-                                            <div style="font-size: 8px; font-weight: bold; color: #444; margin-top: 1px; margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.3px;">
-                                                Reference Ranges &mdash; {{ $res->display_name ?: $ot->test->test_name }}
-                                            </div>
-                                            <table style="width: 100%; border-collapse: collapse; font-size: 8px; margin-bottom: 2px;">
-                                                <thead>
-                                                    <tr style="background-color: #ebebeb;">
-                                                        <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 22%; font-weight: bold; color: #222; text-align: left;">Gender / Group</th>
-                                                        <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 38%; font-weight: bold; color: #222; text-align: left;">Age or Category</th>
-                                                        <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 25%; font-weight: bold; color: #222; text-align: left;">Reference Range</th>
-                                                        <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 15%; font-weight: bold; color: #222; text-align: left;">Unit</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    @foreach($rangeInfo['sorted_ranges'] as $r)
-                                                        <tr>
-                                                            <td style="padding: 2px 4px; border: 1px solid #e0e0e0; color: #111;">{{ $r->display_gender }}</td>
-                                                            <td style="padding: 2px 4px; border: 1px solid #e0e0e0; color: #111;">{{ $r->display_age_or_category }}</td>
-                                                            <td style="padding: 2px 4px; border: 1px solid #e0e0e0; font-weight: bold; color: #111;">{{ $r->formatted_range }}</td>
-                                                            <td style="padding: 2px 4px; border: 1px solid #e0e0e0; color: #111;">{{ $rangeInfo['unit'] }}</td>
-                                                        </tr>
-                                                    @endforeach
-                                                </tbody>
-                                            </table>
-                                        </td>
-                                    </tr>
-                                @endif
                             @endforeach
                         @endforeach
                     </tbody>
@@ -880,51 +777,21 @@
                                     @foreach($results as $res)
                                         @php
                                             $isBold = $checkIsBold($res);
-                                            $rangeInfo = $getRangeDetails($res, $res->parameter?->unit ?? ($ot->test->unit ?? ''));
                                         @endphp
                                         <tr>
                                             <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
                                             <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px;">{{ $res->value }}</td>
                                         </tr>
-                                        @if($rangeInfo['has_detailed_table'])
-                                            <tr style="page-break-inside: avoid;">
-                                                <td colspan="2" style="padding: 2px 6px 4px 10px; background-color: #fafafa; border-top: none; border-bottom: 1px solid #dcdcdc;">
-                                                    <div style="font-size: 8px; font-weight: bold; color: #444; margin-top: 1px; margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.3px;">
-                                                        Reference Ranges &mdash; {{ $res->display_name }}
-                                                    </div>
-                                                    <table style="width: 100%; border-collapse: collapse; font-size: 8px; margin-bottom: 2px;">
-                                                        <thead>
-                                                            <tr style="background-color: #ebebeb;">
-                                                                <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 22%; font-weight: bold; color: #222; text-align: left;">Gender / Group</th>
-                                                                <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 38%; font-weight: bold; color: #222; text-align: left;">Age or Category</th>
-                                                                <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 25%; font-weight: bold; color: #222; text-align: left;">Reference Range</th>
-                                                                <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 15%; font-weight: bold; color: #222; text-align: left;">Unit</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            @foreach($rangeInfo['sorted_ranges'] as $r)
-                                                                <tr>
-                                                                    <td style="padding: 2px 4px; border: 1px solid #e0e0e0; color: #111;">{{ $r->display_gender }}</td>
-                                                                    <td style="padding: 2px 4px; border: 1px solid #e0e0e0; color: #111;">{{ $r->display_age_or_category }}</td>
-                                                                    <td style="padding: 2px 4px; border: 1px solid #e0e0e0; font-weight: bold; color: #111;">{{ $r->formatted_range }}</td>
-                                                                    <td style="padding: 2px 4px; border: 1px solid #e0e0e0; color: #111;">{{ $rangeInfo['unit'] }}</td>
-                                                                </tr>
-                                                            @endforeach
-                                                        </tbody>
-                                                    </table>
-                                                </td>
-                                            </tr>
-                                        @endif
                                     @endforeach
                                 @endforeach
                             </tbody>
                         @else
                             <thead>
                                 <tr>
-                                    <th style="width: 40%;">Parameter / Test Name</th>
-                                    <th style="width: 20%;">Result</th>
-                                    <th style="width: 15%;">Unit</th>
-                                    <th style="width: 25%;">Reference Range</th>
+                                    <th style="width: 33%;">Parameter / Test Name</th>
+                                    <th style="width: 14%;">Result</th>
+                                    <th style="width: 13%;">Unit</th>
+                                    <th style="width: 40%;">Reference Range</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -935,43 +802,15 @@
                                     @foreach($results as $res)
                                         @php
                                             $isBold = $checkIsBold($res);
-                                            $rangeInfo = $getRangeDetails($res, $res->parameter?->unit ?? ($ot->test->unit ?? ''));
                                         @endphp
                                         <tr>
-                                            <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
-                                            <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px;">{{ $res->value }}</td>
-                                            <td style="color: #000000;">{{ $res->display_unit ?: '-' }}</td>
-                                            <td style="color: #000000;">{!! $rangeInfo['cell_html'] !!}</td>
+                                            <td style="color: #000000; font-weight: normal; vertical-align: top;">{{ $res->display_name }}</td>
+                                            <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px; vertical-align: top;">{{ $res->value }}</td>
+                                            <td style="color: #000000; vertical-align: top;">{{ $res->display_unit ?: '-' }}</td>
+                                            <td style="color: #000000; vertical-align: top;">
+                                                @include('pdf.partials.inline_reference_range', ['res' => $res, 'fallbackRange' => $res->normal_range ?? 'N/A'])
+                                            </td>
                                         </tr>
-                                        @if($rangeInfo['has_detailed_table'])
-                                            <tr style="page-break-inside: avoid;">
-                                                <td colspan="4" style="padding: 2px 6px 4px 10px; background-color: #fafafa; border-top: none; border-bottom: 1px solid #dcdcdc;">
-                                                    <div style="font-size: 8px; font-weight: bold; color: #444; margin-top: 1px; margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.3px;">
-                                                        Reference Ranges &mdash; {{ $res->display_name }}
-                                                    </div>
-                                                    <table style="width: 100%; border-collapse: collapse; font-size: 8px; margin-bottom: 2px;">
-                                                        <thead>
-                                                            <tr style="background-color: #ebebeb;">
-                                                                <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 22%; font-weight: bold; color: #222; text-align: left;">Gender / Group</th>
-                                                                <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 38%; font-weight: bold; color: #222; text-align: left;">Age or Category</th>
-                                                                <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 25%; font-weight: bold; color: #222; text-align: left;">Reference Range</th>
-                                                                <th style="padding: 2px 4px; border: 1px solid #cccccc; width: 15%; font-weight: bold; color: #222; text-align: left;">Unit</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            @foreach($rangeInfo['sorted_ranges'] as $r)
-                                                                <tr>
-                                                                    <td style="padding: 2px 4px; border: 1px solid #e0e0e0; color: #111;">{{ $r->display_gender }}</td>
-                                                                    <td style="padding: 2px 4px; border: 1px solid #e0e0e0; color: #111;">{{ $r->display_age_or_category }}</td>
-                                                                    <td style="padding: 2px 4px; border: 1px solid #e0e0e0; font-weight: bold; color: #111;">{{ $r->formatted_range }}</td>
-                                                                    <td style="padding: 2px 4px; border: 1px solid #e0e0e0; color: #111;">{{ $rangeInfo['unit'] }}</td>
-                                                                </tr>
-                                                            @endforeach
-                                                        </tbody>
-                                                    </table>
-                                                </td>
-                                            </tr>
-                                        @endif
                                     @endforeach
                                 @endforeach
                             </tbody>

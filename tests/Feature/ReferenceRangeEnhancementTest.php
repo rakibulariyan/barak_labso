@@ -419,7 +419,12 @@ class ReferenceRangeEnhancementTest extends TestCase
             'headerStyle' => null,
         ])->render();
 
-        // Check that ALL groups are present in the report
+        // Check that ALL groups are present in the report inline (no separate full-width table)
+        $this->assertStringNotContainsString('Refer to table below', $html);
+        $this->assertStringNotContainsString('Gender / Group', $html);
+        $this->assertStringContainsString('inline-range-table', $html);
+        $this->assertStringContainsString('width: 33%', $html);
+        $this->assertStringContainsString('width: 40%', $html);
         $this->assertStringContainsString('Male', $html);
         $this->assertStringContainsString('&lt; 0.1', $html);
         $this->assertStringContainsString('Female', $html);
@@ -430,6 +435,100 @@ class ReferenceRangeEnhancementTest extends TestCase
         $this->assertStringContainsString('Postmenopausal (&gt;50 years)', $html);
         $this->assertStringContainsString('PCOS', $html);
         $this->assertStringContainsString('&gt; 10', $html);
+
+        // Verify DomPDF renders cleanly without errors
+        $pdfOutput = ReportRenderingService::renderPdf($order, $report)->output();
+        $this->assertStringStartsWith('%PDF-', $pdfOutput);
+    }
+
+    public function test_single_range_test_renders_plainly_without_grouping_while_multi_range_renders_inline(): void
+    {
+        $tsh = Test::create([
+            'test_name' => 'TSH',
+            'test_code' => 'TSH_' . uniqid(),
+            'test_department_id' => $this->deptBiochemistry->id,
+            'test_type' => 'single',
+            'result_type' => 'numeric',
+            'unit' => 'uIU/mL',
+            'price' => 400,
+            'is_active' => true,
+        ]);
+
+        ReferenceRange::create([
+            'test_id' => $tsh->id,
+            'gender' => 'all',
+            'reference_type' => 'between',
+            'normal_min' => 0.3,
+            'normal_max' => 4.55,
+        ]);
+
+        $patient = Patient::create([
+            'patient_id' => 'P-TSH-' . uniqid(),
+            'name' => 'Mrs. Plain Range',
+            'gender' => 'female',
+            'age' => 30,
+            'registered_by' => $this->adminUser->id,
+        ]);
+
+        $order = LabOrder::create([
+            'order_number' => 'ORD-TSH-' . uniqid(),
+            'patient_id' => $patient->id,
+            'status' => 'released',
+            'payment_status' => 'paid',
+            'total_amount' => 400,
+            'paid_amount' => 400,
+            'created_by' => $this->adminUser->id,
+        ]);
+
+        $ot = OrderTest::create([
+            'lab_order_id' => $order->id,
+            'test_id' => $tsh->id,
+            'price' => 400,
+            'status' => 'completed',
+            'result_status' => 'verified',
+        ]);
+
+        Result::create([
+            'order_test_id' => $ot->id,
+            'value' => '3.35',
+            'unit' => 'uIU/mL',
+            'flag' => 'normal',
+            'normal_range' => '0.3–4.55',
+        ]);
+
+        $report = Report::create([
+            'lab_order_id' => $order->id,
+            'version' => 1,
+            'is_final' => true,
+            'verified_by' => $this->pathologistUser->id,
+            'verified_at' => now(),
+        ]);
+
+        $html = view('pdf.report', [
+            'order' => LabOrder::with([
+                'patient',
+                'referralPartner',
+                'secondaryReferralPartner',
+                'collectionCentre',
+                'orderTests.test.testDepartment',
+                'orderTests.test.reportSections',
+                'orderTests.test.matrixColumns',
+                'orderTests.test.referenceRanges',
+                'orderTests.results.parameter.reportSection',
+                'orderTests.results.parameter.referenceRanges',
+                'orderTests.results.parameter.parameterTest.referenceRanges',
+                'orderTests.results.matrixColumn',
+            ])->find($order->id),
+            'report' => $report,
+            'version' => 1,
+            'pathologist' => $this->pathologistUser,
+            'comment' => null,
+            'headerStyle' => null,
+        ])->render();
+
+        $this->assertStringContainsString('0.3–4.55', $html);
+        $this->assertStringNotContainsString('<table class="inline-range-table"', $html);
+        $this->assertStringNotContainsString('Refer to table below', $html);
     }
 
     public function test_abnormal_flags_still_use_applicable_patient_range(): void
