@@ -72,6 +72,8 @@ class SettingController extends Controller
                 'site_title' => 'required|string|max:255',
                 'lab_name' => 'required|string|max:255',
                 'lab_short_name' => 'nullable|string|max:50',
+                'lab_tagline' => 'nullable|string|max:255',
+                'lab_reg_number' => 'nullable|string|max:100',
                 'lab_phone' => 'required|string|max:30',
                 'lab_email' => 'required|email|max:255',
                 'lab_website' => 'nullable|string|max:255',
@@ -87,7 +89,7 @@ class SettingController extends Controller
                 'time_format' => 'nullable|string|max:30',
             ];
             $keysToSave = [
-                'site_title', 'lab_name', 'lab_short_name', 'lab_phone', 'lab_email',
+                'site_title', 'lab_name', 'lab_short_name', 'lab_tagline', 'lab_reg_number', 'lab_phone', 'lab_email',
                 'lab_website', 'lab_emergency_phone', 'lab_address', 'lab_city',
                 'lab_state', 'lab_pincode', 'currency_symbol', 'currency_code', 'app_timezone', 'date_format', 'time_format'
             ];
@@ -104,6 +106,22 @@ class SettingController extends Controller
             $rules = [
                 'report_footer' => 'nullable|string|max:500',
                 'report_header_style' => 'nullable|string|in:letterhead,standard,without_header,letterhead_report',
+                'report_default_digital_format' => 'nullable|string|in:letterhead_report,standard,without_header',
+                'report_tagline' => 'nullable|string|max:255',
+                'report_header_accent_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+                'report_footer_accent_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+                'report_logo_size' => 'nullable|numeric|min:12|max:35',
+                'report_header_height' => 'nullable|numeric|min:25|max:60',
+                'report_footer_height' => 'nullable|numeric|min:8|max:30',
+                'report_qr_size' => 'nullable|numeric|min:15|max:45',
+                'report_qr_caption' => 'nullable|string|max:100',
+                'report_qr_placement' => 'nullable|in:bottom_left,bottom_center,bottom_right',
+                'report_qr_validity_hours' => 'nullable|integer|min:1|max:8760',
+                'report_qr_pages' => 'nullable|in:final_only,every_page',
+                'print_top_offset' => 'nullable|numeric|min:0|max:150',
+                'print_bottom_offset' => 'nullable|numeric|min:0|max:150',
+                'print_left_offset' => 'nullable|numeric|min:0|max:100',
+                'print_right_offset' => 'nullable|numeric|min:0|max:100',
                 'report_show_patient_info' => 'nullable|in:0,1',
                 'report_show_doctor_info' => 'nullable|in:0,1',
                 'report_show_ref_range' => 'nullable|in:0,1',
@@ -112,7 +130,14 @@ class SettingController extends Controller
                 'report_show_signature' => 'nullable|in:0,1',
                 'report_show_qr_code' => 'nullable|in:0,1',
             ];
-            $keysToSave = ['report_footer', 'report_header_style'];
+            $keysToSave = [
+                'report_footer', 'report_header_style', 'report_default_digital_format',
+                'report_tagline', 'report_header_accent_color', 'report_footer_accent_color',
+                'report_logo_size', 'report_header_height', 'report_footer_height',
+                'report_qr_size', 'report_qr_caption', 'report_qr_placement',
+                'report_qr_validity_hours', 'report_qr_pages',
+                'print_top_offset', 'print_bottom_offset', 'print_left_offset', 'print_right_offset',
+            ];
         } elseif ($section === 'print') {
             $rules = [
                 'print_paper_size' => 'required|in:A4,Letter,Legal,A5',
@@ -132,12 +157,14 @@ class SettingController extends Controller
         } elseif ($section === 'signatory') {
             $rules = [
                 'signatory_name' => 'required|string|max:255',
+                'signatory_qualification' => 'nullable|string|max:255',
                 'signatory_designation' => 'required|string|max:255',
+                'signatory_reg_number' => 'nullable|string|max:100',
                 'signatory_signature_enabled' => 'nullable|in:0,1',
                 'report_signature_enabled' => 'nullable|in:0,1',
                 'signatory_signature' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048|dimensions:max_width=3000,max_height=1500',
             ];
-            $keysToSave = ['signatory_name', 'signatory_designation'];
+            $keysToSave = ['signatory_name', 'signatory_qualification', 'signatory_designation', 'signatory_reg_number'];
             $fileKeys = ['signatory_signature'];
         } elseif ($section === 'localization') {
             $rules = [
@@ -226,7 +253,20 @@ class SettingController extends Controller
                 'report_show_patient_info', 'report_show_doctor_info',
                 'report_show_ref_range', 'report_show_abnormal_flags',
                 'report_bold_abnormal',
-                'report_show_signature', 'report_show_qr_code'
+                'report_show_signature', 'report_show_qr_code',
+                // Header toggles
+                'report_header_enabled', 'report_header_show_logo', 'report_header_show_name',
+                'report_header_show_tagline', 'report_header_show_address', 'report_header_show_phone',
+                'report_header_show_email', 'report_header_show_website', 'report_header_show_reg_number',
+                'report_header_show_accent_line', 'report_header_show_vertical_divider',
+                // Footer toggles
+                'report_footer_enabled', 'report_footer_show_contact', 'report_footer_show_disclaimer',
+                'report_footer_show_accent_line', 'report_footer_show_page_number', 'report_footer_show_end_of_report',
+                // QR access toggles
+                'report_online_access_enabled', 'report_online_pdf_download_enabled',
+                // Doctor signature sub-toggles
+                'report_sig_show_name', 'report_sig_show_qualification', 'report_sig_show_designation',
+                'report_sig_show_reg_number', 'report_sig_show_label',
             ];
             foreach ($reportToggles as $tKey) {
                 if ($request->has($tKey . '_present')) {
@@ -238,6 +278,11 @@ class SettingController extends Controller
                     }
                     Setting::set($tKey, $val);
                 }
+            }
+
+            if ($request->has('report_signature_enabled_present')) {
+                $repSigVal = $request->has('report_signature_enabled') ? '1' : '0';
+                Setting::set('report_signature_enabled', $repSigVal);
             }
         }
 
@@ -307,7 +352,7 @@ class SettingController extends Controller
             'pathologist' => Auth::user(),
             'comment' => 'Sample Calibration Report — Testing print margins, typography, and page layout packing.',
             'isTestPrint' => true,
-        ])->setPaper($paperSize, $orientation);
+        ])->setPaper($paperSize, $orientation)->setOption('isPhpEnabled', true);
 
         $disposition = $request->query('download') ? 'attachment' : 'inline';
 
@@ -631,5 +676,79 @@ class SettingController extends Controller
         ];
 
         return $sampleOrder;
+    }
+
+    /**
+     * Reset Report & Letterhead settings to recommended defaults.
+     */
+    public function resetReportDefaults(Request $request)
+    {
+        $this->authorize('settings.edit');
+
+        $defaults = [
+            'report_header_style' => 'letterhead_report',
+            'report_default_digital_format' => 'letterhead_report',
+            'report_footer' => 'Computer Generated Clinical Report — Authentic only with authorized verification QR code.',
+            'report_header_enabled' => '1',
+            'report_header_show_logo' => '1',
+            'report_header_show_name' => '1',
+            'report_header_show_tagline' => '1',
+            'report_header_show_address' => '1',
+            'report_header_show_phone' => '1',
+            'report_header_show_email' => '1',
+            'report_header_show_website' => '1',
+            'report_header_show_reg_number' => '1',
+            'report_header_show_accent_line' => '1',
+            'report_header_show_vertical_divider' => '1',
+            'report_footer_enabled' => '1',
+            'report_footer_show_contact' => '1',
+            'report_footer_show_disclaimer' => '1',
+            'report_footer_show_accent_line' => '1',
+            'report_footer_show_page_number' => '1',
+            'report_footer_show_end_of_report' => '1',
+            'report_show_qr_code' => '1',
+            'report_online_access_enabled' => '1',
+            'report_online_pdf_download_enabled' => '1',
+            'report_qr_size' => '24',
+            'report_qr_caption' => 'Scan to View & Download Report',
+            'report_qr_placement' => 'bottom_left',
+            'report_qr_validity_hours' => '168',
+            'report_qr_pages' => 'final_only',
+            'report_show_signature' => '1',
+            'report_signature_enabled' => '1',
+            'report_sig_show_name' => '1',
+            'report_sig_show_qualification' => '1',
+            'report_sig_show_designation' => '1',
+            'report_sig_show_reg_number' => '1',
+            'report_sig_show_label' => '1',
+            'report_header_accent_color' => '#0f4c81',
+            'report_footer_accent_color' => '#0f4c81',
+            'report_logo_size' => '22',
+            'report_header_height' => '36',
+            'report_footer_height' => '14',
+            'report_show_patient_info' => '1',
+            'report_show_doctor_info' => '1',
+            'report_show_ref_range' => '1',
+            'report_show_abnormal_flags' => '1',
+            'report_bold_abnormal' => '1',
+        ];
+
+        foreach ($defaults as $key => $val) {
+            Setting::set($key, $val, 'reports', 'text');
+        }
+
+        activity()
+            ->causedBy(Auth::user())
+            ->log('Report & Letterhead settings reset to defaults');
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Report & Letterhead settings reset to recommended defaults.',
+            ]);
+        }
+
+        return redirect()->route('settings.index', ['tab' => 'reports'])
+            ->with('success', 'Report & Letterhead settings reset to defaults.');
     }
 }

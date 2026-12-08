@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\LabOrder;
 use App\Models\OrderTest;
 use App\Models\Report;
+use App\Models\ReportShare;
 use App\Models\Result;
 use App\Models\CalculationProvenance;
 use App\Models\LabCalculator;
@@ -258,30 +259,92 @@ class VerificationController extends Controller
     {
         $this->authorize('reports.view');
 
-        $search = $request->input('search');
+        $search = trim((string) $request->input('search', ''));
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
+        $versionFilter = $request->input('version');
 
         $query = LabOrder::with(['patient', 'currentReport'])
-            ->where('status', 'released');
+            ->withCount('shares')
+            ->where('status', 'released')
+            ->whereHas('currentReport');
 
-        if ($search) {
-            $query->where(function($q) use ($search) {
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
                 $q->where('order_number', 'like', "%{$search}%")
-                  ->orWhereHas('patient', function($pq) use ($search) {
-                      $pq->where('name', 'like', "%{$search}%")
-                        ->orWhere('patient_id', 'like', "%{$search}%")
-                        ->orWhere('mobile', 'like', "%{$search}%");
-                  });
+                    ->orWhereHas('patient', function ($pq) use ($search) {
+                        $pq->where('name', 'like', "%{$search}%")
+                            ->orWhere('patient_id', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%");
+                    });
             });
         }
 
-        $perPage = (int)$request->input('per_page', 15);
+        if ($dateFrom) {
+            $query->whereHas('currentReport', function ($rq) use ($dateFrom) {
+                $rq->whereDate('released_at', '>=', $dateFrom);
+            });
+        }
+
+        if ($dateTo) {
+            $query->whereHas('currentReport', function ($rq) use ($dateTo) {
+                $rq->whereDate('released_at', '<=', $dateTo);
+            });
+        }
+
+        if ($versionFilter !== null && $versionFilter !== '') {
+            if ($versionFilter === 'amended') {
+                $query->whereHas('currentReport', function ($rq) {
+                    $rq->where('version', '>=', 2);
+                });
+            } elseif (is_numeric($versionFilter)) {
+                $query->whereHas('currentReport', function ($rq) use ($versionFilter) {
+                    $rq->where('version', (int) $versionFilter);
+                });
+            }
+        }
+
+        $perPage = (int) $request->input('per_page', 15);
         if (!in_array($perPage, [15, 25, 50, 100])) {
             $perPage = 15;
         }
 
         $orders = $query->latest()->paginate($perPage)->withQueryString();
 
-        return view('laboratory.reports_queue', compact('orders', 'search'));
+        $releasedTodayCount = LabOrder::where('status', 'released')
+            ->whereHas('currentReport', fn ($q) => $q->whereDate('released_at', today()))
+            ->count();
+
+        $totalReleasedCount = LabOrder::where('status', 'released')
+            ->whereHas('currentReport')
+            ->count();
+
+        $sharedTodayCount = ReportShare::whereDate('created_at', today())->count();
+
+        if ($request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'rows_html' => view('laboratory.partials.reports_table_rows', compact('orders'))->render(),
+                'pagination_html' => view('components.pagination', ['paginator' => $orders, 'itemName' => 'reports'])->render(),
+                'stats' => [
+                    'released_today' => $releasedTodayCount,
+                    'total_released' => $totalReleasedCount,
+                    'shared_today' => $sharedTodayCount,
+                    'filtered_total' => $orders->total(),
+                ],
+            ]);
+        }
+
+        return view('laboratory.reports_queue', compact(
+            'orders',
+            'search',
+            'dateFrom',
+            'dateTo',
+            'versionFilter',
+            'releasedTodayCount',
+            'totalReleasedCount',
+            'sharedTodayCount'
+        ));
     }
 
     /**

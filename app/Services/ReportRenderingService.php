@@ -118,6 +118,6 @@ class ReportRenderingService
             'pathologist' => $pathologist,
             'comment' => $report->pathologist_comment,
             'headerStyle' => $headerStyleOverride,
-        ])->setPaper('a4', 'portrait');
+        ])->setPaper('a4', 'portrait')->setOption('isPhpEnabled', true);
     }
 }

@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'whatsapp' => [
+        'token' => env('WHATSAPP_CLOUD_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'api_version' => env('WHATSAPP_API_VERSION', 'v20.0'),
+        'template_name' => env('WHATSAPP_REPORT_TEMPLATE', 'lab_report_ready'),
+        'template_language' => env('WHATSAPP_REPORT_LANGUAGE', 'en'),
+    ],
+
 ];

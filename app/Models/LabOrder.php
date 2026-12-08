@@ -9,6 +9,21 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LabOrder extends Model
 {
+    protected static function booted(): void
+    {
+        static::updated(function (LabOrder $order) {
+            if ($order->wasChanged('status') && $order->getOriginal('status') === 'released' && $order->status !== 'released') {
+                ReportShare::where('lab_order_id', $order->id)
+                    ->whereNull('revoked_at')
+                    ->update([
+                        'status' => ReportShare::STATUS_REVOKED,
+                        'revoked_at' => now(),
+                        'revoke_reason' => 'Order status changed to ' . $order->status,
+                    ]);
+            }
+        });
+    }
+
     protected $fillable = [
         'order_number',
         'patient_id',
@@ -84,6 +99,11 @@ class LabOrder extends Model
     public function currentReport(): HasOne
     {
         return $this->hasOne(Report::class)->where('status', 'released')->orderByDesc('version');
+    }
+
+    public function shares(): HasMany
+    {
+        return $this->hasMany(ReportShare::class)->latest();
     }
 
     public function referral(): HasOne

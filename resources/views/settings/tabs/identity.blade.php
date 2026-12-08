@@ -53,6 +53,22 @@
                     </div>
                 </div>
             </div>
+            <div class="row">
+                <div class="col-md-8">
+                    <div class="form-group mb-0">
+                        <label for="lab_tagline" class="form-label-custom">Laboratory Tagline / Service Description</label>
+                        <input type="text" name="lab_tagline" id="lab_tagline" class="form-control form-control-custom" value="{{ old('lab_tagline', \App\Models\Setting::get('lab_tagline', '')) }}" placeholder="e.g. ISO 15189:2022 Accredited Diagnostic & Pathology Centre">
+                        <small class="form-text text-muted">Displayed under the laboratory name on report letterheads.</small>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-group mb-0">
+                        <label for="lab_reg_number" class="form-label-custom">Laboratory Registration No.</label>
+                        <input type="text" name="lab_reg_number" id="lab_reg_number" class="form-control form-control-custom" value="{{ old('lab_reg_number', \App\Models\Setting::get('lab_reg_number', '')) }}" placeholder="e.g. REG/LAB/2026/001">
+                        <small class="form-text text-muted">Official clinical establishment / NABL reg. no.</small>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 

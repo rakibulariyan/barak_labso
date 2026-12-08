@@ -55,6 +55,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports', [\App\Http\Controllers\VerificationController::class, 'reportsQueue'])->name('reports.index');
     Route::get('/reports/{id}/eligible-tests', [\App\Http\Controllers\VerificationController::class, 'getEligibleTests'])->name('reports.eligible-tests');
     Route::match(['get', 'post'], '/reports/{id}/pdf', [\App\Http\Controllers\VerificationController::class, 'printReport'])->name('reports.pdf');
+    Route::get('/reports/{id}/share-prepare', [\App\Http\Controllers\ReportShareController::class, 'prepare'])->name('reports.share-prepare');
+    Route::post('/reports/{id}/share', [\App\Http\Controllers\ReportShareController::class, 'store'])->middleware('throttle:30,1')->name('reports.share');
+    Route::post('/reports/shares/{share}/opened', [\App\Http\Controllers\ReportShareController::class, 'markWhatsAppOpened'])->name('reports.shares.opened');
+    Route::get('/reports/{id}/share-history', [\App\Http\Controllers\ReportShareController::class, 'history'])->name('reports.share-history');
+    Route::post('/reports/shares/{share}/resend', [\App\Http\Controllers\ReportShareController::class, 'resend'])->middleware('throttle:20,1')->name('reports.shares.resend');
+    Route::post('/reports/shares/{share}/revoke', [\App\Http\Controllers\ReportShareController::class, 'revoke'])->name('reports.shares.revoke');
 
     // Billing & Finance
     Route::get('/invoices', [\App\Http\Controllers\BillingController::class, 'invoiceIndex'])->name('invoices.index');
@@ -143,6 +149,7 @@ Route::middleware('auth')->group(function () {
     // Settings
     Route::get('/settings', [\App\Http\Controllers\SettingController::class, 'index'])->name('settings.index');
     Route::post('/settings', [\App\Http\Controllers\SettingController::class, 'update'])->name('settings.update');
+    Route::post('/settings/reports/reset', [\App\Http\Controllers\SettingController::class, 'resetReportDefaults'])->name('settings.reports.reset');
     Route::get('/settings/test-print', [\App\Http\Controllers\SettingController::class, 'testPrint'])->name('settings.test-print');
     Route::get('/settings/preview', [\App\Http\Controllers\SettingController::class, 'previewReport'])->name('settings.preview');
 
@@ -220,4 +227,24 @@ Route::middleware('auth')->group(function () {
     Route::post('/portal/leave', [\App\Http\Controllers\LeaveController::class, 'apply'])->name('portal.leave.apply');
     Route::get('/portal/idcard', [\App\Http\Controllers\PortalController::class, 'idCardView'])->name('portal.idcard');
     Route::get('/portal/idcard/download', [\App\Http\Controllers\PortalController::class, 'downloadIdCard'])->name('portal.idcard.download');
+});
+
+// Public Secure Shared Report Access (OTP / Identity Protected)
+Route::get('/r/{token}', [\App\Http\Controllers\PublicReportController::class, 'show'])
+    ->middleware('throttle:30,1')
+    ->name('shared-reports.short');
+
+Route::prefix('shared-reports')->group(function () {
+    Route::get('/{token}', [\App\Http\Controllers\PublicReportController::class, 'show'])
+        ->middleware('throttle:30,1')
+        ->name('shared-reports.show');
+    Route::post('/{token}/otp', [\App\Http\Controllers\PublicReportController::class, 'sendOtp'])
+        ->middleware('throttle:5,1')
+        ->name('shared-reports.otp');
+    Route::post('/{token}/verify', [\App\Http\Controllers\PublicReportController::class, 'verifyOtp'])
+        ->middleware('throttle:10,1')
+        ->name('shared-reports.verify');
+    Route::get('/{token}/pdf', [\App\Http\Controllers\PublicReportController::class, 'pdf'])
+        ->middleware('throttle:20,1')
+        ->name('shared-reports.pdf');
 });

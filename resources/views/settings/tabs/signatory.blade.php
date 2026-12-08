@@ -32,14 +32,26 @@
                 <div class="card-body">
                     <div class="form-group mb-3">
                         <label for="signatory_name" class="form-label-custom">Signatory Full Name <span class="text-danger">*</span></label>
-                        <input type="text" name="signatory_name" id="signatory_name" class="form-control form-control-custom" value="{{ old('signatory_name', \App\Models\Setting::get('signatory_name', 'Dr. Authorized Signatory')) }}" required placeholder="e.g. Dr. R. K. Sharma, MD (Pathology)">
-                        <small class="form-text text-muted">Full doctor / pathologist title printed directly below the signature block.</small>
+                        <input type="text" name="signatory_name" id="signatory_name" class="form-control form-control-custom" value="{{ old('signatory_name', \App\Models\Setting::get('signatory_name', 'Dr. Authorized Signatory')) }}" required placeholder="e.g. Dr. R. K. Sharma">
+                        <small class="form-text text-muted">Full doctor / pathologist name printed below the signature block.</small>
                     </div>
 
-                    <div class="form-group mb-0">
+                    <div class="form-group mb-3">
+                        <label for="signatory_qualification" class="form-label-custom">Qualification</label>
+                        <input type="text" name="signatory_qualification" id="signatory_qualification" class="form-control form-control-custom" value="{{ old('signatory_qualification', \App\Models\Setting::get('signatory_qualification', '')) }}" placeholder="e.g. MBBS, MD (Pathology)">
+                        <small class="form-text text-muted">Academic & medical degrees.</small>
+                    </div>
+
+                    <div class="form-group mb-3">
                         <label for="signatory_designation" class="form-label-custom">Signatory Designation <span class="text-danger">*</span></label>
                         <input type="text" name="signatory_designation" id="signatory_designation" class="form-control form-control-custom" value="{{ old('signatory_designation', \App\Models\Setting::get('signatory_designation', 'Proprietor / Authorized Signatory')) }}" required placeholder="e.g. Consultant Pathologist & Medical Director">
                         <small class="form-text text-muted">Official organizational or regulatory title.</small>
+                    </div>
+
+                    <div class="form-group mb-0">
+                        <label for="signatory_reg_number" class="form-label-custom">Medical Registration Number</label>
+                        <input type="text" name="signatory_reg_number" id="signatory_reg_number" class="form-control form-control-custom" value="{{ old('signatory_reg_number', \App\Models\Setting::get('signatory_reg_number', '')) }}" placeholder="e.g. MCI / SMC Reg. No. 12345">
+                        <small class="form-text text-muted">State Medical Council or NMC registration number.</small>
                     </div>
                 </div>
             </div>

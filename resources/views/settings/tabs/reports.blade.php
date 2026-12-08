@@ -1,17 +1,35 @@
+@php
+    $headerStyle = \App\Models\Setting::get('report_header_style', 'letterhead_report');
+    $headerAccent = \App\Models\Setting::get('report_header_accent_color', '#0f4c81');
+    $footerAccent = \App\Models\Setting::get('report_footer_accent_color', '#0f4c81');
+    $labName = \App\Models\Setting::get('lab_name', 'Barak Pathology Lab');
+    $labTagline = \App\Models\Setting::get('report_tagline') ?: \App\Models\Setting::get('lab_tagline', 'ISO 15189:2022 Accredited Diagnostic Centre');
+    $labAddress = \App\Models\Setting::get('lab_address', '123 Medical Blvd, Health City');
+    $labPhone = \App\Models\Setting::get('lab_phone', '+91 98765 43210');
+    $labEmail = \App\Models\Setting::get('lab_email', 'contact@baraklab.com');
+    $labWebsite = \App\Models\Setting::get('lab_website', '');
+    $labReg = \App\Models\Setting::get('lab_reg_number', '');
+    $previewLogo = \App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo');
+    $sigPreview = \App\Models\Setting::get('signatory_signature');
+@endphp
+
 <div class="settings-pane-header mb-4">
     <div class="d-flex align-items-center justify-content-between flex-wrap">
         <div>
             <h4 class="font-weight-bold text-dark mb-1">
-                <i class="fas fa-file-medical-alt text-primary mr-2"></i>Report Configuration
+                <i class="fas fa-file-medical-alt text-primary mr-2"></i>Report &amp; Letterhead Settings
             </h4>
-            <p class="text-muted small mb-0">Configure pathology report structure, clinical layout rules, disclaimers, and view live formatting previews.</p>
+            <p class="text-muted small mb-0">Centralized configuration for two-column laboratory letterhead, QR access, doctor signature, branded footer, and A4 layout.</p>
         </div>
-        <div class="mt-2 mt-sm-0">
-            <button type="button" class="btn btn-outline-info btn-sm px-3 mr-2" id="btnOpenReportModal">
-                <i class="fas fa-eye mr-1"></i> Interactive PDF Preview
+        <div class="mt-2 mt-sm-0 d-flex flex-wrap align-items-center">
+            <button type="button" class="btn btn-outline-danger btn-sm px-3 mr-2 font-weight-bold" id="btnResetReportDefaults" data-reset-url="{{ route('settings.reports.reset') }}">
+                <i class="fas fa-undo mr-1"></i> Reset to Default
+            </button>
+            <button type="button" class="btn btn-outline-info btn-sm px-3 mr-2 font-weight-bold" id="btnOpenReportModal">
+                <i class="fas fa-eye mr-1"></i> Live PDF Preview
             </button>
             <button type="submit" form="form-reports" class="btn btn-primary btn-sm px-3 shadow-sm font-weight-bold">
-                <i class="fas fa-check mr-1"></i> Save Report Rules
+                <i class="fas fa-check mr-1"></i> Save Settings
             </button>
         </div>
     </div>
@@ -22,341 +40,505 @@
     <input type="hidden" name="_section" value="reports">
 
     <div class="row">
-        <!-- Left: Configuration Form -->
-        <div class="col-xl-6 mb-4">
-            <!-- Section A: Report Identity & Header/Footer -->
-            <div class="card settings-card mb-4">
-                <div class="card-header bg-white border-bottom py-3">
-                    <h6 class="m-0 font-weight-bold text-dark">
-                        <i class="fas fa-heading text-secondary mr-2"></i>Header & Footer Architecture
-                    </h6>
-                    <span class="text-muted small">Standard letterhead vs software-generated header layout</span>
+        <!-- Left: Configuration Controls -->
+        <div class="col-xl-7 mb-4">
+            <!-- 1. Print Mode & Clinical Content -->
+            <div class="card settings-card mb-3">
+                <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-print text-primary mr-2"></i>Printing Mode &amp; Clinical Content</h6>
                 </div>
                 <div class="card-body">
-                    <div class="form-group mb-3">
-                        <label for="report_header_style" class="form-label-custom">Header Print Mode</label>
-                        @php
-                            $headerStyle = \App\Models\Setting::get('report_header_style', 'letterhead');
-                        @endphp
-                        <select name="report_header_style" id="report_header_style" class="form-control form-control-custom">
-                            <option value="letterhead" {{ in_array($headerStyle, ['letterhead', 'without_header']) ? 'selected' : '' }}>
-                                Without Header
-                            </option>
-                            <option value="standard" {{ in_array($headerStyle, ['standard', 'letterhead_report']) ? 'selected' : '' }}>
-                                Letterhead Report
-                            </option>
-                        </select>
-                        <small class="form-text text-muted">Choose <strong>Without Header</strong> for pre-printed A4 stationery or <strong>Letterhead Report</strong> for complete digital letterhead.</small>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="report_header_style" class="form-label-custom">Header Print Mode</label>
+                            <select name="report_header_style" id="report_header_style" class="form-control form-control-custom live-preview-trigger">
+                                <option value="letterhead_report" {{ $headerStyle === 'letterhead_report' ? 'selected' : '' }}>Print with Letterhead (Letterhead Report)</option>
+                                <option value="standard" {{ $headerStyle === 'standard' || $headerStyle === 'with_header' ? 'selected' : '' }}>Print with Header (Basic)</option>
+                                <option value="letterhead" {{ in_array($headerStyle, ['letterhead', 'without_header']) ? 'selected' : '' }}>Print without Header (Without Header)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="report_default_digital_format" class="form-label-custom">Default Digital Share Format</label>
+                            @php $digitalFmt = \App\Models\Setting::get('report_default_digital_format', 'letterhead_report'); @endphp
+                            <select name="report_default_digital_format" id="report_default_digital_format" class="form-control form-control-custom">
+                                <option value="letterhead_report" {{ $digitalFmt === 'letterhead_report' ? 'selected' : '' }}>Print with Letterhead (Recommended)</option>
+                                <option value="standard" {{ $digitalFmt === 'standard' ? 'selected' : '' }}>Print with Header</option>
+                                <option value="without_header" {{ $digitalFmt === 'without_header' ? 'selected' : '' }}>Print without Header</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <div class="form-group mb-0">
-                        <label for="report_footer" class="form-label-custom">Default Report Footer Disclaimer</label>
-                        <textarea name="report_footer" id="report_footer" rows="2" class="form-control form-control-custom" placeholder="e.g. Computer Generated Clinical Report — Authentic only with authorized verification QR code.">{{ old('report_footer', \App\Models\Setting::get('report_footer', 'Computer Generated Invoice — No Signature Required')) }}</textarea>
-                        <small class="form-text text-muted">Printed at the very bottom of every released diagnostic report page.</small>
+                    <div class="row">
+                        @php
+                            $clinicalSwitches = [
+                                ['key' => 'report_show_patient_info', 'label' => 'Patient Demographics Banner', 'default' => '1'],
+                                ['key' => 'report_show_doctor_info', 'label' => 'Referral Doctor & Centre', 'default' => '1'],
+                                ['key' => 'report_show_ref_range', 'label' => 'Biological Reference Ranges', 'default' => '1'],
+                                ['key' => 'report_show_abnormal_flags', 'label' => 'Abnormal Result Flags', 'default' => '1'],
+                                ['key' => 'report_bold_abnormal', 'label' => 'Bold Abnormal Values', 'default' => '1'],
+                            ];
+                        @endphp
+                        @foreach($clinicalSwitches as $sw)
+                            <div class="col-sm-6 mb-2">
+                                <div class="d-flex justify-content-between align-items-center p-2 border rounded bg-light">
+                                    <span class="small font-weight-bold text-dark">{{ $sw['label'] }}</span>
+                                    <div class="custom-control custom-switch mb-0">
+                                        <input type="hidden" name="{{ $sw['key'] }}_present" value="1">
+                                        <input type="checkbox" class="custom-control-input live-preview-trigger" id="{{ $sw['key'] }}" name="{{ $sw['key'] }}" value="1" {{ \App\Models\Setting::get($sw['key'], $sw['default']) == '1' ? 'checked' : '' }}>
+                                        <label class="custom-control-label" for="{{ $sw['key'] }}"></label>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
                     </div>
                 </div>
             </div>
 
-            <!-- Section B: Clinical Report Content Switches -->
-            <div class="card settings-card mb-4">
-                <div class="card-header bg-white border-bottom py-3">
-                    <h6 class="m-0 font-weight-bold text-dark">
-                        <i class="fas fa-sliders-h text-secondary mr-2"></i>Clinical Content Switches
-                    </h6>
-                    <span class="text-muted small">Control dynamic clinical components rendered on report bodies</span>
+            <!-- 2. Header Settings -->
+            <div class="card settings-card mb-3">
+                <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-columns text-info mr-2"></i>Two-Column Header Settings</h6>
+                    <div class="custom-control custom-switch mb-0">
+                        <input type="hidden" name="report_header_enabled_present" value="1">
+                        <input type="checkbox" class="custom-control-input live-preview-trigger" id="report_header_enabled" name="report_header_enabled" value="1" {{ \App\Models\Setting::get('report_header_enabled', '1') == '1' ? 'checked' : '' }}>
+                        <label class="custom-control-label small font-weight-bold" for="report_header_enabled">Enable Header</label>
+                    </div>
                 </div>
-                <div class="card-body p-0">
-                    <ul class="list-group list-group-flush">
-                        <!-- Switch 1: Patient Information -->
-                        <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
-                            <div>
-                                <h6 class="font-weight-bold mb-0 text-dark">Patient Demographics Banner</h6>
-                                <small class="text-muted">Displays Patient Name, MRN/ID, Age, Gender, and Accession Date</small>
+                <div class="card-body">
+                    <div class="row">
+                        @php
+                            $headerSwitches = [
+                                ['key' => 'report_header_show_logo', 'label' => 'Show Laboratory Logo'],
+                                ['key' => 'report_header_show_name', 'label' => 'Show Laboratory Name'],
+                                ['key' => 'report_header_show_tagline', 'label' => 'Show Laboratory Tagline'],
+                                ['key' => 'report_header_show_address', 'label' => 'Show Laboratory Address'],
+                                ['key' => 'report_header_show_phone', 'label' => 'Show Contact Number'],
+                                ['key' => 'report_header_show_email', 'label' => 'Show Email Address'],
+                                ['key' => 'report_header_show_website', 'label' => 'Show Website URL'],
+                                ['key' => 'report_header_show_reg_number', 'label' => 'Show Registration Number'],
+                                ['key' => 'report_header_show_accent_line', 'label' => 'Show Header Accent Line'],
+                                ['key' => 'report_header_show_vertical_divider', 'label' => 'Show Vertical Divider'],
+                            ];
+                        @endphp
+                        @foreach($headerSwitches as $sw)
+                            <div class="col-sm-6 mb-2">
+                                <div class="d-flex justify-content-between align-items-center p-2 border rounded">
+                                    <span class="small font-weight-bold text-dark">{{ $sw['label'] }}</span>
+                                    <div class="custom-control custom-switch mb-0">
+                                        <input type="hidden" name="{{ $sw['key'] }}_present" value="1">
+                                        <input type="checkbox" class="custom-control-input live-preview-trigger" id="{{ $sw['key'] }}" name="{{ $sw['key'] }}" value="1" {{ \App\Models\Setting::get($sw['key'], '1') == '1' ? 'checked' : '' }}>
+                                        <label class="custom-control-label" for="{{ $sw['key'] }}"></label>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="custom-control custom-switch">
-                                <input type="hidden" name="report_show_patient_info_present" value="1">
-                                <input type="checkbox" class="custom-control-input" id="report_show_patient_info" name="report_show_patient_info" value="1" {{ \App\Models\Setting::get('report_show_patient_info', '1') == '1' ? 'checked' : '' }}>
-                                <label class="custom-control-label" for="report_show_patient_info"></label>
-                            </div>
-                        </li>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
 
-                        <!-- Switch 2: Referral Doctor / Centre -->
-                        <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
-                            <div>
-                                <h6 class="font-weight-bold mb-0 text-dark">Referral Doctor & Centre</h6>
-                                <small class="text-muted">Print referring physician and collection facility credentials</small>
+            <!-- 3. Footer Settings -->
+            <div class="card settings-card mb-3">
+                <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-shoe-prints text-secondary mr-2"></i>Footer Settings</h6>
+                    <div class="custom-control custom-switch mb-0">
+                        <input type="hidden" name="report_footer_enabled_present" value="1">
+                        <input type="checkbox" class="custom-control-input live-preview-trigger" id="report_footer_enabled" name="report_footer_enabled" value="1" {{ \App\Models\Setting::get('report_footer_enabled', '1') == '1' ? 'checked' : '' }}>
+                        <label class="custom-control-label small font-weight-bold" for="report_footer_enabled">Enable Footer</label>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        @php
+                            $footerSwitches = [
+                                ['key' => 'report_footer_show_contact', 'label' => 'Show Footer Contact Info'],
+                                ['key' => 'report_footer_show_disclaimer', 'label' => 'Show Medical Disclaimer'],
+                                ['key' => 'report_footer_show_accent_line', 'label' => 'Show Footer Accent Line'],
+                                ['key' => 'report_footer_show_page_number', 'label' => 'Show Page Numbering'],
+                                ['key' => 'report_footer_show_end_of_report', 'label' => 'Show End of Report Indicator'],
+                            ];
+                        @endphp
+                        @foreach($footerSwitches as $sw)
+                            <div class="col-sm-6 mb-2">
+                                <div class="d-flex justify-content-between align-items-center p-2 border rounded">
+                                    <span class="small font-weight-bold text-dark">{{ $sw['label'] }}</span>
+                                    <div class="custom-control custom-switch mb-0">
+                                        <input type="hidden" name="{{ $sw['key'] }}_present" value="1">
+                                        <input type="checkbox" class="custom-control-input live-preview-trigger" id="{{ $sw['key'] }}" name="{{ $sw['key'] }}" value="1" {{ \App\Models\Setting::get($sw['key'], '1') == '1' ? 'checked' : '' }}>
+                                        <label class="custom-control-label" for="{{ $sw['key'] }}"></label>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="custom-control custom-switch">
-                                <input type="hidden" name="report_show_doctor_info_present" value="1">
-                                <input type="checkbox" class="custom-control-input" id="report_show_doctor_info" name="report_show_doctor_info" value="1" {{ \App\Models\Setting::get('report_show_doctor_info', '1') == '1' ? 'checked' : '' }}>
-                                <label class="custom-control-label" for="report_show_doctor_info"></label>
-                            </div>
-                        </li>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
 
-                        <!-- Switch 3: Biological Reference Ranges -->
-                        <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
-                            <div>
-                                <h6 class="font-weight-bold mb-0 text-dark">Biological Reference Intervals</h6>
-                                <small class="text-muted">Include reference range & measurement units column beside test values</small>
+            <!-- 4. QR Code & Online Access Settings -->
+            <div class="card settings-card mb-3">
+                <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-qrcode text-success mr-2"></i>QR Code &amp; Online Report Access</h6>
+                    <div class="custom-control custom-switch mb-0">
+                        <input type="hidden" name="report_show_qr_code_present" value="1">
+                        <input type="checkbox" class="custom-control-input live-preview-trigger" id="report_show_qr_code" name="report_show_qr_code" value="1" {{ \App\Models\Setting::get('report_show_qr_code', '1') == '1' ? 'checked' : '' }}>
+                        <label class="custom-control-label small font-weight-bold" for="report_show_qr_code">Show QR Code</label>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row mb-2">
+                        <div class="col-sm-6 mb-2">
+                            <div class="d-flex justify-content-between align-items-center p-2 border rounded">
+                                <span class="small font-weight-bold text-dark">Enable Online Report Access</span>
+                                <div class="custom-control custom-switch mb-0">
+                                    <input type="hidden" name="report_online_access_enabled_present" value="1">
+                                    <input type="checkbox" class="custom-control-input live-preview-trigger" id="report_online_access_enabled" name="report_online_access_enabled" value="1" {{ \App\Models\Setting::get('report_online_access_enabled', '1') == '1' ? 'checked' : '' }}>
+                                    <label class="custom-control-label" for="report_online_access_enabled"></label>
+                                </div>
                             </div>
-                            <div class="custom-control custom-switch">
-                                <input type="hidden" name="report_show_ref_range_present" value="1">
-                                <input type="checkbox" class="custom-control-input" id="report_show_ref_range" name="report_show_ref_range" value="1" {{ \App\Models\Setting::get('report_show_ref_range', '1') == '1' ? 'checked' : '' }}>
-                                <label class="custom-control-label" for="report_show_ref_range"></label>
+                        </div>
+                        <div class="col-sm-6 mb-2">
+                            <div class="d-flex justify-content-between align-items-center p-2 border rounded">
+                                <span class="small font-weight-bold text-dark">Enable Online PDF Download</span>
+                                <div class="custom-control custom-switch mb-0">
+                                    <input type="hidden" name="report_online_pdf_download_enabled_present" value="1">
+                                    <input type="checkbox" class="custom-control-input" id="report_online_pdf_download_enabled" name="report_online_pdf_download_enabled" value="1" {{ \App\Models\Setting::get('report_online_pdf_download_enabled', '1') == '1' ? 'checked' : '' }}>
+                                    <label class="custom-control-label" for="report_online_pdf_download_enabled"></label>
+                                </div>
                             </div>
-                        </li>
+                        </div>
+                    </div>
 
-                        <!-- Switch 4: Abnormal Flags -->
-                        <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
-                            <div>
-                                <h6 class="font-weight-bold mb-0 text-dark">Abnormal & Critical Value Badges</h6>
-                                <small class="text-muted">Visually highlight results outside standard clinical biological limits (L, H, !)</small>
-                            </div>
-                            <div class="custom-control custom-switch">
-                                <input type="hidden" name="report_show_abnormal_flags_present" value="1">
-                                <input type="checkbox" class="custom-control-input" id="report_show_abnormal_flags" name="report_show_abnormal_flags" value="1" {{ \App\Models\Setting::get('report_show_abnormal_flags', '1') == '1' ? 'checked' : '' }}>
-                                <label class="custom-control-label" for="report_show_abnormal_flags"></label>
-                            </div>
-                        </li>
+                    <div class="row">
+                        <div class="col-md-6 mb-2">
+                            <label for="report_qr_caption" class="form-label-custom">QR Code Caption</label>
+                            <input type="text" name="report_qr_caption" id="report_qr_caption" class="form-control form-control-custom live-preview-trigger" value="{{ \App\Models\Setting::get('report_qr_caption', 'Scan to View & Download Report') }}" maxlength="100">
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label for="report_qr_size" class="form-label-custom">QR Size (mm)</label>
+                            <input type="number" name="report_qr_size" id="report_qr_size" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_qr_size', '24') }}" min="15" max="45">
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label for="report_qr_validity_hours" class="form-label-custom">Validity (Hours)</label>
+                            <input type="number" name="report_qr_validity_hours" id="report_qr_validity_hours" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_qr_validity_hours', '168') }}" min="1" max="8760">
+                        </div>
+                        <div class="col-md-6 mb-0">
+                            <label for="report_qr_placement" class="form-label-custom">QR Placement</label>
+                            @php $qrPlacement = \App\Models\Setting::get('report_qr_placement', 'bottom_left'); @endphp
+                            <select name="report_qr_placement" id="report_qr_placement" class="form-control form-control-custom">
+                                <option value="bottom_left" {{ $qrPlacement === 'bottom_left' ? 'selected' : '' }}>Bottom Left (Recommended)</option>
+                                <option value="bottom_center" {{ $qrPlacement === 'bottom_center' ? 'selected' : '' }}>Bottom Center</option>
+                                <option value="bottom_right" {{ $qrPlacement === 'bottom_right' ? 'selected' : '' }}>Bottom Right</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-0">
+                            <label for="report_qr_pages" class="form-label-custom">QR Page Visibility</label>
+                            @php $qrPages = \App\Models\Setting::get('report_qr_pages', 'final_only'); @endphp
+                            <select name="report_qr_pages" id="report_qr_pages" class="form-control form-control-custom">
+                                <option value="final_only" {{ $qrPages === 'final_only' ? 'selected' : '' }}>Final Page Only</option>
+                                <option value="every_page" {{ $qrPages === 'every_page' ? 'selected' : '' }}>Every Page</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
-                        <!-- Switch: Automatically Bold Abnormal Result Values -->
-                        <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
-                            <div>
-                                <h6 class="font-weight-bold mb-0 text-dark">Automatically Bold Abnormal Result Values</h6>
-                                <small class="text-muted">Automatically render a result value in bold when its evaluated result falls outside the applicable configured reference range.</small>
+            <!-- 5. Doctor Signature Settings -->
+            <div class="card settings-card mb-3">
+                <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-signature text-warning mr-2"></i>Doctor Signature Settings</h6>
+                    <div class="custom-control custom-switch mb-0">
+                        <input type="hidden" name="report_show_signature_present" value="1">
+                        <input type="checkbox" class="custom-control-input live-preview-trigger" id="report_show_signature" name="report_show_signature" value="1" {{ \App\Models\Setting::get('report_show_signature', '1') == '1' ? 'checked' : '' }}>
+                        <label class="custom-control-label small font-weight-bold" for="report_show_signature">Enable Signature</label>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        @php
+                            $sigSwitches = [
+                                ['key' => 'report_sig_show_name', 'label' => 'Show Doctor Name'],
+                                ['key' => 'report_sig_show_qualification', 'label' => 'Show Qualification'],
+                                ['key' => 'report_sig_show_designation', 'label' => 'Show Designation'],
+                                ['key' => 'report_sig_show_reg_number', 'label' => 'Show Registration Number'],
+                                ['key' => 'report_sig_show_label', 'label' => 'Show Authorized Signatory Label'],
+                            ];
+                        @endphp
+                        @foreach($sigSwitches as $sw)
+                            <div class="col-sm-6 mb-2">
+                                <div class="d-flex justify-content-between align-items-center p-2 border rounded">
+                                    <span class="small font-weight-bold text-dark">{{ $sw['label'] }}</span>
+                                    <div class="custom-control custom-switch mb-0">
+                                        <input type="hidden" name="{{ $sw['key'] }}_present" value="1">
+                                        <input type="checkbox" class="custom-control-input live-preview-trigger" id="{{ $sw['key'] }}" name="{{ $sw['key'] }}" value="1" {{ \App\Models\Setting::get($sw['key'], '1') == '1' ? 'checked' : '' }}>
+                                        <label class="custom-control-label" for="{{ $sw['key'] }}"></label>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="custom-control custom-switch">
-                                <input type="hidden" name="report_bold_abnormal_present" value="1">
-                                <input type="checkbox" class="custom-control-input" id="report_bold_abnormal" name="report_bold_abnormal" value="1" {{ \App\Models\Setting::get('report_bold_abnormal', '1') == '1' ? 'checked' : '' }}>
-                                <label class="custom-control-label" for="report_bold_abnormal"></label>
-                            </div>
-                        </li>
+                        @endforeach
+                    </div>
+                    <small class="text-muted">Signatory name, qualification, registration number, and image are managed in the <strong>Authorized Signatory</strong> tab.</small>
+                </div>
+            </div>
 
-                        <!-- Switch 5: Pathologist Electronic Signature -->
-                        <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
-                            <div>
-                                <h6 class="font-weight-bold mb-0 text-dark">Pathologist Digital Signature</h6>
-                                <small class="text-muted">Attach approved medical signatory signature block at report footer</small>
-                            </div>
-                            <div class="custom-control custom-switch">
-                                <input type="hidden" name="report_show_signature_present" value="1">
-                                <input type="checkbox" class="custom-control-input" id="report_show_signature" name="report_show_signature" value="1" {{ \App\Models\Setting::get('report_show_signature', '1') == '1' ? 'checked' : '' }}>
-                                <label class="custom-control-label" for="report_show_signature"></label>
-                            </div>
-                        </li>
-
-                        <!-- Switch 6: QR Code for Verification -->
-                        <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
-                            <div>
-                                <h6 class="font-weight-bold mb-0 text-dark">Online Verification QR Code</h6>
-                                <small class="text-muted">Render mobile-scannable cryptographic verification badge on report bottom</small>
-                            </div>
-                            <div class="custom-control custom-switch">
-                                <input type="hidden" name="report_show_qr_code_present" value="1">
-                                <input type="checkbox" class="custom-control-input" id="report_show_qr_code" name="report_show_qr_code" value="1" {{ \App\Models\Setting::get('report_show_qr_code', '1') == '1' ? 'checked' : '' }}>
-                                <label class="custom-control-label" for="report_show_qr_code"></label>
-                            </div>
-                        </li>
-                    </ul>
+            <!-- 6. Appearance & Margins -->
+            <div class="card settings-card mb-3">
+                <div class="card-header bg-white border-bottom py-2">
+                    <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-palette text-primary mr-2"></i>Appearance, Text &amp; Margins</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-sm-6 mb-3">
+                            <label for="report_header_accent_color" class="form-label-custom">Header Accent Color</label>
+                            <input type="color" name="report_header_accent_color" id="report_header_accent_color" class="form-control form-control-sm live-preview-trigger" value="{{ $headerAccent }}" style="height: 36px;">
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <label for="report_footer_accent_color" class="form-label-custom">Footer Accent Color</label>
+                            <input type="color" name="report_footer_accent_color" id="report_footer_accent_color" class="form-control form-control-sm live-preview-trigger" value="{{ $footerAccent }}" style="height: 36px;">
+                        </div>
+                        <div class="col-12 mb-3">
+                            <label for="report_tagline" class="form-label-custom">Laboratory Tagline Override</label>
+                            <input type="text" name="report_tagline" id="report_tagline" class="form-control form-control-custom live-preview-trigger" value="{{ \App\Models\Setting::get('report_tagline', '') }}" placeholder="Leave blank to use Lab Identity tagline">
+                        </div>
+                        <div class="col-12 mb-3">
+                            <label for="report_footer" class="form-label-custom">Medical Disclaimer Text</label>
+                            <textarea name="report_footer" id="report_footer" rows="2" class="form-control form-control-custom live-preview-trigger">{{ old('report_footer', \App\Models\Setting::get('report_footer', 'Computer Generated Clinical Report — Authentic only with authorized verification QR code.')) }}</textarea>
+                        </div>
+                        <div class="col-sm-4 mb-2">
+                            <label for="report_logo_size" class="form-label-custom">Logo Size (mm)</label>
+                            <input type="number" name="report_logo_size" id="report_logo_size" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_logo_size', '22') }}" min="12" max="35">
+                        </div>
+                        <div class="col-sm-4 mb-2">
+                            <label for="report_header_height" class="form-label-custom">Header Height (mm)</label>
+                            <input type="number" name="report_header_height" id="report_header_height" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_header_height', '36') }}" min="25" max="60">
+                        </div>
+                        <div class="col-sm-4 mb-2">
+                            <label for="report_footer_height" class="form-label-custom">Footer Height (mm)</label>
+                            <input type="number" name="report_footer_height" id="report_footer_height" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('report_footer_height', '14') }}" min="8" max="30">
+                        </div>
+                        <div class="col-sm-3 mb-0">
+                            <label for="print_top_offset_rep" class="form-label-custom">Top Margin (mm)</label>
+                            <input type="number" name="print_top_offset" id="print_top_offset_rep" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('print_top_offset', '45') }}" min="0" max="150">
+                        </div>
+                        <div class="col-sm-3 mb-0">
+                            <label for="print_bottom_offset_rep" class="form-label-custom">Bottom (mm)</label>
+                            <input type="number" name="print_bottom_offset" id="print_bottom_offset_rep" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('print_bottom_offset', '30') }}" min="0" max="150">
+                        </div>
+                        <div class="col-sm-3 mb-0">
+                            <label for="print_left_offset_rep" class="form-label-custom">Left (mm)</label>
+                            <input type="number" name="print_left_offset" id="print_left_offset_rep" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('print_left_offset', '15') }}" min="0" max="100">
+                        </div>
+                        <div class="col-sm-3 mb-0">
+                            <label for="print_right_offset_rep" class="form-label-custom">Right (mm)</label>
+                            <input type="number" name="print_right_offset" id="print_right_offset_rep" class="form-control form-control-custom" value="{{ \App\Models\Setting::get('print_right_offset', '15') }}" min="0" max="100">
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- Right: Interactive Realistic Report Preview -->
-        <div class="col-xl-6 mb-4">
-            <div class="card settings-card h-100 shadow-sm border">
-                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <!-- Right: Live A4 Report Preview -->
+        <div class="col-xl-5 mb-4">
+            <div class="card settings-card shadow-sm border sticky-top" style="top: 20px;">
+                <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
                     <div>
-                        <h6 class="m-0 font-weight-bold text-dark">
-                            <i class="fas fa-file-invoice text-primary mr-2"></i>Live Layout Visualizer
-                        </h6>
-                        <span class="text-muted small">Real-time simulation using your active lab configurations</span>
+                        <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-file-invoice text-primary mr-2"></i>Live A4 Report Preview</h6>
+                        <span class="text-muted small">Updates immediately as you toggle options</span>
                     </div>
-                    <span class="badge badge-light border text-muted">A4 Sheet Simulation</span>
+                    <span class="badge badge-light border text-muted">210 &times; 297 mm</span>
                 </div>
                 <div class="card-body p-3 bg-light d-flex justify-content-center">
-                    <!-- Miniature A4 Sheet Paper Mockup -->
-                    <div class="mock-sheet shadow rounded bg-white p-4" style="width: 100%; max-width: 480px; min-height: 580px; font-family: 'Inter', sans-serif; font-size: 11px; color: #1e293b; border: 1px solid #e2e8f0; position: relative;">
-                        
-                        <!-- Watermark Overlay if active -->
-                        @if(\App\Models\Setting::get('report_watermark'))
-                            <div style="position: absolute; top: 35%; left: 25%; width: 50%; opacity: 0.08; pointer-events: none; z-index: 1;">
-                                <img src="{{ asset('storage/' . \App\Models\Setting::get('report_watermark')) }}" style="width: 100%;" alt="Watermark">
-                            </div>
-                        @endif
-
-                        <!-- Header Mockup -->
-                        @if($headerStyle === 'standard' || $headerStyle === 'letterhead_report')
-                        <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom" id="preview-header-block">
-                            <div class="d-flex align-items-center">
-                                @php $previewLogo = \App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo'); @endphp
-                                @if($previewLogo)
-                                    <img src="{{ asset('storage/' . $previewLogo) }}" alt="Logo" style="height: 38px; max-width: 80px; object-fit: contain;" class="mr-2">
-                                @else
-                                    <div class="badge badge-primary px-2 py-1 mr-2 font-weight-bold">BLP</div>
-                                @endif
-                                <div>
-                                    <div class="font-weight-bold text-uppercase" style="font-size: 12px; color: #0f172a;">
-                                        {{ \App\Models\Setting::get('lab_name', 'Barak Pathology Lab') }}
+                    <div class="mock-sheet shadow rounded bg-white p-3" style="width: 100%; max-width: 440px; min-height: 560px; font-size: 10px; color: #1e293b; border: 1px solid #cbd5e1; position: relative; display: flex; flex-direction: column; justify-content: space-between;">
+                        <div>
+                            <!-- Preview Two-Column Letterhead -->
+                            <div id="pv-letterhead-wrap">
+                                <div id="pv-header-accent" style="height: 3px; background: {{ $headerAccent }}; margin-bottom: 6px;"></div>
+                                <div class="d-flex align-items-stretch pb-2 mb-2 border-bottom" id="pv-two-col-header">
+                                    <div style="width: 55%; padding-right: 8px;" class="d-flex align-items-center">
+                                        @if($previewLogo)
+                                            <img id="pv-logo" src="{{ asset('storage/' . $previewLogo) }}" alt="Logo" style="max-height: 34px; max-width: 65px; object-fit: contain;" class="mr-2">
+                                        @else
+                                            <div id="pv-logo" class="badge badge-primary px-2 py-1 mr-2">LAB</div>
+                                        @endif
+                                        <div>
+                                            <div id="pv-lab-name" class="font-weight-bold text-uppercase" style="font-size: 11px; color: #0f172a; line-height: 1.15;">{{ $labName }}</div>
+                                            <div id="pv-lab-tagline" class="text-muted" style="font-size: 8px; margin-top: 2px;">{{ $labTagline }}</div>
+                                        </div>
                                     </div>
-                                    <div class="text-muted" style="font-size: 9px;">
-                                        {{ Str::limit(\App\Models\Setting::get('lab_address', '123 Medical Blvd, Health City'), 40) }}
-                                    </div>
-                                    <div class="text-muted" style="font-size: 9px;">
-                                        Phone: {{ \App\Models\Setting::get('lab_phone', '+91 98765 43210') }}
+                                    <div id="pv-right-col" style="width: 45%; padding-left: 8px; border-left: 1px solid #cbd5e1; font-size: 7.5px; line-height: 1.35;" class="text-right text-muted">
+                                        <div id="pv-address">{{ $labAddress }}</div>
+                                        <div id="pv-phone">Tel: {{ $labPhone }}</div>
+                                        <div id="pv-email">{{ $labEmail }}</div>
+                                        @if($labWebsite)<div id="pv-website">{{ $labWebsite }}</div>@endif
+                                        @if($labReg)<div id="pv-reg">Reg: {{ $labReg }}</div>@endif
                                     </div>
                                 </div>
                             </div>
-                            <div class="text-right">
-                                <span class="badge badge-dark" style="font-size: 8px;">ISO 15189:2022</span>
-                            </div>
-                        </div>
-                        @else
-                        <div class="border border-dashed rounded p-2 mb-2 text-center text-muted" id="preview-header-block" style="background-color: #f8fafc; font-size: 9px;">
-                            <i class="fas fa-file-alt mr-1 text-secondary"></i>
-                            <span class="font-weight-bold">Pre-Printed Letterhead Clearance (Without Header)</span>
-                            <div class="text-muted" style="font-size: 8px;">Top margin left clear for physical stationery. Software header & footer omitted.</div>
-                        </div>
-                        @endif
 
-                        <!-- Patient Metadata Mockup -->
-                        <div class="p-2 mb-2 rounded bg-light border" style="font-size: 9.5px; line-height: 1.4;">
-                            <div class="row">
-                                <div class="col-7">
-                                    <div><strong>Patient:</strong> Mrs. Jane Doe (32 Y / F)</div>
-                                    <div><strong>Ref By:</strong> Dr. A. K. Sharma, MD</div>
+                            <div id="pv-stationery-notice" class="border border-dashed rounded p-2 mb-2 text-center text-muted d-none" style="background: #f8fafc; font-size: 8.5px;">
+                                <strong>Print without Header</strong> &mdash; Pre-printed stationery clearance preserved
+                            </div>
+
+                            <!-- Patient Info -->
+                            <div id="pv-patient-box" class="p-2 mb-2 rounded bg-light border" style="font-size: 8.5px;">
+                                <div class="d-flex justify-content-between">
+                                    <div><strong>Patient:</strong> Mrs. Jane Doe (32Y / F)</div>
+                                    <div><strong>ID:</strong> BLS/26/001</div>
                                 </div>
-                                <div class="col-5 text-right">
-                                    <div><strong>ID:</strong> BLS/26/08/001</div>
-                                    <div><strong>Date:</strong> 04-Oct-2026</div>
+                                <div class="d-flex justify-content-between text-muted">
+                                    <div id="pv-doctor-info"><strong>Ref By:</strong> Dr. A. K. Sharma</div>
+                                    <div><strong>Date:</strong> {{ now()->format('d-m-Y') }}</div>
                                 </div>
                             </div>
+
+                            <!-- Sample Test Table -->
+                            <table class="table table-sm table-borderless mb-2" style="font-size: 8.5px;">
+                                <thead>
+                                    <tr class="border-bottom text-muted">
+                                        <th>PARAMETER</th>
+                                        <th>RESULT</th>
+                                        <th>UNIT</th>
+                                        <th class="pv-ref-col">REF. RANGE</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr class="border-bottom">
+                                        <td>Hemoglobin</td>
+                                        <td>13.5</td>
+                                        <td>g/dL</td>
+                                        <td class="pv-ref-col">12.0 – 15.0</td>
+                                    </tr>
+                                    <tr class="border-bottom">
+                                        <td>Fasting Glucose</td>
+                                        <td id="pv-abn-val" class="font-weight-bold">145.0 <span id="pv-abn-flag" class="badge badge-danger" style="font-size: 7px;">H</span></td>
+                                        <td>mg/dL</td>
+                                        <td class="pv-ref-col">70.0 – 100.0</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <div id="pv-end-report" class="text-center text-muted font-weight-bold my-2" style="font-size: 8px; letter-spacing: 1.5px;">
+                                *** END OF REPORT ***
+                            </div>
                         </div>
 
-                        <!-- Pathology Test Title -->
-                        <div class="bg-secondary text-white font-weight-bold px-2 py-1 mb-2 text-uppercase text-center rounded" style="font-size: 10px;">
-                            HEMATOLOGY & CLINICAL PATHOLOGY
-                        </div>
-
-                        <!-- Test Results Table -->
-                        @php
-                            $previewBoldAbnormal = \App\Models\Setting::get('report_bold_abnormal', '1') == '1';
-                            $previewShowFlags = \App\Models\Setting::get('report_show_abnormal_flags', '1') == '1';
-                            $previewShowRanges = \App\Models\Setting::get('report_show_ref_range', '1') == '1';
-                        @endphp
-                        <table class="table table-sm table-borderless mb-2" style="font-size: 9.5px;">
-                            <thead>
-                                <tr class="border-bottom" style="color: #64748b; font-size: 9px;">
-                                    <th>TEST PARAMETER</th>
-                                    <th>RESULT</th>
-                                    <th>UNIT</th>
-                                    @if($previewShowRanges)
-                                        <th>REF. RANGE</th>
-                                    @endif
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {{-- 1. Normal result: regular font weight --}}
-                                <tr class="border-bottom">
-                                    <td class="font-weight-bold">Hemoglobin (Hb)</td>
-                                    <td class="text-dark" style="font-weight: normal;">13.5</td>
-                                    <td>g/dL</td>
-                                    @if($previewShowRanges)
-                                        <td>12.0 – 15.0</td>
-                                    @endif
-                                </tr>
-                                {{-- 2. Low result: bold when setting enabled --}}
-                                <tr class="border-bottom">
-                                    <td class="font-weight-bold">Platelet Count</td>
-                                    <td class="text-dark" style="font-weight: {{ $previewBoldAbnormal ? 'bold' : 'normal' }};">
-                                        110,000
-                                        @if($previewShowFlags)
-                                            <span class="badge badge-warning text-dark p-0 px-1 font-weight-normal ml-1" style="font-size: 8px;">LOW</span>
-                                        @endif
-                                    </td>
-                                    <td>/cu.mm</td>
-                                    @if($previewShowRanges)
-                                        <td>150,000 – 450,000</td>
-                                    @endif
-                                </tr>
-                                {{-- 3. High result: bold when setting enabled --}}
-                                <tr class="border-bottom">
-                                    <td class="font-weight-bold">Fasting Blood Sugar</td>
-                                    <td class="text-dark" style="font-weight: {{ $previewBoldAbnormal ? 'bold' : 'normal' }};">
-                                        145.0
-                                        @if($previewShowFlags)
-                                            <span class="badge badge-danger p-0 px-1 font-weight-normal ml-1" style="font-size: 8px;">HIGH</span>
-                                        @endif
-                                    </td>
-                                    <td>mg/dL</td>
-                                    @if($previewShowRanges)
-                                        <td>70.0 – 100.0</td>
-                                    @endif
-                                </tr>
-                                {{-- 4. Result manually marked bold without reference range --}}
-                                <tr class="border-bottom">
-                                    <td class="font-weight-bold">C-Reactive Protein (CRP)</td>
-                                    <td class="text-dark" style="font-weight: {{ $previewBoldAbnormal ? 'bold' : 'normal' }};">
-                                        Reactive
-                                    </td>
-                                    <td>—</td>
-                                    @if($previewShowRanges)
-                                        <td>—</td>
-                                    @endif
-                                </tr>
-                                {{-- 5. Critical result retaining critical indicator --}}
-                                <tr class="border-bottom">
-                                    <td class="font-weight-bold">Serum Potassium</td>
-                                    <td class="text-dark" style="font-weight: {{ $previewBoldAbnormal ? 'bold' : 'normal' }};">
-                                        2.4
-                                        @if($previewShowFlags)
-                                            <span class="badge badge-danger p-0 px-1 font-weight-bold ml-1" style="font-size: 8px;">! CRITICAL</span>
-                                        @endif
-                                    </td>
-                                    <td>mmol/L</td>
-                                    @if($previewShowRanges)
-                                        <td>3.5 – 5.1</td>
-                                    @endif
-                                </tr>
-                            </tbody>
-                        </table>
-                        <div class="text-muted small text-center mb-2 font-italic" style="font-size: 8px;">
-                            * Illustrative simulation reflecting active formatting & clinical indicator toggles
-                        </div>
-
-                        <!-- Signatory & QR Block -->
-                        <div class="d-flex justify-content-between align-items-end pt-3 mt-4 border-top">
-                            <div>
-                                <div class="d-inline-block border p-1 bg-light text-center" style="font-size: 8px;">
+                        <div>
+                            <!-- Bottom QR + Signature -->
+                            <div class="d-flex justify-content-between align-items-end pt-2 mt-2">
+                                <div id="pv-qr-block" class="text-center border p-1 bg-light" style="font-size: 7px;">
                                     <i class="fas fa-qrcode fa-2x text-dark"></i>
-                                    <div style="font-size: 7px;" class="text-muted mt-1">VERIFIED</div>
+                                    <div id="pv-qr-caption" class="mt-1 font-weight-bold" style="max-width: 72px; line-height: 1.1;">
+                                        {{ \App\Models\Setting::get('report_qr_caption', 'Scan to View & Download Report') }}
+                                    </div>
+                                </div>
+                                <div id="pv-sig-block" class="text-right" style="font-size: 8px;">
+                                    @if($sigPreview)
+                                        <img src="{{ asset('storage/' . $sigPreview) }}" alt="Signature" style="max-height: 26px; max-width: 80px; object-fit: contain;"><br>
+                                    @else
+                                        <div class="text-muted font-italic">[ Signature ]</div>
+                                    @endif
+                                    <div id="pv-sig-name" class="font-weight-bold">{{ \App\Models\Setting::get('signatory_name', 'Dr. Authorized Signatory') }}</div>
+                                    <div id="pv-sig-qual" class="text-muted">{{ \App\Models\Setting::get('signatory_qualification', 'MBBS, MD (Pathology)') }}</div>
+                                    <div id="pv-sig-desig" class="text-muted">{{ \App\Models\Setting::get('signatory_designation', 'Consultant Pathologist') }}</div>
+                                    <div id="pv-sig-reg" class="text-muted">{{ \App\Models\Setting::get('signatory_reg_number', 'Reg. No. 12345') }}</div>
+                                    <div id="pv-sig-label" class="font-weight-bold text-uppercase" style="font-size: 7px;">Authorized Signatory</div>
                                 </div>
                             </div>
-                            <div class="text-right">
-                                @php $sigPreview = \App\Models\Setting::get('signatory_signature'); @endphp
-                                @if($sigPreview)
-                                    <img src="{{ asset('storage/' . $sigPreview) }}" alt="Signature" style="max-height: 32px; max-width: 90px; object-fit: contain;">
-                                @else
-                                    <div class="text-muted font-italic" style="font-size: 9px;">[ Digital Signature ]</div>
-                                @endif
-                                <div class="font-weight-bold" style="font-size: 10px;">
-                                    {{ \App\Models\Setting::get('signatory_name', 'Dr. Authorized Signatory') }}
-                                </div>
-                                <div class="text-muted" style="font-size: 8px;">
-                                    {{ \App\Models\Setting::get('signatory_designation', 'Consultant Pathologist') }}
-                                </div>
-                            </div>
-                        </div>
 
-                        <!-- Footer Legal Disclaimer -->
-                        @if($headerStyle === 'standard' || $headerStyle === 'letterhead_report')
-                        <div class="text-center text-muted mt-3 pt-1 border-top" id="preview-footer-block" style="font-size: 8px;">
-                            {{ \App\Models\Setting::get('report_footer', 'Computer Generated Clinical Report — Authentic only with authorized verification QR code.') }}
+                            <!-- Preview Footer -->
+                            <div id="pv-footer-block" class="mt-2 pt-1 border-top" style="font-size: 7.5px;">
+                                <div class="d-flex justify-content-between text-muted">
+                                    <span id="pv-footer-contact">{{ $labPhone }} &bull; {{ $labEmail }}</span>
+                                    <span id="pv-footer-page">Page 1 of 1</span>
+                                </div>
+                                <div id="pv-footer-disclaimer" class="text-center text-muted mt-1">
+                                    {{ \App\Models\Setting::get('report_footer', 'Computer Generated Clinical Report — Authentic only with authorized verification QR code.') }}
+                                </div>
+                                <div id="pv-footer-accent" style="height: 2px; background: {{ $footerAccent }}; margin-top: 4px;"></div>
+                            </div>
                         </div>
-                        @endif
                     </div>
                 </div>
             </div>
         </div>
     </div>
 </form>
+
+@push('scripts')
+<script>
+$(function() {
+    function syncReportPreview() {
+        var mode = $('#report_header_style').val();
+        var headerEnabled = $('#report_header_enabled').is(':checked') && mode !== 'letterhead' && mode !== 'without_header';
+
+        $('#pv-letterhead-wrap').toggleClass('d-none', !headerEnabled);
+        $('#pv-stationery-notice').toggleClass('d-none', mode !== 'letterhead' && mode !== 'without_header');
+
+        $('#pv-logo').toggleClass('d-none', !$('#report_header_show_logo').is(':checked'));
+        $('#pv-lab-name').toggleClass('d-none', !$('#report_header_show_name').is(':checked'));
+        $('#pv-lab-tagline').toggleClass('d-none', !$('#report_header_show_tagline').is(':checked'));
+        $('#pv-address').toggleClass('d-none', !$('#report_header_show_address').is(':checked'));
+        $('#pv-phone').toggleClass('d-none', !$('#report_header_show_phone').is(':checked'));
+        $('#pv-email').toggleClass('d-none', !$('#report_header_show_email').is(':checked'));
+        $('#pv-website').toggleClass('d-none', !$('#report_header_show_website').is(':checked'));
+        $('#pv-reg').toggleClass('d-none', !$('#report_header_show_reg_number').is(':checked'));
+        $('#pv-header-accent').toggleClass('d-none', !$('#report_header_show_accent_line').is(':checked'));
+        $('#pv-right-col').css('border-left', $('#report_header_show_vertical_divider').is(':checked') ? '1px solid #cbd5e1' : 'none');
+
+        var hColor = $('#report_header_accent_color').val() || '#0f4c81';
+        var fColor = $('#report_footer_accent_color').val() || '#0f4c81';
+        $('#pv-header-accent').css('background', hColor);
+        $('#pv-footer-accent').css('background', fColor);
+
+        var taglineVal = $('#report_tagline').val();
+        if (taglineVal) $('#pv-lab-tagline').text(taglineVal);
+
+        $('#pv-patient-box').toggleClass('d-none', !$('#report_show_patient_info').is(':checked'));
+        $('#pv-doctor-info').toggleClass('d-none', !$('#report_show_doctor_info').is(':checked'));
+        $('.pv-ref-col').toggleClass('d-none', !$('#report_show_ref_range').is(':checked'));
+        $('#pv-abn-flag').toggleClass('d-none', !$('#report_show_abnormal_flags').is(':checked'));
+        $('#pv-abn-val').css('font-weight', $('#report_bold_abnormal').is(':checked') ? 'bold' : 'normal');
+
+        var qrVisible = $('#report_show_qr_code').is(':checked') && $('#report_online_access_enabled').is(':checked');
+        $('#pv-qr-block').toggleClass('d-none', !qrVisible);
+        $('#pv-qr-caption').text($('#report_qr_caption').val() || 'Scan to View & Download Report');
+
+        var sigVisible = $('#report_show_signature').is(':checked');
+        $('#pv-sig-block').toggleClass('d-none', !sigVisible);
+        $('#pv-sig-name').toggleClass('d-none', !$('#report_sig_show_name').is(':checked'));
+        $('#pv-sig-qual').toggleClass('d-none', !$('#report_sig_show_qualification').is(':checked'));
+        $('#pv-sig-desig').toggleClass('d-none', !$('#report_sig_show_designation').is(':checked'));
+        $('#pv-sig-reg').toggleClass('d-none', !$('#report_sig_show_reg_number').is(':checked'));
+        $('#pv-sig-label').toggleClass('d-none', !$('#report_sig_show_label').is(':checked'));
+
+        var footerEnabled = $('#report_footer_enabled').is(':checked') && mode !== 'letterhead' && mode !== 'without_header';
+        $('#pv-footer-block').toggleClass('d-none', !footerEnabled);
+        $('#pv-footer-contact').toggleClass('d-none', !$('#report_footer_show_contact').is(':checked'));
+        $('#pv-footer-disclaimer').toggleClass('d-none', !$('#report_footer_show_disclaimer').is(':checked')).text($('#report_footer').val());
+        $('#pv-footer-page').toggleClass('d-none', !$('#report_footer_show_page_number').is(':checked'));
+        $('#pv-footer-accent').toggleClass('d-none', !$('#report_footer_show_accent_line').is(':checked'));
+        $('#pv-end-report').toggleClass('d-none', !$('#report_footer_show_end_of_report').is(':checked'));
+    }
+
+    $(document).on('change input', '.live-preview-trigger', syncReportPreview);
+    syncReportPreview();
+
+    $('#btnResetReportDefaults').on('click', function() {
+        var url = $(this).data('reset-url');
+        Swal.fire({
+            title: 'Reset Report Settings?',
+            text: 'Restore all Report & Letterhead settings to recommended defaults?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, Reset'
+        }).then(function(result) {
+            if (result.isConfirmed) {
+                $.post(url, { _token: $('meta[name="csrf-token"]').attr('content') }, function(res) {
+                    if (res.success) {
+                        window.location.reload();
+                    }
+                });
+            }
+        });
+    });
+});
+</script>
+@endpush
