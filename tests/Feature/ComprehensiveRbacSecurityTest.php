@@ -255,23 +255,34 @@ class ComprehensiveRbacSecurityTest extends TestCase
         $this->actingAs($admin);
         $adminTree = SidebarService::getMenuTree();
 
-        // Unrouted collection-centres.* links must not appear as broken '#' links
-        $flatRoutes = [];
-        foreach ($adminTree as $section) {
-            if (!empty($section['is_standalone'])) {
-                $flatRoutes[] = $section['route_name'] ?? '';
-            } else {
-                foreach ($section['items'] as $item) {
-                    $flatRoutes[] = $item['route_name'] ?? '';
-                    foreach ($item['children'] ?? [] as $child) {
-                        $flatRoutes[] = $child['route_name'] ?? '';
+        $extractRoutes = function (array $tree): array {
+            $flatRoutes = [];
+            foreach ($tree as $section) {
+                if (!empty($section['is_standalone'])) {
+                    $flatRoutes[] = $section['route_name'] ?? '';
+                } else {
+                    foreach ($section['items'] as $item) {
+                        $flatRoutes[] = $item['route_name'] ?? '';
+                        foreach ($item['children'] ?? [] as $child) {
+                            $flatRoutes[] = $child['route_name'] ?? '';
+                        }
                     }
                 }
             }
-        }
-        $this->assertNotContains('collection-centres.dashboard', $flatRoutes);
-        $this->assertNotContains('collection-centres.index', $flatRoutes);
-        $this->assertNotContains('collection-centres.users.index', $flatRoutes);
+            return $flatRoutes;
+        };
+
+        $adminRoutes = $extractRoutes($adminTree);
+        $this->assertContains('collection-centres.dashboard', $adminRoutes);
+        $this->assertContains('collection-centres.index', $adminRoutes);
+        $this->assertContains('collection-centres.users.index', $adminRoutes);
+
+        $receptionist = $this->makeUserWithRole($this->receptionistRole);
+        $this->actingAs($receptionist);
+        $recRoutes = $extractRoutes(SidebarService::getMenuTree());
+        $this->assertNotContains('collection-centres.dashboard', $recRoutes);
+        $this->assertNotContains('collection-centres.index', $recRoutes);
+        $this->assertNotContains('collection-centres.users.index', $recRoutes);
     }
 
     public function test_database_seeder_is_idempotent_on_existing_database(): void

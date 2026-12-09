@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\CollectionCentre;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class CollectionCentreUserController extends Controller
@@ -46,8 +48,26 @@ class CollectionCentreUserController extends Controller
         $this->manage(); abort_unless($user->isCollectionCentreUser(), 404);
         $data = $request->validate(['name' => 'required|string|max:255', 'email' => ['nullable','email',Rule::unique('users','email')->ignore($user->id)], 'mobile' => 'nullable|string|max:30', 'collection_centre_id' => 'required|exists:collection_centres,id', 'status' => 'required|in:active,inactive', 'password' => 'nullable|string|min:8|confirmed']);
         abort_unless(CollectionCentre::whereKey($data['collection_centre_id'])->where('is_active', true)->exists(), 422, 'The selected centre is inactive.');
-        if ($data['password'] ?? null) $data['password'] = Hash::make($data['password']); else unset($data['password']);
-        $user->update($data); return back()->with('success', 'Collection centre user updated.');
+        if ($data['password'] ?? null) {
+            $data['password'] = Hash::make($data['password']);
+        } else {
+            unset($data['password']);
+        }
+        $user->update($data);
+        if ($user->status !== 'active' && Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
+        return back()->with('success', 'Collection centre user updated.');
     }
-    public function toggle(User $user) { $this->manage(); abort_unless($user->isCollectionCentreUser(), 404); $user->update(['status' => $user->status === 'active' ? 'inactive' : 'active']); return back()->with('success', 'User status updated.'); }
+    public function toggle(User $user)
+    {
+        $this->manage();
+        abort_unless($user->isCollectionCentreUser(), 404);
+        $newStatus = $user->status === 'active' ? 'inactive' : 'active';
+        $user->update(['status' => $newStatus]);
+        if ($newStatus !== 'active' && Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
+        return back()->with('success', 'User status updated.');
+    }
 }

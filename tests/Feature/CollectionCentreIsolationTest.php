@@ -86,4 +86,54 @@ class CollectionCentreIsolationTest extends TestCase
 
         $response->assertOk()->assertSee('2 matching accounts')->assertSee('Rows per page')->assertSee('Users Audit Centre');
     }
+
+    public function test_collection_centre_crud_and_user_password_update(): void
+    {
+        $managePerm = Permission::firstOrCreate(['slug' => 'collection_centres.manage'], ['name' => 'Manage collection centres']);
+        $viewPerm = Permission::firstOrCreate(['slug' => 'collection_centres.view'], ['name' => 'View collection centres']);
+        $role = Role::firstOrCreate(['slug' => 'cc-crud-test'], ['name' => 'CC CRUD test']);
+        $role->permissions()->syncWithoutDetaching([$managePerm->id, $viewPerm->id]);
+        $admin = User::factory()->create(['status' => 'active']);
+        $admin->roles()->attach($role->id);
+
+        // Index renders cleanly
+        $this->actingAs($admin)->get(route('collection-centres.index'))->assertOk()->assertSee('Collection Centres');
+
+        // Store centre
+        $this->actingAs($admin)->post(route('collection-centres.store'), [
+            'name' => 'Hailakandi Centre',
+            'mobile' => '9876543211',
+            'district' => 'Hailakandi',
+        ])->assertRedirect();
+
+        $centre = CollectionCentre::where('name', 'Hailakandi Centre')->firstOrFail();
+
+        // Show renders cleanly
+        $this->actingAs($admin)->get(route('collection-centres.show', $centre))->assertOk()->assertSee('Hailakandi Centre');
+
+        // Create & update CC User including password confirmation
+        $this->actingAs($admin)->post(route('collection-centres.users.store'), [
+            'name' => 'CC Operator',
+            'email' => 'ccop_' . uniqid() . '@example.com',
+            'collection_centre_id' => $centre->id,
+            'password' => 'SecretPass123',
+            'password_confirmation' => 'SecretPass123',
+            'status' => 'active',
+        ])->assertRedirect();
+
+        $ccUser = User::where('collection_centre_id', $centre->id)->where('account_type', 'collection_centre')->firstOrFail();
+
+        $this->actingAs($admin)->put(route('collection-centres.users.update', $ccUser), [
+            'name' => 'CC Operator Updated',
+            'email' => $ccUser->email,
+            'collection_centre_id' => $centre->id,
+            'password' => 'NewSecretPass123',
+            'password_confirmation' => 'NewSecretPass123',
+            'status' => 'active',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $ccUser->refresh();
+        $this->assertSame('CC Operator Updated', $ccUser->name);
+        $this->assertTrue(Hash::check('NewSecretPass123', $ccUser->password));
+    }
 }
