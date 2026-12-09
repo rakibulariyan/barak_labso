@@ -276,7 +276,9 @@ class ComprehensiveRbacSecurityTest extends TestCase
 
     public function test_database_seeder_is_idempotent_on_existing_database(): void
     {
+        $this->seed(\Database\Seeders\RbacSeeder::class);
         $this->seed(\Database\Seeders\DatabaseSeeder::class);
         $this->assertTrue(Role::where('slug', 'admin')->exists());
+        $this->assertTrue(Permission::where('slug', 'reports.share')->exists());
     }
 }
