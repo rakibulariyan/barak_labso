@@ -137,6 +137,7 @@ class SettingController extends Controller
                 'report_show_ref_range' => 'nullable|in:0,1',
                 'report_show_abnormal_flags' => 'nullable|in:0,1',
                 'report_bold_abnormal' => 'nullable|in:0,1',
+                'report_show_interpretation' => 'nullable|in:0,1',
                 'report_show_signature' => 'nullable|in:0,1',
                 'report_show_qr_code' => 'nullable|in:0,1',
             ];
@@ -265,6 +266,7 @@ class SettingController extends Controller
                 'report_show_patient_info', 'report_show_doctor_info',
                 'report_show_ref_range', 'report_show_abnormal_flags',
                 'report_bold_abnormal',
+                'report_show_interpretation',
                 'report_show_signature', 'report_show_qr_code',
                 // Header toggles
                 'report_header_enabled', 'report_header_show_logo', 'report_header_show_name',
@@ -405,7 +407,10 @@ class SettingController extends Controller
             'pathologist' => Auth::user(),
             'comment' => 'Sample Calibration Report — Testing print margins, typography, and page layout packing.',
             'isTestPrint' => true,
-        ])->setPaper($paperSize, $orientation)->setOption('isPhpEnabled', true);
+            'reportSettings' => Setting::pluck('value', 'key')->all(),
+        ])->setPaper($paperSize, $orientation)
+          ->setOption('isPhpEnabled', true)
+          ->setOption('isFontSubsettingEnabled', true);
 
         $disposition = $request->query('download') ? 'attachment' : 'inline';
 
@@ -797,6 +802,7 @@ class SettingController extends Controller
             'report_show_ref_range' => '1',
             'report_show_abnormal_flags' => '1',
             'report_bold_abnormal' => '1',
+            'report_show_interpretation' => '1',
         ];
 
         foreach ($defaults as $key => $val) {

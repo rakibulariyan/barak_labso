@@ -40,34 +40,26 @@ class DatabaseSeeder extends Seeder
 
     private function seedRbac(): void
     {
-        // 1. Create Roles
-        $adminRole = Role::create([
-            'name' => 'Administrator',
-            'slug' => 'admin',
-            'description' => 'Full administrative access',
-            'is_system' => true
-        ]);
+        // 1. Create Roles (idempotent)
+        $adminRole = Role::firstOrCreate(
+            ['slug' => 'admin'],
+            ['name' => 'Administrator', 'description' => 'Full administrative access', 'is_system' => true]
+        );
 
-        $receptionistRole = Role::create([
-            'name' => 'Receptionist',
-            'slug' => 'receptionist',
-            'description' => 'Patient registration, billing, and lab orders',
-            'is_system' => true
-        ]);
+        $receptionistRole = Role::firstOrCreate(
+            ['slug' => 'receptionist'],
+            ['name' => 'Receptionist', 'description' => 'Patient registration, billing, and lab orders', 'is_system' => true]
+        );
 
-        $technicianRole = Role::create([
-            'name' => 'Technician',
-            'slug' => 'technician',
-            'description' => 'Result entry and inventory management',
-            'is_system' => true
-        ]);
+        $technicianRole = Role::firstOrCreate(
+            ['slug' => 'technician'],
+            ['name' => 'Technician', 'description' => 'Result entry and inventory management', 'is_system' => true]
+        );
 
-        $pathologistRole = Role::create([
-            'name' => 'Pathologist',
-            'slug' => 'pathologist',
-            'description' => 'Result verification and report release',
-            'is_system' => true
-        ]);
+        $pathologistRole = Role::firstOrCreate(
+            ['slug' => 'pathologist'],
+            ['name' => 'Pathologist', 'description' => 'Result verification and report release', 'is_system' => true]
+        );
 
         // 2. Permission Groups & Permissions
         $groups = [
@@ -215,41 +207,45 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // 3. Assign Permissions to Roles
-        // Admin gets all permissions
+        // 3. Assign Permissions to Roles (non-destructive on re-run)
+        // Admin gets all permissions without detaching
         $allPermissions = Permission::all();
-        $adminRole->permissions()->sync($allPermissions->pluck('id'));
+        $adminRole->permissions()->syncWithoutDetaching($allPermissions->pluck('id'));
 
-        // Receptionist permissions
-        $receptionistPerms = Permission::whereIn('slug', [
-            'dashboard.view',
-            'patients.view', 'patients.create', 'patients.edit',
-            'orders.view', 'orders.create', 'orders.edit', 'orders.cancel',
-            'billing.view', 'billing.create', 'billing.edit',
-            'portal.view',
-            'employees.leave.apply', 'employees.leave.view'
-        ])->get();
-        $receptionistRole->permissions()->sync($receptionistPerms->pluck('id'));
+        // Seed default permissions only for newly created system roles (never overwrite customized permissions)
+        if ($receptionistRole->wasRecentlyCreated) {
+            $receptionistPerms = Permission::whereIn('slug', [
+                'dashboard.view',
+                'patients.view', 'patients.create', 'patients.edit',
+                'orders.view', 'orders.create', 'orders.edit', 'orders.cancel',
+                'billing.view', 'billing.create', 'billing.edit',
+                'portal.view',
+                'employees.leave.apply', 'employees.leave.view'
+            ])->get();
+            $receptionistRole->permissions()->syncWithoutDetaching($receptionistPerms->pluck('id'));
+        }
 
-        // Technician permissions
-        $technicianPerms = Permission::whereIn('slug', [
-            'dashboard.view',
-            'results.view', 'results.enter', 'results.submit',
-            'inventory.view', 'inventory.consume',
-            'portal.view',
-            'employees.leave.apply', 'employees.leave.view'
-        ])->get();
-        $technicianRole->permissions()->sync($technicianPerms->pluck('id'));
+        if ($technicianRole->wasRecentlyCreated) {
+            $technicianPerms = Permission::whereIn('slug', [
+                'dashboard.view',
+                'results.view', 'results.enter', 'results.submit',
+                'inventory.view', 'inventory.consume',
+                'portal.view',
+                'employees.leave.apply', 'employees.leave.view'
+            ])->get();
+            $technicianRole->permissions()->syncWithoutDetaching($technicianPerms->pluck('id'));
+        }
 
-        // Pathologist permissions
-        $pathologistPerms = Permission::whereIn('slug', [
-            'dashboard.view',
-            'results.view',
-            'reports.view', 'reports.verify', 'reports.release', 'reports.download',
-            'portal.view',
-            'employees.leave.apply', 'employees.leave.view'
-        ])->get();
-        $pathologistRole->permissions()->sync($pathologistPerms->pluck('id'));
+        if ($pathologistRole->wasRecentlyCreated) {
+            $pathologistPerms = Permission::whereIn('slug', [
+                'dashboard.view',
+                'results.view',
+                'reports.view', 'reports.verify', 'reports.release', 'reports.download',
+                'portal.view',
+                'employees.leave.apply', 'employees.leave.view'
+            ])->get();
+            $pathologistRole->permissions()->syncWithoutDetaching($pathologistPerms->pluck('id'));
+        }
 
         // 4. Dynamic Modules & Menu Items (13 Top-Level Functional Areas)
         $modulesConfig = [
@@ -369,118 +365,136 @@ class DatabaseSeeder extends Seeder
 
     private function seedSettings(): void
     {
-        Setting::set('lab_name', 'Barak Pathology Lab', 'general', 'text');
-        Setting::set('lab_email', 'contact@baraklab.com', 'general', 'text');
-        Setting::set('lab_phone', '+91 98765 43210', 'general', 'text');
-        Setting::set('lab_address', '123 Health Boulevard, Medical District, Delhi', 'general', 'textarea');
-        Setting::set('lab_gstin', '07AAAAA0000A1Z2', 'general', 'text');
-        Setting::set('timezone', 'Asia/Kolkata', 'general', 'text');
-        Setting::set('currency', 'INR', 'billing', 'text');
-        Setting::set('date_format', 'd-M-Y', 'general', 'text');
-        
-        Setting::set('prefix_patient', 'PAT', 'general', 'text');
-        Setting::set('prefix_employee', 'E', 'general', 'text');
-        Setting::set('prefix_order', 'ORD', 'general', 'text');
-        Setting::set('prefix_invoice', 'INV', 'general', 'text');
-        Setting::set('prefix_expense', 'EXP', 'general', 'text');
-        Setting::set('prefix_partner', 'RF', 'general', 'text');
+        $defaults = [
+            ['lab_name', 'Barak Pathology Lab', 'general', 'text'],
+            ['lab_email', 'contact@baraklab.com', 'general', 'text'],
+            ['lab_phone', '+91 98765 43210', 'general', 'text'],
+            ['lab_address', '123 Health Boulevard, Medical District, Delhi', 'general', 'textarea'],
+            ['lab_gstin', '07AAAAA0000A1Z2', 'general', 'text'],
+            ['timezone', 'Asia/Kolkata', 'general', 'text'],
+            ['currency', 'INR', 'billing', 'text'],
+            ['date_format', 'd-M-Y', 'general', 'text'],
+            ['prefix_patient', 'PAT', 'general', 'text'],
+            ['prefix_employee', 'E', 'general', 'text'],
+            ['prefix_order', 'ORD', 'general', 'text'],
+            ['prefix_invoice', 'INV', 'general', 'text'],
+            ['prefix_expense', 'EXP', 'general', 'text'],
+            ['prefix_partner', 'RF', 'general', 'text'],
+        ];
+
+        foreach ($defaults as [$key, $value, $group, $type]) {
+            if (!Setting::where('key', $key)->exists()) {
+                Setting::set($key, $value, $group, $type);
+            }
+        }
     }
 
     private function seedMasters(): void
     {
-        // 1. Departments
-        $lab = Department::create(['name' => 'Laboratory', 'code' => 'LAB', 'description' => 'Clinical testing and analysis']);
-        $admin = Department::create(['name' => 'Administration', 'code' => 'ADMIN', 'description' => 'Business management & HR']);
-        $billing = Department::create(['name' => 'Billing', 'code' => 'BILL', 'description' => 'Cash management & invoicing']);
-        $reception = Department::create(['name' => 'Reception', 'code' => 'RECP', 'description' => 'Patient welcoming and registrations']);
+        // 1. Departments (idempotent)
+        $lab = Department::firstOrCreate(['name' => 'Laboratory'], ['code' => 'LAB', 'description' => 'Clinical testing and analysis']);
+        $admin = Department::firstOrCreate(['name' => 'Administration'], ['code' => 'ADMIN', 'description' => 'Business management & HR']);
+        $billing = Department::firstOrCreate(['name' => 'Billing'], ['code' => 'BILL', 'description' => 'Cash management & invoicing']);
+        $reception = Department::firstOrCreate(['name' => 'Reception'], ['code' => 'RECP', 'description' => 'Patient welcoming and registrations']);
 
-        // 2. Designations
-        Designation::create(['name' => 'Laboratory Technician', 'department_id' => $lab->id]);
-        Designation::create(['name' => 'Pathologist', 'department_id' => $lab->id]);
-        Designation::create(['name' => 'Receptionist', 'department_id' => $reception->id]);
-        Designation::create(['name' => 'Administrator', 'department_id' => $admin->id]);
+        // 2. Designations (idempotent)
+        Designation::firstOrCreate(['name' => 'Laboratory Technician'], ['department_id' => $lab->id]);
+        Designation::firstOrCreate(['name' => 'Pathologist'], ['department_id' => $lab->id]);
+        Designation::firstOrCreate(['name' => 'Receptionist'], ['department_id' => $reception->id]);
+        Designation::firstOrCreate(['name' => 'Administrator'], ['department_id' => $admin->id]);
 
-        // 3. Attendance Statuses
-        AttendanceStatus::create(['name' => 'Present', 'code' => 'P', 'color' => 'success', 'counts_as_present' => true]);
-        AttendanceStatus::create(['name' => 'Absent', 'code' => 'A', 'color' => 'danger', 'counts_as_present' => false]);
-        AttendanceStatus::create(['name' => 'Half Day', 'code' => 'H', 'color' => 'warning', 'counts_as_present' => true]);
-        AttendanceStatus::create(['name' => 'On Leave', 'code' => 'OL', 'color' => 'primary', 'counts_as_present' => false]);
-        AttendanceStatus::create(['name' => 'Week Off', 'code' => 'WO', 'color' => 'secondary', 'counts_as_present' => true]);
+        // 3. Attendance Statuses (idempotent)
+        AttendanceStatus::firstOrCreate(['code' => 'P'], ['name' => 'Present', 'color' => 'success', 'counts_as_present' => true]);
+        AttendanceStatus::firstOrCreate(['code' => 'A'], ['name' => 'Absent', 'color' => 'danger', 'counts_as_present' => false]);
+        AttendanceStatus::firstOrCreate(['code' => 'H'], ['name' => 'Half Day', 'color' => 'warning', 'counts_as_present' => true]);
+        AttendanceStatus::firstOrCreate(['code' => 'OL'], ['name' => 'On Leave', 'color' => 'primary', 'counts_as_present' => false]);
+        AttendanceStatus::firstOrCreate(['code' => 'WO'], ['name' => 'Week Off', 'color' => 'secondary', 'counts_as_present' => true]);
 
-        // 4. Leave Types
-        LeaveType::create(['name' => 'Casual Leave', 'code' => 'CL', 'annual_allocation' => 12, 'is_paid' => true]);
-        LeaveType::create(['name' => 'Sick Leave', 'code' => 'SL', 'annual_allocation' => 12, 'is_paid' => true, 'requires_attachment' => true]);
-        LeaveType::create(['name' => 'Earned Leave', 'code' => 'EL', 'annual_allocation' => 15, 'is_paid' => true]);
+        // 4. Leave Types (idempotent)
+        LeaveType::firstOrCreate(['code' => 'CL'], ['name' => 'Casual Leave', 'annual_allocation' => 12, 'is_paid' => true]);
+        LeaveType::firstOrCreate(['code' => 'SL'], ['name' => 'Sick Leave', 'annual_allocation' => 12, 'is_paid' => true, 'requires_attachment' => true]);
+        LeaveType::firstOrCreate(['code' => 'EL'], ['name' => 'Earned Leave', 'annual_allocation' => 15, 'is_paid' => true]);
 
-        // 5. Expense Categories
-        ExpenseCategory::create(['name' => 'Reagents and Supplies', 'code' => 'REAG']);
-        ExpenseCategory::create(['name' => 'Clinic Rent', 'code' => 'RENT']);
-        ExpenseCategory::create(['name' => 'Utilities (Electricity/Water)', 'code' => 'UTIL']);
-        ExpenseCategory::create(['name' => 'Software Licences', 'code' => 'SOFT']);
-        ExpenseCategory::create(['name' => 'Office Expense', 'code' => 'OFFI']);
+        // 5. Expense Categories (idempotent)
+        ExpenseCategory::firstOrCreate(['name' => 'Reagents and Supplies'], ['code' => 'REAG']);
+        ExpenseCategory::firstOrCreate(['name' => 'Clinic Rent'], ['code' => 'RENT']);
+        ExpenseCategory::firstOrCreate(['name' => 'Utilities (Electricity/Water)'], ['code' => 'UTIL']);
+        ExpenseCategory::firstOrCreate(['name' => 'Software Licences'], ['code' => 'SOFT']);
+        ExpenseCategory::firstOrCreate(['name' => 'Office Expense'], ['code' => 'OFFI']);
 
-        // 6. Inventory Categories
-        InventoryCategory::create(['name' => 'Reagents', 'code' => 'REAG']);
-        InventoryCategory::create(['name' => 'Test Kits', 'code' => 'KITS']);
-        InventoryCategory::create(['name' => 'Consumables (Syringes, tubes)', 'code' => 'CONS']);
-        InventoryCategory::create(['name' => 'PPE Items', 'code' => 'PPE']);
+        // 6. Inventory Categories (idempotent)
+        InventoryCategory::firstOrCreate(['name' => 'Reagents'], ['code' => 'REAG']);
+        InventoryCategory::firstOrCreate(['name' => 'Test Kits'], ['code' => 'KITS']);
+        InventoryCategory::firstOrCreate(['name' => 'Consumables (Syringes, tubes)'], ['code' => 'CONS']);
+        InventoryCategory::firstOrCreate(['name' => 'PPE Items'], ['code' => 'PPE']);
 
-        // 7. Referral Partner Types
-        ReferralPartnerType::create(['name' => 'Doctor']);
-        ReferralPartnerType::create(['name' => 'Clinic']);
-        ReferralPartnerType::create(['name' => 'Hospital']);
-        ReferralPartnerType::create(['name' => 'Pharmacy']);
+        // 7. Referral Partner Types (idempotent)
+        ReferralPartnerType::firstOrCreate(['name' => 'Doctor']);
+        ReferralPartnerType::firstOrCreate(['name' => 'Clinic']);
+        ReferralPartnerType::firstOrCreate(['name' => 'Hospital']);
+        ReferralPartnerType::firstOrCreate(['name' => 'Pharmacy']);
 
-        // 8. Collection Centres
-        \App\Models\CollectionCentre::create([
-            'name' => 'Barak Pathology Lab — Main Centre',
-            'is_active' => true,
-        ]);
-        \App\Models\CollectionCentre::create([
-            'name' => 'Silchar Collection Centre',
-            'is_active' => true,
-        ]);
-        \App\Models\CollectionCentre::create([
-            'name' => 'Karimganj Collection Centre',
-            'is_active' => true,
-        ]);
+        // 8. Collection Centres (idempotent)
+        \App\Models\CollectionCentre::firstOrCreate(
+            ['name' => 'Barak Pathology Lab — Main Centre'],
+            ['is_active' => true]
+        );
+        \App\Models\CollectionCentre::firstOrCreate(
+            ['name' => 'Silchar Collection Centre'],
+            ['is_active' => true]
+        );
+        \App\Models\CollectionCentre::firstOrCreate(
+            ['name' => 'Karimganj Collection Centre'],
+            ['is_active' => true]
+        );
     }
 
     private function seedAdmin(): void
     {
+        // Never recreate default admin credentials if an admin user already exists
+        if (User::whereHas('roles', fn($q) => $q->where('slug', 'admin'))->exists()) {
+            return;
+        }
+
         // Generate EMP-2026-000001
         $empId = 'EMP-2026-000001';
 
-        $user = User::create([
-            'employee_id' => $empId,
-            'name' => 'System Administrator',
-            'email' => 'admin@baraklab.com',
-            'password' => Hash::make('admin123'),
-            'status' => 'active'
-        ]);
+        $user = User::firstOrCreate(
+            ['employee_id' => $empId],
+            [
+                'name' => 'System Administrator',
+                'email' => 'admin@baraklab.com',
+                'password' => Hash::make('admin123'),
+                'status' => 'active',
+            ]
+        );
 
-        // Attach Admin Role
+        // Attach Admin Role safely
         $adminRole = Role::where('slug', 'admin')->first();
-        $user->roles()->attach($adminRole->id);
+        if ($adminRole) {
+            $user->roles()->syncWithoutDetaching([$adminRole->id]);
+        }
 
-        // Create HR profile details
-        $adminDept = Department::where('code', 'ADMIN')->first();
-        $adminDesg = Designation::where('name', 'Administrator')->first();
+        // Create HR profile details if missing
+        $adminDept = Department::where('code', 'ADMIN')->first() ?: Department::first();
+        $adminDesg = Designation::where('name', 'Administrator')->first() ?: Designation::first();
 
-        Employee::create([
-            'user_id' => $user->id,
-            'department_id' => $adminDept->id,
-            'designation_id' => $adminDesg->id,
-            'full_name' => 'System Administrator',
-            'gender' => 'male',
-            'dob' => '1990-01-01',
-            'mobile' => '9999999999',
-            'address' => 'Lab HQ, Clinic Street',
-            'city' => 'Delhi',
-            'state' => 'Delhi',
-            'pincode' => '110001',
-            'joining_date' => '2026-01-01',
-            'employment_type' => 'full_time'
-        ]);
+        Employee::firstOrCreate(
+            ['user_id' => $user->id],
+            [
+                'department_id' => $adminDept?->id,
+                'designation_id' => $adminDesg?->id,
+                'full_name' => 'System Administrator',
+                'gender' => 'male',
+                'dob' => '1990-01-01',
+                'mobile' => '9999999999',
+                'address' => 'Lab HQ, Clinic Street',
+                'city' => 'Delhi',
+                'state' => 'Delhi',
+                'pincode' => '110001',
+                'joining_date' => '2026-01-01',
+                'employment_type' => 'full_time',
+            ]
+        );
     }
 }

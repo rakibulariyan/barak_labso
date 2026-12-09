@@ -1,5 +1,5 @@
 @php
-    $payments = $paymentsSubset ?? ($inv->payments ?? collect());
+    $payments = $paymentsSubset ?? ($inv->relationLoaded('completedPayments') ? $inv->completedPayments : ($inv->payments ?? collect())->where('status', 'completed'));
     $showTotalsAndQr = $showSummary ?? true;
     $displaySubtotal = (float) $inv->subtotal;
     $displayDiscount = max(0, min((float)$inv->discount_amount, $displaySubtotal));

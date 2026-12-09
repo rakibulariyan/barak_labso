@@ -229,7 +229,12 @@ class RegistrationController extends Controller
             }
 
             // 8. Record Initial Payment (Atomically updates and reconciles Invoice balances)
-            $amountPaid = (float) $request->amount_paid;
+            $amountPaid = round((float) $request->amount_paid, 2);
+            if ($amountPaid > $netAmount) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'amount_paid' => ['Amount paid (₹' . number_format($amountPaid, 2) . ') cannot exceed net payable amount (₹' . number_format($netAmount, 2) . ').'],
+                ]);
+            }
             if ($amountPaid > 0) {
                 \App\Services\PaymentService::recordPayment(
                     $invoice,

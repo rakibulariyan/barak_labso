@@ -16,6 +16,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
@@ -117,7 +118,12 @@ class BillingController extends Controller
             'totalInvoices' => (clone $query)->count(),
             'totalBilled' => round((float) (clone $query)->sum('total'), 2),
             'totalReceived' => round((float) (clone $query)->sum('amount_paid'), 2),
-            'outstandingBalance' => round((float) (clone $query)->sum('amount_due'), 2),
+            'outstandingBalance' => round((float) (clone $query)
+                ->where(function (Builder $q) {
+                    $q->whereDoesntHave('labOrder')
+                        ->orWhereHas('labOrder', fn (Builder $oq) => $oq->where('status', '!=', 'cancelled'));
+                })
+                ->sum('amount_due'), 2),
         ];
 
         $invoices = $query->latest()->paginate($perPage)->withQueryString();
@@ -568,12 +574,22 @@ class BillingController extends Controller
             'payment_method' => 'required|in:cash,online',
             'reference_number' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
+            'idempotency_key' => 'nullable|string|max:100',
         ]);
 
-        $invoice = Invoice::findOrFail($id);
+        $invoice = Invoice::with('labOrder')->findOrFail($id);
+
+        if ($invoice->labOrder && $invoice->labOrder->status === 'cancelled') {
+            return redirect()->back()->with('error', 'Cannot accept payment for a cancelled test request.');
+        }
 
         if (round((float) $request->amount, 2) > round((float) $invoice->amount_due, 2)) {
             return redirect()->back()->with('error', 'Received amount cannot exceed outstanding balance.');
+        }
+
+        $idemKey = trim((string) $request->input('idempotency_key', ''));
+        if ($idemKey !== '' && !Cache::add("payment_idem:{$invoice->id}:{$idemKey}", 1, 60)) {
+            return redirect()->back()->with('error', 'Duplicate payment submission detected. Please refresh to verify the recorded payment.');
         }
 
         try {
@@ -586,6 +602,9 @@ class BillingController extends Controller
                 Auth::id()
             );
         } catch (\Exception $e) {
+            if ($idemKey !== '') {
+                Cache::forget("payment_idem:{$invoice->id}:{$idemKey}");
+            }
             return redirect()->back()->with('error', $e->getMessage());
         }
 
@@ -602,9 +621,15 @@ class BillingController extends Controller
             'reason' => 'required|string|max:255',
             'payment_method' => 'required|in:cash,online',
             'reference_number' => 'nullable|string|max:100',
+            'idempotency_key' => 'nullable|string|max:100',
         ]);
 
         $invoice = Invoice::findOrFail($id);
+
+        $idemKey = trim((string) $request->input('idempotency_key', ''));
+        if ($idemKey !== '' && !Cache::add("refund_idem:{$invoice->id}:{$idemKey}", 1, 60)) {
+            return redirect()->back()->with('error', 'Duplicate refund submission detected. Please refresh to verify the recorded refund.');
+        }
 
         try {
             \App\Services\PaymentService::recordRefund(
@@ -616,6 +641,9 @@ class BillingController extends Controller
                 Auth::id()
             );
         } catch (\Exception $e) {
+            if ($idemKey !== '') {
+                Cache::forget("refund_idem:{$invoice->id}:{$idemKey}");
+            }
             return redirect()->back()->with('error', $e->getMessage());
         }
 
@@ -717,14 +745,14 @@ class BillingController extends Controller
 
         if ($request->filled('ids')) {
             $ids = array_filter(explode(',', $request->query('ids')));
-            $invoices = Invoice::with(['patient', 'labOrder.orderTests.test', 'items', 'payments'])
+            $invoices = Invoice::with(['patient', 'labOrder.orderTests.test', 'items', 'completedPayments'])
                 ->whereIn('id', $ids)
                 ->get();
             if ($invoices->isEmpty()) {
-                $invoices = collect([Invoice::with(['patient', 'labOrder.orderTests.test', 'items', 'payments'])->findOrFail($id)]);
+                $invoices = collect([Invoice::with(['patient', 'labOrder.orderTests.test', 'items', 'completedPayments'])->findOrFail($id)]);
             }
         } else {
-            $invoices = collect([Invoice::with(['patient', 'labOrder.orderTests.test', 'items', 'payments'])->findOrFail($id)]);
+            $invoices = collect([Invoice::with(['patient', 'labOrder.orderTests.test', 'items', 'completedPayments'])->findOrFail($id)]);
         }
 
         $pdf = Pdf::loadView('pdf.invoice', [

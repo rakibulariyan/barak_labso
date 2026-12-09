@@ -419,22 +419,15 @@ class ReferenceRangeEnhancementTest extends TestCase
             'headerStyle' => null,
         ])->render();
 
-        // Check that ALL groups are present in the report inline (no separate full-width table)
+        // Check that ALL groups are present in the report as compact inline text (no nested table)
         $this->assertStringNotContainsString('Refer to table below', $html);
         $this->assertStringNotContainsString('Gender / Group', $html);
-        $this->assertStringContainsString('inline-range-table', $html);
+        $this->assertStringNotContainsString('inline-range-table', $html);
+        $this->assertStringNotContainsString('All Ages', $html);
         $this->assertStringContainsString('width: 33%', $html);
         $this->assertStringContainsString('width: 40%', $html);
-        $this->assertStringContainsString('Male', $html);
-        $this->assertStringContainsString('&lt; 0.1', $html);
-        $this->assertStringContainsString('Female', $html);
-        $this->assertStringContainsString('20–24 years', $html);
-        $this->assertStringContainsString('1.5–11.5', $html);
-        $this->assertStringContainsString('Premenopausal (&lt;50 years)', $html);
-        $this->assertStringContainsString('0.5–4', $html);
-        $this->assertStringContainsString('Postmenopausal (&gt;50 years)', $html);
-        $this->assertStringContainsString('PCOS', $html);
-        $this->assertStringContainsString('&gt; 10', $html);
+        $this->assertStringContainsString('Male: &lt; 0.1', $html);
+        $this->assertStringContainsString('Female: PCOS: &gt; 10, 20–24 Y: 1.5–11.5, Premenopausal (&lt;50 Y): 0.5–4, Postmenopausal (&gt;50 Y): &lt; 0.1', $html);
 
         // Verify DomPDF renders cleanly without errors
         $pdfOutput = ReportRenderingService::renderPdf($order, $report)->output();

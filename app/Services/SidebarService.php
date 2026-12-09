@@ -60,13 +60,13 @@ class SidebarService
                             continue;
                         }
 
-                        $childRoute = '#';
-                        if ($child->route_name && Route::has($child->route_name)) {
-                            try {
-                                $childRoute = route($child->route_name);
-                            } catch (\Throwable $e) {
-                                $childRoute = '#';
-                            }
+                        if (!$child->route_name || !Route::has($child->route_name)) {
+                            continue;
+                        }
+                        try {
+                            $childRoute = route($child->route_name);
+                        } catch (\Throwable $e) {
+                            continue;
                         }
 
                         $isCurrentChildActive = $child->route_name && (
@@ -95,12 +95,23 @@ class SidebarService
                 }
 
                 $itemRoute = '#';
-                if ($item->route_name && Route::has($item->route_name)) {
-                    try {
-                        $itemRoute = route($item->route_name);
-                    } catch (\Throwable $e) {
-                        $itemRoute = '#';
+                if ($item->route_name) {
+                    if (!Route::has($item->route_name)) {
+                        if (empty($allowedChildren)) {
+                            continue;
+                        }
+                    } else {
+                        try {
+                            $itemRoute = route($item->route_name);
+                        } catch (\Throwable $e) {
+                            if (empty($allowedChildren)) {
+                                continue;
+                            }
+                            $itemRoute = '#';
+                        }
                     }
+                } elseif (empty($allowedChildren)) {
+                    continue;
                 }
 
                 $isCurrentItemActive = $childIsActive || ($item->route_name && request()->routeIs($item->route_name . '*'));

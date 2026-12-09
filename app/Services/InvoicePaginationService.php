@@ -41,9 +41,21 @@ class InvoicePaginationService
         }
         $sampleTypeString = implode(', ', $sampleTypes);
 
+        $cancelledTestIds = [];
+        if ($inv->labOrder && $inv->labOrder->orderTests) {
+            $cancelledTestIds = $inv->labOrder->orderTests
+                ->where('result_status', 'cancelled')
+                ->pluck('test_id')
+                ->filter()
+                ->all();
+        }
+
         $testItems = collect();
         if ($inv->items && $inv->items->isNotEmpty()) {
-            foreach ($inv->items as $idx => $item) {
+            $activeItems = empty($cancelledTestIds)
+                ? $inv->items
+                : $inv->items->reject(fn($item) => $item->test_id && in_array($item->test_id, $cancelledTestIds, true))->values();
+            foreach ($activeItems as $idx => $item) {
                 $testItems->push([
                     'number' => $idx + 1,
                     'name' => (string) $item->description,
@@ -51,7 +63,8 @@ class InvoicePaginationService
                 ]);
             }
         } elseif ($inv->labOrder && $inv->labOrder->orderTests->isNotEmpty()) {
-            foreach ($inv->labOrder->orderTests as $idx => $ot) {
+            $activeOrderTests = $inv->labOrder->orderTests->where('result_status', '!=', 'cancelled')->values();
+            foreach ($activeOrderTests as $idx => $ot) {
                 $testItems->push([
                     'number' => $idx + 1,
                     'name' => (string) ($ot->test->test_name ?? 'Test'),
@@ -81,7 +94,7 @@ class InvoicePaginationService
         }
 
         $qrUrl = $inv->labOrder ? $this->shareService->getOrCreateOrderQrUrl($inv->labOrder) : null;
-        $payments = $inv->payments ?? collect();
+        $payments = ($inv->relationLoaded('completedPayments') ? $inv->completedPayments : ($inv->payments ?? collect())->where('status', 'completed'))->values();
 
         // Estimate heights in points (1mm = 2.83465pt)
         $headerPt = match ($headerMode) {

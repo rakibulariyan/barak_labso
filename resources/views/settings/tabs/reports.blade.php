@@ -292,6 +292,7 @@
                                 ['key' => 'report_show_ref_range', 'label' => 'Biological Reference Ranges', 'default' => '1'],
                                 ['key' => 'report_show_abnormal_flags', 'label' => 'Abnormal Result Flags', 'default' => '1'],
                                 ['key' => 'report_bold_abnormal', 'label' => 'Bold Abnormal Values', 'default' => '1'],
+                                ['key' => 'report_show_interpretation', 'label' => 'Show Matched Result Interpretation', 'default' => '1'],
                             ];
                         @endphp
                         @foreach($clinicalSwitches as $sw)

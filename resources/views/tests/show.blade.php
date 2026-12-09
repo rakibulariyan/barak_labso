@@ -829,7 +829,7 @@
                                             <span class="text-muted small">Result Type: <strong class="text-uppercase">{{ $test->result_type ?: 'numeric' }}</strong> @if($test->unit) | Unit: <strong>{{ $test->unit }}</strong> @endif</span>
                                         </div>
                                         @can('settings.edit')
-                                            <button class="btn btn-sm btn-outline-primary btn-custom" onclick="openRangeModal({ id: 'test-{{ $test->id }}', parameter_name: '{{ $test->test_name }}', result_type: '{{ $test->result_type ?: 'numeric' }}', unit: '{{ $test->unit }}' })">
+                                            <button class="btn btn-sm btn-outline-primary btn-custom" onclick='openRangeModal({ id: "test-{{ $test->id }}", parameter_name: @json($test->test_name), result_type: "{{ $test->result_type ?: 'numeric' }}", unit: @json($test->unit ?? ''), auto_interpretation_enabled: {{ ($test->auto_interpretation_enabled ?? true) ? 'true' : 'false' }}, ranges: @json($test->referenceRanges) })'>
                                                 <i class="fas fa-plus mr-1"></i> Configure Range
                                             </button>
                                         @endcan
@@ -863,7 +863,7 @@
                                                         <td class="text-center text-danger font-weight-bold">{{ $range->critical_high !== null ? floatval($range->critical_high) : '—' }}</td>
                                                         @can('settings.edit')
                                                             <td class="text-right text-nowrap">
-                                                                <button type="button" class="btn btn-xs btn-outline-info mr-1" onclick='editRangeModal({ id: "test-{{ $test->id }}", parameter_name: "{{ addslashes($test->test_name) }}", result_type: "{{ $test->result_type ?: 'numeric' }}", unit: "{{ addslashes($test->unit ?? '') }}" }, @json($range))' title="Edit Range">
+                                                                <button type="button" class="btn btn-xs btn-outline-info mr-1" onclick='editRangeModal({ id: "test-{{ $test->id }}", parameter_name: @json($test->test_name), result_type: "{{ $test->result_type ?: 'numeric' }}", unit: @json($test->unit ?? ''), auto_interpretation_enabled: {{ ($test->auto_interpretation_enabled ?? true) ? 'true' : 'false' }}, ranges: @json($test->referenceRanges) }, @json($range))' title="Edit Range">
                                                                     <i class="fas fa-edit"></i>
                                                                 </button>
                                                                 <form action="{{ route('tests.delete-range', $range->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this reference range?');">
@@ -901,11 +901,11 @@
                                             </div>
                                             @can('settings.edit')
                                                 @if($param->parameter_test_id)
-                                                    <button class="btn btn-sm btn-outline-primary btn-custom" onclick="openRangeModal({ id: 'test-{{ $param->parameter_test_id }}', parameter_name: '{{ $param->parameter_name }}', result_type: '{{ $param->result_type }}', unit: '{{ $param->unit }}' })">
+                                                    <button class="btn btn-sm btn-outline-primary btn-custom" onclick='openRangeModal({ id: "test-{{ $param->parameter_test_id }}", parameter_name: @json($param->parameter_name), result_type: "{{ $param->result_type }}", unit: @json($param->unit ?? ''), auto_interpretation_enabled: {{ ($param->parameterTest?->auto_interpretation_enabled ?? true) ? 'true' : 'false' }}, ranges: @json($param->ranges) })'>
                                                         <i class="fas fa-plus mr-1"></i> Configure Range
                                                     </button>
                                                 @else
-                                                    <button class="btn btn-sm btn-outline-primary btn-custom" onclick="openRangeModal({{ json_encode($param) }})">
+                                                    <button class="btn btn-sm btn-outline-primary btn-custom" onclick='openRangeModal(@json($param->loadMissing("referenceRanges")))'>
                                                         <i class="fas fa-plus mr-1"></i> Configure Range
                                                     </button>
                                                 @endif
@@ -941,9 +941,9 @@
                                                             @can('settings.edit')
                                                                 <td class="text-right text-nowrap">
                                                                     @php
-                                                                        $paramModalArg = $param->parameter_test_id 
-                                                                            ? ['id' => 'test-' . $param->parameter_test_id, 'parameter_name' => $param->parameter_name, 'result_type' => $param->result_type, 'unit' => $param->unit]
-                                                                            : ['id' => $param->id, 'parameter_name' => $param->parameter_name, 'result_type' => $param->result_type, 'unit' => $param->unit];
+                                                                        $paramModalArg = $param->parameter_test_id
+                                                                            ? ['id' => 'test-' . $param->parameter_test_id, 'parameter_name' => $param->parameter_name, 'result_type' => $param->result_type, 'unit' => $param->unit, 'auto_interpretation_enabled' => (bool)($param->parameterTest?->auto_interpretation_enabled ?? true), 'ranges' => $param->ranges]
+                                                                            : ['id' => $param->id, 'parameter_name' => $param->parameter_name, 'result_type' => $param->result_type, 'unit' => $param->unit, 'auto_interpretation_enabled' => (bool)($param->auto_interpretation_enabled ?? true), 'ranges' => $param->ranges];
                                                                     @endphp
                                                                     <button type="button" class="btn btn-xs btn-outline-info mr-1" onclick='editRangeModal(@json($paramModalArg), @json($range))' title="Edit Range">
                                                                         <i class="fas fa-edit"></i>
@@ -1591,6 +1591,7 @@
                                     <option value="greater_than">Greater Than</option>
                                     <option value="greater_than_equal">Greater Than or Equal</option>
                                     <option value="text">Text / Categorical</option>
+                                    <option value="interpretation">Interpretation Range</option>
                                 </select>
                             </div>
                         </div>
@@ -1625,6 +1626,67 @@
                         <label class="font-weight-bold text-success">Text-based Reference Range</label>
                         <input type="text" name="text_reference" id="range_text_reference" class="form-control" placeholder="e.g. Negative, Non-Reactive, etc.">
                         <small class="text-muted d-block mt-1">Used for qualitative or categorical parameter results.</small>
+                    </div>
+
+                    <div id="range_group_interpretation" style="display: none;" class="mb-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                            <div>
+                                <label class="font-weight-bold text-primary mb-0">Interpretation Intervals</label>
+                                <small class="text-muted d-block">Configure bounded or open-ended numerical intervals (e.g. &ge;4 to &lt;6: Excellent).</small>
+                            </div>
+                            <div class="d-flex align-items-center" style="gap: 10px;">
+                                <div class="custom-control custom-switch mb-0">
+                                    <input type="hidden" name="auto_interpretation_enabled" value="0">
+                                    <input type="checkbox" class="custom-control-input" id="range_auto_interpretation" name="auto_interpretation_enabled" value="1" checked>
+                                    <label class="custom-control-label small font-weight-bold" for="range_auto_interpretation">Enable Automatic Interpretation</label>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddInterpRow">
+                                    <i class="fas fa-plus mr-1"></i> Add Interpretation Range
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="interp_replace_ids_container"></div>
+
+                        <div class="table-responsive border rounded">
+                            <table class="table table-sm mb-0" style="font-size: 0.85rem;">
+                                <thead class="thead-light">
+                                    <tr>
+                                        <th style="width: 14%;">Min Value</th>
+                                        <th style="width: 10%;">Min Op</th>
+                                        <th style="width: 14%;">Max Value</th>
+                                        <th style="width: 10%;">Max Op</th>
+                                        <th style="width: 28%;">Interpretation Label <span class="text-danger">*</span></th>
+                                        <th style="width: 16%;">Clinical Flag (Opt.)</th>
+                                        <th style="width: 8%;" class="text-center">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="interp_rows_body"></tbody>
+                            </table>
+                        </div>
+
+                        <div id="interp_validation_box" class="mt-2" style="display: none;"></div>
+
+                        <div class="row mt-3">
+                            <div class="col-md-6">
+                                <div class="border rounded p-2 bg-light h-100">
+                                    <div class="small font-weight-bold text-dark mb-1"><i class="fas fa-file-pdf text-danger mr-1"></i> Live Report Preview (Reference Range Column)</div>
+                                    <div id="interp_pdf_preview" class="bg-white border rounded p-2" style="font-size: 9.5px; line-height: 1.3; min-height: 54px; color: #000;">—</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="border rounded p-2 bg-light h-100">
+                                    <div class="small font-weight-bold text-dark mb-1"><i class="fas fa-vial text-primary mr-1"></i> Numerical Result Simulator</div>
+                                    <div class="input-group input-group-sm mb-2">
+                                        <input type="number" step="0.001" id="interp_sim_input" class="form-control" placeholder="Enter sample value (e.g. 5.4)">
+                                        <div class="input-group-append">
+                                            <span class="input-group-text" id="interp_sim_unit">Unit</span>
+                                        </div>
+                                    </div>
+                                    <div id="interp_sim_output" class="small text-muted">Enter a numeric value above to test interval matching.</div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="row pt-2 border-top">
@@ -2102,13 +2164,219 @@
     }
 
     // Modal popup configs for Reference Ranges
+    window._activeRangeParam = null;
+
+    function buildInterpRowHtml(idx, row) {
+        row = row || {};
+        const minVal = (row.normal_min !== null && row.normal_min !== undefined && row.normal_min !== '') ? parseFloat(row.normal_min) : '';
+        const maxVal = (row.normal_max !== null && row.normal_max !== undefined && row.normal_max !== '') ? parseFloat(row.normal_max) : '';
+        const minOp = row.min_operator || '>=';
+        const maxOp = row.max_operator || '<=';
+        const label = row.interpretation_label || '';
+        const flag = row.interpretation_flag || '';
+
+        return `<tr class="interp-row">
+            <td><input type="number" step="0.001" name="interpretations[${idx}][normal_min]" class="form-control form-control-sm interp-min interp-input" value="${minVal}" placeholder="Open"></td>
+            <td>
+                <select name="interpretations[${idx}][min_operator]" class="form-control form-control-sm interp-min-op interp-input">
+                    <option value=">=" ${minOp === '>=' ? 'selected' : ''}>&ge;</option>
+                    <option value=">" ${minOp === '>' ? 'selected' : ''}>&gt;</option>
+                </select>
+            </td>
+            <td><input type="number" step="0.001" name="interpretations[${idx}][normal_max]" class="form-control form-control-sm interp-max interp-input" value="${maxVal}" placeholder="Open"></td>
+            <td>
+                <select name="interpretations[${idx}][max_operator]" class="form-control form-control-sm interp-max-op interp-input">
+                    <option value="<=" ${maxOp === '<=' ? 'selected' : ''}>&le;</option>
+                    <option value="<" ${maxOp === '<' ? 'selected' : ''}>&lt;</option>
+                </select>
+            </td>
+            <td><input type="text" name="interpretations[${idx}][interpretation_label]" class="form-control form-control-sm interp-label interp-input" value="${$('<div>').text(label).html()}" placeholder="e.g. Excellent"></td>
+            <td>
+                <select name="interpretations[${idx}][interpretation_flag]" class="form-control form-control-sm interp-flag interp-input">
+                    <option value="" ${flag === '' ? 'selected' : ''}>None</option>
+                    <option value="normal" ${flag === 'normal' ? 'selected' : ''}>Normal</option>
+                    <option value="low" ${flag === 'low' ? 'selected' : ''}>Low</option>
+                    <option value="high" ${flag === 'high' ? 'selected' : ''}>High</option>
+                    <option value="critical_low" ${flag === 'critical_low' ? 'selected' : ''}>Critical Low</option>
+                    <option value="critical_high" ${flag === 'critical_high' ? 'selected' : ''}>Critical High</option>
+                    <option value="abnormal" ${flag === 'abnormal' ? 'selected' : ''}>Abnormal</option>
+                </select>
+            </td>
+            <td class="text-center">
+                <button type="button" class="btn btn-xs btn-outline-danger btn-remove-interp" title="Delete Row"><i class="fas fa-trash"></i></button>
+            </td>
+        </tr>`;
+    }
+
+    function reindexInterpRows() {
+        $('#interp_rows_body tr.interp-row').each(function(idx) {
+            $(this).find('.interp-min').attr('name', `interpretations[${idx}][normal_min]`);
+            $(this).find('.interp-min-op').attr('name', `interpretations[${idx}][min_operator]`);
+            $(this).find('.interp-max').attr('name', `interpretations[${idx}][normal_max]`);
+            $(this).find('.interp-max-op').attr('name', `interpretations[${idx}][max_operator]`);
+            $(this).find('.interp-label').attr('name', `interpretations[${idx}][interpretation_label]`);
+            $(this).find('.interp-flag').attr('name', `interpretations[${idx}][interpretation_flag]`);
+        });
+    }
+
+    function collectInterpRowsFromDom() {
+        const rows = [];
+        $('#interp_rows_body tr.interp-row').each(function() {
+            const minStr = $(this).find('.interp-min').val();
+            const maxStr = $(this).find('.interp-max').val();
+            rows.push({
+                normal_min: minStr !== '' ? parseFloat(minStr) : null,
+                min_operator: $(this).find('.interp-min-op').val() || '>=',
+                normal_max: maxStr !== '' ? parseFloat(maxStr) : null,
+                max_operator: $(this).find('.interp-max-op').val() || '<=',
+                interpretation_label: ($(this).find('.interp-label').val() || '').trim(),
+                interpretation_flag: $(this).find('.interp-flag').val() || '',
+            });
+        });
+        return rows;
+    }
+
+    function formatInterpLineJs(r) {
+        const hasMin = r.normal_min !== null && !isNaN(r.normal_min);
+        const hasMax = r.normal_max !== null && !isNaN(r.normal_max);
+        const minSym = r.min_operator === '>' ? '>' : '≥';
+        const maxSym = r.max_operator === '<' ? '<' : '≤';
+        let part = 'Any';
+        if (hasMin && hasMax) part = `${minSym}${r.normal_min} to ${maxSym}${r.normal_max}`;
+        else if (hasMin) part = `${minSym}${r.normal_min}`;
+        else if (hasMax) part = `${maxSym}${r.normal_max}`;
+        return r.interpretation_label ? `${part}: ${r.interpretation_label}` : part;
+    }
+
+    function interpIntervalsOverlapJs(a, b) {
+        let lVal = null, lInc = true;
+        if (a.normal_min !== null && b.normal_min !== null) {
+            if (a.normal_min > b.normal_min) { lVal = a.normal_min; lInc = a.min_operator === '>='; }
+            else if (b.normal_min > a.normal_min) { lVal = b.normal_min; lInc = b.min_operator === '>='; }
+            else { lVal = a.normal_min; lInc = (a.min_operator === '>=') && (b.min_operator === '>='); }
+        } else if (a.normal_min !== null) { lVal = a.normal_min; lInc = a.min_operator === '>='; }
+        else if (b.normal_min !== null) { lVal = b.normal_min; lInc = b.min_operator === '>='; }
+
+        let uVal = null, uInc = true;
+        if (a.normal_max !== null && b.normal_max !== null) {
+            if (a.normal_max < b.normal_max) { uVal = a.normal_max; uInc = a.max_operator === '<='; }
+            else if (b.normal_max < a.normal_max) { uVal = b.normal_max; uInc = b.max_operator === '<='; }
+            else { uVal = a.normal_max; uInc = (a.max_operator === '<=') && (b.max_operator === '<='); }
+        } else if (a.normal_max !== null) { uVal = a.normal_max; uInc = a.max_operator === '<='; }
+        else if (b.normal_max !== null) { uVal = b.normal_max; uInc = b.max_operator === '<='; }
+
+        if (lVal === null || uVal === null) return true;
+        if (lVal < uVal) return true;
+        if (lVal === uVal) return lInc && uInc;
+        return false;
+    }
+
+    function refreshInterpPreviewAndValidation() {
+        const rows = collectInterpRowsFromDom();
+        const errors = [];
+        const warnings = [];
+
+        if (rows.length === 0) {
+            errors.push('Add at least one interpretation range row.');
+        }
+
+        rows.forEach((r, idx) => {
+            const num = idx + 1;
+            if (!r.interpretation_label) errors.push(`Row #${num}: Interpretation label is required.`);
+            if (r.normal_min === null && r.normal_max === null) errors.push(`Row #${num}: Specify at least a minimum or maximum value.`);
+            if (r.normal_min !== null && r.normal_max !== null) {
+                if (r.normal_min > r.normal_max) errors.push(`Row #${num}: Minimum value cannot exceed maximum value.`);
+                else if (r.normal_min === r.normal_max && !(r.min_operator === '>=' && r.max_operator === '<=')) {
+                    errors.push(`Row #${num}: Equal bounds require ≥ and ≤ operators.`);
+                }
+            }
+        });
+
+        if (errors.length === 0) {
+            for (let i = 0; i < rows.length; i++) {
+                for (let j = i + 1; j < rows.length; j++) {
+                    if (interpIntervalsOverlapJs(rows[i], rows[j])) {
+                        errors.push(`Overlapping intervals between Row #${i + 1} (${formatInterpLineJs(rows[i])}) and Row #${j + 1} (${formatInterpLineJs(rows[j])}).`);
+                    }
+                }
+            }
+        }
+
+        if (errors.length === 0 && rows.length > 0) {
+            const sorted = [...rows].sort((a, b) => {
+                if (a.normal_min === null && b.normal_min === null) return 0;
+                if (a.normal_min === null) return -1;
+                if (b.normal_min === null) return 1;
+                return a.normal_min - b.normal_min;
+            });
+            if (sorted[0].normal_min !== null) {
+                warnings.push(`Uncovered lower interval: values ${sorted[0].min_operator === '>=' ? '< ' : '≤ '}${sorted[0].normal_min} have no interpretation.`);
+            }
+            for (let i = 0; i < sorted.length - 1; i++) {
+                const c = sorted[i], n = sorted[i + 1];
+                if (c.normal_max !== null && n.normal_min !== null) {
+                    if (c.normal_max < n.normal_min) {
+                        warnings.push(`Uncovered gap between ${c.normal_max} and ${n.normal_min}.`);
+                    } else if (c.normal_max === n.normal_min && c.max_operator === '<' && n.min_operator === '>') {
+                        warnings.push(`Uncovered boundary value: exact value ${c.normal_max} is not covered.`);
+                    }
+                }
+            }
+            const last = sorted[sorted.length - 1];
+            if (last.normal_max !== null) {
+                warnings.push(`Uncovered upper interval: values ${last.max_operator === '<=' ? '> ' : '≥ '}${last.normal_max} have no interpretation.`);
+            }
+        }
+
+        const $vbox = $('#interp_validation_box');
+        if (errors.length > 0) {
+            $vbox.html('<div class="alert alert-danger py-1 px-2 mb-0 small"><ul class="mb-0 pl-3">' + errors.map(e => `<li>${$('<div>').text(e).html()}</li>`).join('') + '</ul></div>').show();
+        } else if (warnings.length > 0) {
+            $vbox.html('<div class="alert alert-warning py-1 px-2 mb-0 small"><ul class="mb-0 pl-3">' + warnings.map(w => `<li>${$('<div>').text(w).html()}</li>`).join('') + '</ul></div>').show();
+        } else {
+            $vbox.hide().empty();
+        }
+
+        // Live Report Preview
+        const previewLines = rows.map(r => $('<div>').text(formatInterpLineJs(r)).html());
+        $('#interp_pdf_preview').html(previewLines.length ? previewLines.join('<br>') : '—');
+
+        // Numerical Result Simulator
+        const simRaw = $('#interp_sim_input').val();
+        const $simOut = $('#interp_sim_output');
+        if (simRaw === '' || isNaN(simRaw)) {
+            $simOut.html('<span class="text-muted">Enter a numeric value above to test interval matching.</span>');
+        } else if (!$('#range_auto_interpretation').is(':checked')) {
+            $simOut.html('<span class="text-secondary">Automatic interpretation is disabled for this test/parameter.</span>');
+        } else {
+            const val = parseFloat(simRaw);
+            const matched = rows.filter(r => {
+                if (r.normal_min !== null && !(r.min_operator === '>' ? val > r.normal_min : val >= r.normal_min)) return false;
+                if (r.normal_max !== null && !(r.max_operator === '<' ? val < r.normal_max : val <= r.normal_max)) return false;
+                return r.normal_min !== null || r.normal_max !== null;
+            });
+            if (matched.length === 0) {
+                $simOut.html('<span class="text-warning font-weight-bold">No configured interpretation range matches this value.</span>');
+            } else if (matched.length > 1) {
+                $simOut.html('<span class="text-danger font-weight-bold">Conflict: Multiple ranges match (' + matched.map(m => $('<div>').text(m.interpretation_label).html()).join(', ') + ').</span>');
+            } else {
+                const m = matched[0];
+                const flagNote = m.interpretation_flag ? ` <span class="badge badge-info ml-1">Flag: ${m.interpretation_flag}</span>` : '';
+                $simOut.html('<span class="text-success font-weight-bold">Matched: ' + $('<div>').text(m.interpretation_label).html() + '</span>' + flagNote);
+            }
+        }
+        return errors;
+    }
+
     function openRangeModal(param) {
+        window._activeRangeParam = param;
         document.getElementById('rangeModalTitle').innerText = 'Configure Reference Range: ' + param.parameter_name;
         let url = "{{ route('tests.save-range', ':paramId') }}".replace(':paramId', param.id);
         document.getElementById('rangeForm').action = url;
 
         // Reset fields
         document.getElementById('range_id').value = '';
+        $('#interp_replace_ids_container').empty();
         document.getElementById('range_age_group_label').value = '';
         document.querySelector('#rangeForm select[name="gender"]').value = 'all';
         document.querySelector('#rangeForm input[name="age_min"]').value = '';
@@ -2120,6 +2388,10 @@
         document.querySelector('#rangeForm input[name="critical_low"]').value = '';
         document.querySelector('#rangeForm input[name="critical_high"]').value = '';
         document.querySelector('#rangeForm input[name="text_reference"]').value = '';
+        $('#range_auto_interpretation').prop('checked', param.auto_interpretation_enabled !== false);
+        $('#interp_sim_unit').text(param.unit || 'Unit');
+        $('#interp_sim_input').val('');
+        $('#interp_rows_body').html(buildInterpRowHtml(0, { min_operator: '>=', max_operator: '<' }));
 
         // Trigger change to update visibility
         $('#range_ref_type').trigger('change');
@@ -2128,19 +2400,48 @@
     }
 
     function editRangeModal(param, range) {
+        window._activeRangeParam = param;
         document.getElementById('rangeModalTitle').innerText = 'Edit Reference Range: ' + param.parameter_name;
         let url = "{{ route('tests.save-range', ':paramId') }}".replace(':paramId', param.id);
         document.getElementById('rangeForm').action = url;
 
         // Set values
         document.getElementById('range_id').value = range.id || '';
+        $('#interp_replace_ids_container').empty();
         document.getElementById('range_gender').value = range.gender || 'all';
         document.getElementById('range_age_group_label').value = range.age_group_label || '';
         document.getElementById('range_age_min').value = (range.age_min !== null && range.age_min !== undefined) ? range.age_min : '';
         document.getElementById('range_age_max').value = (range.age_max !== null && range.age_max !== undefined) ? range.age_max : '';
-        
+        $('#range_auto_interpretation').prop('checked', param.auto_interpretation_enabled !== false);
+        $('#interp_sim_unit').text(param.unit || 'Unit');
+        $('#interp_sim_input').val('');
+
         const refType = range.reference_type || 'between';
         document.getElementById('range_ref_type').value = refType;
+
+        if (refType === 'interpretation') {
+            const allRanges = Array.isArray(param.ranges) ? param.ranges : [];
+            const siblingRows = allRanges.filter(r =>
+                r.reference_type === 'interpretation' &&
+                (r.gender || 'all') === (range.gender || 'all') &&
+                (r.age_min ?? null) === (range.age_min ?? null) &&
+                (r.age_max ?? null) === (range.age_max ?? null) &&
+                (r.age_group_label || '') === (range.age_group_label || '')
+            );
+            const rowsToRender = siblingRows.length ? siblingRows : [range];
+            let html = '';
+            let replaceHtml = '';
+            rowsToRender.forEach((r, idx) => {
+                html += buildInterpRowHtml(idx, r);
+                if (r.id) {
+                    replaceHtml += `<input type="hidden" name="replace_range_ids[]" value="${r.id}">`;
+                }
+            });
+            $('#interp_rows_body').html(html);
+            $('#interp_replace_ids_container').html(replaceHtml);
+        } else {
+            $('#interp_rows_body').html(buildInterpRowHtml(0, { min_operator: '>=', max_operator: '<' }));
+        }
         
         document.getElementById('range_normal_min').value = (range.normal_min !== null && range.normal_min !== undefined) ? parseFloat(range.normal_min) : '';
         document.getElementById('range_normal_max').value = (range.normal_max !== null && range.normal_max !== undefined) ? parseFloat(range.normal_max) : '';
@@ -2573,14 +2874,23 @@
                 $('#range_group_between').show();
                 $('#range_group_single').hide();
                 $('#range_group_text').hide();
+                $('#range_group_interpretation').hide();
             } else if (val === 'text') {
                 $('#range_group_between').hide();
                 $('#range_group_single').hide();
                 $('#range_group_text').show();
+                $('#range_group_interpretation').hide();
+            } else if (val === 'interpretation') {
+                $('#range_group_between').hide();
+                $('#range_group_single').hide();
+                $('#range_group_text').hide();
+                $('#range_group_interpretation').show();
+                refreshInterpPreviewAndValidation();
             } else {
                 $('#range_group_between').hide();
                 $('#range_group_single').show();
                 $('#range_group_text').hide();
+                $('#range_group_interpretation').hide();
 
                 if (val === 'less_than' || val === 'less_than_equal') {
                     $('#range_single_label').text('Normal Value (Ceiling)');
@@ -2590,9 +2900,41 @@
             }
         });
 
-        // Intercept range form submit to map single value field to min/max before post
-        $('#rangeForm').on('submit', function() {
+        $('#btnAddInterpRow').on('click', function() {
+            const nextIdx = $('#interp_rows_body tr.interp-row').length;
+            $('#interp_rows_body').append(buildInterpRowHtml(nextIdx, { min_operator: '>=', max_operator: '<' }));
+            reindexInterpRows();
+            refreshInterpPreviewAndValidation();
+        });
+
+        $(document).on('click', '.btn-remove-interp', function() {
+            if ($('#interp_rows_body tr.interp-row').length <= 1) {
+                alert('At least one interpretation row is required.');
+                return;
+            }
+            $(this).closest('tr.interp-row').remove();
+            reindexInterpRows();
+            refreshInterpPreviewAndValidation();
+        });
+
+        $(document).on('input change', '.interp-input, #interp_sim_input, #range_auto_interpretation', function() {
+            if ($('#range_ref_type').val() === 'interpretation') {
+                refreshInterpPreviewAndValidation();
+            }
+        });
+
+        // Intercept range form submit to map single value field or validate interpretation rows before post
+        $('#rangeForm').on('submit', function(e) {
             const type = $('#range_ref_type').val();
+            if (type === 'interpretation') {
+                reindexInterpRows();
+                const errs = refreshInterpPreviewAndValidation();
+                if (errs.length > 0) {
+                    e.preventDefault();
+                    return false;
+                }
+                return true;
+            }
             const singleVal = $('#range_single_value').val();
             if (type === 'less_than' || type === 'less_than_equal') {
                 $('#range_normal_max').val(singleVal);

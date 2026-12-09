@@ -98,18 +98,20 @@ class DiscountService
             // 1. Lock rows for update
             /** @var LabOrder $lockedOrder */
             $lockedOrder = LabOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
+            if ($lockedOrder->status === 'cancelled') {
+                throw new InvalidArgumentException('Cannot apply or modify a discount on a cancelled test request.');
+            }
             /** @var Invoice|null $lockedInvoice */
             $lockedInvoice = Invoice::where('lab_order_id', $lockedOrder->id)->lockForUpdate()->first();
 
-            // 2. Calculate current active test subtotal
+            // 2. Calculate current active test subtotal using historical OrderTest prices
             $activeTests = $lockedOrder->orderTests()
                 ->where('result_status', '!=', 'cancelled')
-                ->with('test')
                 ->get();
 
-            $subtotal = (float) $activeTests->sum(function ($ot) {
-                return $ot->test ? (float) $ot->test->price : (float) $ot->price;
-            });
+            $subtotal = round((float) $activeTests->sum(function ($ot) {
+                return (float) $ot->price;
+            }), 2);
 
             if ($subtotal <= 0 && $lockedOrder->orderTests()->exists()) {
                 $subtotal = (float) $lockedOrder->orderTests()->sum('price');

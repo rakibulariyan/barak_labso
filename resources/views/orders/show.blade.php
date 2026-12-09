@@ -479,8 +479,9 @@
 <!-- Modal: Record Additional Payment -->
 <div class="modal fade" id="orderPaymentModal" tabindex="-1" role="dialog" aria-labelledby="orderPaymentModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
-        <form method="POST" action="{{ route('invoices.pay', $order->invoice->id) }}">
+        <form method="POST" action="{{ route('invoices.pay', $order->invoice->id) }}" onsubmit="const btn = this.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.innerHTML = '<i class=\'fas fa-spinner fa-spin mr-1\'></i> Processing...'; }">
             @csrf
+            <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
             <div class="modal-content shadow border-0">
                 <div class="modal-header bg-success text-white py-3">
                     <h5 class="modal-title font-weight-bold" id="orderPaymentModalLabel">

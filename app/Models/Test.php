@@ -23,6 +23,7 @@ class Test extends Model
         'is_active',
         'has_predefined_options',
         'allow_custom_text',
+        'auto_interpretation_enabled',
     ];
 
     protected function casts(): array
@@ -32,6 +33,7 @@ class Test extends Model
             'is_active' => 'boolean',
             'has_predefined_options' => 'boolean',
             'allow_custom_text' => 'boolean',
+            'auto_interpretation_enabled' => 'boolean',
         ];
     }
 

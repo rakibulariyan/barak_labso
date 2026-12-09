@@ -23,8 +23,11 @@
     <div class="col-md-3 col-sm-6">
         <div class="card card-outline card-success text-center py-3 mb-3">
             <div class="card-body p-2">
-                <span class="d-block text-xs text-muted mb-1 font-weight-bold text-uppercase">Cash Collected</span>
-                <h4 class="font-weight-bold text-success">₹{{ number_format($cashCollected, 2) }}</h4>
+                <span class="d-block text-xs text-muted mb-1 font-weight-bold text-uppercase">Net Collections</span>
+                <h4 class="font-weight-bold text-success">₹{{ number_format($netCollections ?? $cashCollected, 2) }}</h4>
+                @if(isset($onlineCollected))
+                    <small class="text-muted">Cash: ₹{{ number_format($cashCollected, 2) }} | Online: ₹{{ number_format($onlineCollected, 2) }}</small>
+                @endif
             </div>
         </div>
     </div>
@@ -48,14 +51,14 @@
     </div>
 </div>
 
-<!-- Net Profit/Loss banner -->
+<!-- Net Operating Cash Flow banner -->
 <div class="row mt-2">
     <div class="col-12">
-        <div class="alert alert-{{ $netProfit >= 0 ? 'success' : 'danger' }} border-0 shadow-sm d-flex justify-content-between align-items-center">
+        <div class="alert alert-{{ ($netCashFlow ?? $netProfit) >= 0 ? 'success' : 'danger' }} border-0 shadow-sm d-flex justify-content-between align-items-center">
             <h5 class="mb-0 font-weight-bold">
-                <i class="fas fa-chart-line mr-2"></i> Cumulative Net Profit Margin (Collections vs Expenses)
+                <i class="fas fa-chart-line mr-2"></i> Net Operating Cash Flow (Net Collections minus Expenses)
             </h5>
-            <h4 class="mb-0 font-weight-bold">₹{{ number_format($netProfit, 2) }}</h4>
+            <h4 class="mb-0 font-weight-bold">₹{{ number_format($netCashFlow ?? $netProfit, 2) }}</h4>
         </div>
     </div>
 </div>
@@ -63,14 +66,14 @@
 <!-- Monthly summary list -->
 <div class="card card-outline card-info mt-4">
     <div class="card-header bg-light">
-        <h6 class="m-0 font-weight-bold text-info"><i class="fas fa-calendar-alt mr-2"></i>Monthly Cash Collections Summary</h6>
+        <h6 class="m-0 font-weight-bold text-info"><i class="fas fa-calendar-alt mr-2"></i>Monthly Net Collections Summary (By Payment Date)</h6>
     </div>
     <div class="card-body p-0 text-sm">
         <table class="table table-bordered mb-0">
             <thead>
                 <tr>
-                    <th>Billing Month</th>
-                    <th>Cash Collections Received</th>
+                    <th>Collection Month</th>
+                    <th>Net Collections Received</th>
                 </tr>
             </thead>
             <tbody>

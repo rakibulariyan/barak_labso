@@ -419,6 +419,7 @@ class DynamicLetterheadAndQrReportTest extends TestCase
             $ePos = strpos($chunk, 'endstream');
             $streamData = substr($chunk, $sPos + $offset, $ePos - ($sPos + $offset));
             $text = @gzuncompress($streamData) ?: $streamData;
+            $text = str_replace("\x00", '', $text);
 
             $this->assertStringContainsString("Page {$pageNum} of {$pageCount}", $text, "Page {$pageNum} missing accurate page numbering.");
             $this->assertStringContainsString('Scan for Report', $text, "Page {$pageNum} missing QR caption.");

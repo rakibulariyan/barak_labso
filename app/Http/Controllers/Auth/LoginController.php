@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
@@ -26,6 +28,14 @@ class LoginController extends Controller
         ]);
 
         $identifier = trim($request->employee_id);
+        $throttleKey = Str::lower($identifier) . '|' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            throw ValidationException::withMessages([
+                'employee_id' => ["Too many login attempts. Please try again in {$seconds} seconds."],
+            ])->status(429);
+        }
 
         // Check if user exists by employee_id (case-insensitive) or email
         $user = User::where('employee_id', $identifier)
@@ -34,6 +44,8 @@ class LoginController extends Controller
             ->first();
 
         if (!$user) {
+            RateLimiter::hit($throttleKey, 60);
+
             if (function_exists('activity')) {
                 activity('auth')
                     ->withProperties(['login_identifier' => $identifier, 'ip' => $request->ip()])
@@ -46,6 +58,8 @@ class LoginController extends Controller
         }
 
         if ($user->status !== 'active') {
+            RateLimiter::hit($throttleKey, 60);
+
             if (function_exists('activity')) {
                 activity('auth')
                     ->performedOn($user)
@@ -68,6 +82,7 @@ class LoginController extends Controller
         ];
 
         if (Auth::attempt($credentials, $request->filled('remember'))) {
+            RateLimiter::clear($throttleKey);
             $request->session()->regenerate();
 
             // Log login time & IP
@@ -85,6 +100,8 @@ class LoginController extends Controller
 
             return redirect()->intended(route('dashboard'));
         }
+
+        RateLimiter::hit($throttleKey, 60);
 
         if (function_exists('activity')) {
             activity('auth')

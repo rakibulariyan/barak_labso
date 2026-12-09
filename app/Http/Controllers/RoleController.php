@@ -45,6 +45,15 @@ class RoleController extends Controller
             'slug.regex' => 'The slug may only contain lowercase alphanumeric characters, dashes, and underscores.',
         ]);
 
+        if ($request->filled('permissions') && !auth()->user()?->hasRole('admin')) {
+            $hasRoleMgmtPerms = Permission::whereIn('id', $request->permissions)
+                ->where('slug', 'like', 'roles.%')
+                ->exists();
+            if ($hasRoleMgmtPerms) {
+                abort(403, 'Only administrators can assign role management permissions.');
+            }
+        }
+
         $slug = $request->filled('slug')
             ? Str::slug($request->slug, '_')
             : Str::slug($request->name, '_');
@@ -94,6 +103,19 @@ class RoleController extends Controller
         $this->authorize('roles.edit');
 
         $role = Role::with('permissions')->findOrFail($id);
+
+        if ($role->slug === 'admin' && !auth()->user()?->hasRole('admin')) {
+            abort(403, 'Only administrators can modify the Administrator role.');
+        }
+
+        if ($request->filled('permissions') && !auth()->user()?->hasRole('admin')) {
+            $hasRoleMgmtPerms = Permission::whereIn('id', $request->permissions)
+                ->where('slug', 'like', 'roles.%')
+                ->exists();
+            if ($hasRoleMgmtPerms) {
+                abort(403, 'Only administrators can assign role management permissions.');
+            }
+        }
         $permissionGroups = PermissionGroup::with('permissions')->orderBy('id')->get();
         $totalPermissions = Permission::count();
         $rolePermissionIds = $role->permissions->pluck('id')->toArray();
@@ -109,6 +131,19 @@ class RoleController extends Controller
         $this->authorize('roles.edit');
 
         $role = Role::with('permissions')->findOrFail($id);
+
+        if ($role->slug === 'admin' && !auth()->user()?->hasRole('admin')) {
+            abort(403, 'Only administrators can modify the Administrator role.');
+        }
+
+        if ($request->filled('permissions') && !auth()->user()?->hasRole('admin')) {
+            $hasRoleMgmtPerms = Permission::whereIn('id', $request->permissions)
+                ->where('slug', 'like', 'roles.%')
+                ->exists();
+            if ($hasRoleMgmtPerms) {
+                abort(403, 'Only administrators can assign role management permissions.');
+            }
+        }
 
         $rules = [
             'name' => 'required|string|max:100|unique:roles,name,' . $role->id,
@@ -142,7 +177,9 @@ class RoleController extends Controller
             }
 
             $role->update($updateData);
-            $role->permissions()->sync($newPermIds);
+            if ($role->slug !== 'admin') {
+                $role->permissions()->sync($newPermIds);
+            }
         });
 
         // Audit Trail Logging

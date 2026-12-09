@@ -8,8 +8,10 @@ use App\Models\ReferenceRange;
 use App\Models\TestPrice;
 use App\Models\ReportSection;
 use App\Models\MatrixColumn;
+use App\Services\InterpretationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class TestController extends Controller
 {
@@ -474,16 +476,26 @@ class TestController extends Controller
 
         $request->validate([
             'range_id' => 'nullable|integer|exists:reference_ranges,id',
+            'replace_range_ids' => 'nullable|array',
+            'replace_range_ids.*' => 'integer|exists:reference_ranges,id',
             'gender' => 'required|in:male,female,all',
             'age_group_label' => 'nullable|string|max:100',
             'age_min' => 'nullable|integer|min:0',
             'age_max' => 'nullable|integer|min:0',
-            'reference_type' => 'required|in:between,less_than,less_than_equal,greater_than,greater_than_equal,text',
+            'reference_type' => 'required|in:between,less_than,less_than_equal,greater_than,greater_than_equal,text,interpretation',
             'normal_min' => 'required_if:reference_type,between,greater_than,greater_than_equal|nullable|numeric',
             'normal_max' => 'required_if:reference_type,between,less_than,less_than_equal|nullable|numeric',
-            'critical_low' => 'nullable|numeric|min:0',
-            'critical_high' => 'nullable|numeric|min:0',
+            'critical_low' => 'nullable|numeric',
+            'critical_high' => 'nullable|numeric',
             'text_reference' => 'required_if:reference_type,text|nullable|string|max:255',
+            'auto_interpretation_enabled' => 'nullable|boolean',
+            'interpretations' => 'required_if:reference_type,interpretation|array|min:1',
+            'interpretations.*.normal_min' => 'nullable|numeric',
+            'interpretations.*.min_operator' => 'nullable|in:>=,>',
+            'interpretations.*.normal_max' => 'nullable|numeric',
+            'interpretations.*.max_operator' => 'nullable|in:<=,<',
+            'interpretations.*.interpretation_label' => 'required_if:reference_type,interpretation|string|max:255',
+            'interpretations.*.interpretation_flag' => 'nullable|in:normal,low,high,critical_low,critical_high,abnormal',
         ]);
 
         $referenceType = $request->input('reference_type');
@@ -493,9 +505,115 @@ class TestController extends Controller
         $ageGroupLabel = $request->filled('age_group_label') ? trim($request->input('age_group_label')) : null;
         $rangeId = $request->input('range_id');
 
+        $isTestScope = str_starts_with((string) $paramId, 'test-');
+        if ($isTestScope) {
+            $testId = str_replace('test-', '', (string) $paramId);
+            $owner = Test::findOrFail($testId);
+            if ($owner->test_type === 'manual_external') {
+                throw ValidationException::withMessages([
+                    'reference_type' => 'Reference ranges are not applicable to Manual / External tests.'
+                ]);
+            }
+            $redirectTestId = $owner->id;
+            $ownerCol = 'test_id';
+        } else {
+            $owner = TestParameter::findOrFail($paramId);
+            $redirectTestId = $owner->test_id;
+            $ownerCol = 'test_parameter_id';
+        }
+
+        if ($request->has('auto_interpretation_enabled')) {
+            $owner->update([
+                'auto_interpretation_enabled' => $request->boolean('auto_interpretation_enabled'),
+            ]);
+        }
+
+        if ($referenceType === 'interpretation') {
+            $rows = array_values($request->input('interpretations', []));
+            $validation = InterpretationService::validateIntervals($rows);
+            if (!empty($validation['errors'])) {
+                throw ValidationException::withMessages([
+                    'interpretations' => $validation['errors'],
+                ]);
+            }
+
+            $replaceIds = collect($request->input('replace_range_ids', []))
+                ->merge($rangeId ? [$rangeId] : [])
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            // Check overlap with any existing interpretation ranges in the same demographic scope not being replaced
+            $existingScopeQuery = ReferenceRange::where($ownerCol, $owner->id)
+                ->where('reference_type', 'interpretation')
+                ->where('gender', $request->input('gender'))
+                ->where('age_min', $request->input('age_min'))
+                ->where('age_max', $request->input('age_max'))
+                ->where('age_group_label', $ageGroupLabel);
+            if (!empty($replaceIds)) {
+                $existingScopeQuery->whereNotIn('id', $replaceIds);
+            }
+            $existingScopeRows = $existingScopeQuery->get();
+
+            foreach ($rows as $rowIdx => $newRow) {
+                foreach ($existingScopeRows as $existingRow) {
+                    if (InterpretationService::intervalsOverlap($newRow, $existingRow->toArray())) {
+                        throw ValidationException::withMessages([
+                            'interpretations' => [
+                                'Row #' . ($rowIdx + 1) . ' (' . InterpretationService::formatInterval($newRow)
+                                . ') overlaps with existing interpretation "' . $existingRow->formatted_range . '".',
+                            ],
+                        ]);
+                    }
+                }
+            }
+
+            DB::transaction(function () use ($ownerCol, $owner, $request, $ageGroupLabel, $rows, $replaceIds) {
+                if (!empty($replaceIds)) {
+                    ReferenceRange::where($ownerCol, $owner->id)
+                        ->whereIn('id', $replaceIds)
+                        ->delete();
+                }
+
+                foreach ($rows as $idx => $row) {
+                    $hasMin = isset($row['normal_min']) && $row['normal_min'] !== '' && $row['normal_min'] !== null;
+                    $hasMax = isset($row['normal_max']) && $row['normal_max'] !== '' && $row['normal_max'] !== null;
+
+                    ReferenceRange::create([
+                        'test_id' => $ownerCol === 'test_id' ? $owner->id : null,
+                        'test_parameter_id' => $ownerCol === 'test_parameter_id' ? $owner->id : null,
+                        'gender' => $request->input('gender'),
+                        'age_group_label' => $ageGroupLabel,
+                        'age_min' => $request->input('age_min'),
+                        'age_max' => $request->input('age_max'),
+                        'reference_type' => 'interpretation',
+                        'normal_min' => $hasMin ? $row['normal_min'] : null,
+                        'min_operator' => $hasMin ? ($row['min_operator'] ?? '>=') : null,
+                        'normal_max' => $hasMax ? $row['normal_max'] : null,
+                        'max_operator' => $hasMax ? ($row['max_operator'] ?? '<=') : null,
+                        'critical_low' => $request->input('critical_low'),
+                        'critical_high' => $request->input('critical_high'),
+                        'text_reference' => null,
+                        'interpretation_label' => trim((string) $row['interpretation_label']),
+                        'interpretation_flag' => !empty($row['interpretation_flag']) ? $row['interpretation_flag'] : null,
+                        'sort_order' => $idx,
+                    ]);
+                }
+            });
+
+            $redirect = redirect()->route('tests.show', $redirectTestId)
+                ->with('success', 'Interpretation ranges configured successfully.');
+            if (!empty($validation['warnings'])) {
+                $redirect->with('warning', implode(' ', $validation['warnings']));
+            }
+            return $redirect;
+        }
+
         if ($referenceType === 'between') {
             if ($normalMin !== null && $normalMax !== null && $normalMin > $normalMax) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
+                throw ValidationException::withMessages([
                     'normal_min' => 'Minimum value must not be greater than maximum value.'
                 ]);
             }
@@ -510,66 +628,34 @@ class TestController extends Controller
             $normalMax = null;
         }
 
-        if (str_starts_with($paramId, 'test-')) {
-            $testId = str_replace('test-', '', $paramId);
-            $test = Test::findOrFail($testId);
+        $attributes = [
+            'test_id' => $ownerCol === 'test_id' ? $owner->id : null,
+            'test_parameter_id' => $ownerCol === 'test_parameter_id' ? $owner->id : null,
+            'gender' => $request->input('gender'),
+            'age_group_label' => $ageGroupLabel,
+            'age_min' => $request->input('age_min'),
+            'age_max' => $request->input('age_max'),
+            'reference_type' => $referenceType,
+            'normal_min' => $normalMin,
+            'min_operator' => null,
+            'normal_max' => $normalMax,
+            'max_operator' => null,
+            'critical_low' => $request->input('critical_low'),
+            'critical_high' => $request->input('critical_high'),
+            'text_reference' => $textReference,
+            'interpretation_label' => null,
+            'interpretation_flag' => null,
+            'sort_order' => 0,
+        ];
 
-            if ($test->test_type === 'manual_external') {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'reference_type' => 'Reference ranges are not applicable to Manual / External tests.'
-                ]);
-            }
-
-            $attributes = [
-                'test_id' => $test->id,
-                'test_parameter_id' => null,
-                'gender' => $request->input('gender'),
-                'age_group_label' => $ageGroupLabel,
-                'age_min' => $request->input('age_min'),
-                'age_max' => $request->input('age_max'),
-                'reference_type' => $referenceType,
-                'normal_min' => $normalMin,
-                'normal_max' => $normalMax,
-                'critical_low' => $request->input('critical_low'),
-                'critical_high' => $request->input('critical_high'),
-                'text_reference' => $textReference,
-            ];
-
-            if ($rangeId) {
-                $range = ReferenceRange::where('id', $rangeId)->where('test_id', $test->id)->firstOrFail();
-                $range->update($attributes);
-            } else {
-                ReferenceRange::create($attributes);
-            }
-
-            return redirect()->route('tests.show', $test->id)->with('success', 'Reference range configured successfully.');
+        if ($rangeId) {
+            $range = ReferenceRange::where('id', $rangeId)->where($ownerCol, $owner->id)->firstOrFail();
+            $range->update($attributes);
         } else {
-            $param = TestParameter::findOrFail($paramId);
-
-            $attributes = [
-                'test_id' => null,
-                'test_parameter_id' => $param->id,
-                'gender' => $request->input('gender'),
-                'age_group_label' => $ageGroupLabel,
-                'age_min' => $request->input('age_min'),
-                'age_max' => $request->input('age_max'),
-                'reference_type' => $referenceType,
-                'normal_min' => $normalMin,
-                'normal_max' => $normalMax,
-                'critical_low' => $request->input('critical_low'),
-                'critical_high' => $request->input('critical_high'),
-                'text_reference' => $textReference,
-            ];
-
-            if ($rangeId) {
-                $range = ReferenceRange::where('id', $rangeId)->where('test_parameter_id', $param->id)->firstOrFail();
-                $range->update($attributes);
-            } else {
-                ReferenceRange::create($attributes);
-            }
-
-            return redirect()->route('tests.show', $param->test_id)->with('success', 'Reference range configured successfully.');
+            ReferenceRange::create($attributes);
         }
+
+        return redirect()->route('tests.show', $redirectTestId)->with('success', 'Reference range configured successfully.');
     }
 
     public function deleteReferenceRange($rangeId)

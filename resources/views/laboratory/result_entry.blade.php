@@ -458,7 +458,43 @@ $(document).ready(function() {
         $pill.text(flagLabels[flagKey] || 'N/A');
     }
 
-    function evaluateFlagKey(valStr, hasRange, refType, min, max, critLow, critHigh, textRef) {
+    function matchInterpretationJS(valStr, input) {
+        if (!input || input.dataset.autoInterp !== '1') {
+            return { status: 'disabled', label: null, flag: null };
+        }
+        var raw = input.dataset.interpRanges;
+        if (!raw) return { status: 'no_ranges', label: null, flag: null };
+        var ranges = [];
+        try { ranges = JSON.parse(raw); } catch (e) { return { status: 'no_ranges', label: null, flag: null }; }
+        if (!ranges.length) return { status: 'no_ranges', label: null, flag: null };
+        if (valStr === '' || valStr === null || isNaN(valStr)) {
+            return { status: 'non_numeric', label: null, flag: null };
+        }
+        var val = parseFloat(valStr);
+        if (isNaN(val)) return { status: 'non_numeric', label: null, flag: null };
+
+        var matched = [];
+        for (var i = 0; i < ranges.length; i++) {
+            var r = ranges[i];
+            var ok = true;
+            if (r.min !== null && r.min !== undefined && r.min !== '') {
+                var minV = parseFloat(r.min);
+                ok = ok && (r.min_op === '>' ? (val > minV) : (val >= minV));
+            }
+            if (r.max !== null && r.max !== undefined && r.max !== '') {
+                var maxV = parseFloat(r.max);
+                ok = ok && (r.max_op === '<' ? (val < maxV) : (val <= maxV));
+            }
+            if ((r.min !== null && r.min !== '') || (r.max !== null && r.max !== '')) {
+                if (ok) matched.push(r);
+            }
+        }
+        if (matched.length === 0) return { status: 'unmatched', label: null, flag: null };
+        if (matched.length > 1) return { status: 'conflict', label: null, flag: null };
+        return { status: 'matched', label: matched[0].label, flag: matched[0].flag || null };
+    }
+
+    function evaluateFlagKey(valStr, hasRange, refType, min, max, critLow, critHigh, textRef, interpMatch) {
         if (!hasRange || valStr === '' || valStr === null) {
             return hasRange ? 'normal' : 'na';
         }
@@ -475,6 +511,9 @@ $(document).ready(function() {
 
         if (critLow !== '' && val <= parseFloat(critLow)) return 'critical_low';
         if (critHigh !== '' && val >= parseFloat(critHigh)) return 'critical_high';
+        if (refType === 'interpretation') {
+            return (interpMatch && interpMatch.status === 'matched' && interpMatch.flag) ? interpMatch.flag : 'normal';
+        }
         if (refType === 'less_than' && max !== '' && val >= parseFloat(max)) return 'high';
         if (refType === 'less_than_equal' && max !== '' && val > parseFloat(max)) return 'high';
         if (refType === 'greater_than' && min !== '' && val <= parseFloat(min)) return 'low';
@@ -498,12 +537,25 @@ $(document).ready(function() {
         }
 
         var hasRange = input.dataset.hasRange === '1';
+        var interpMatch = matchInterpretationJS(valStr, input);
         var flagKey = evaluateFlagKey(
             valStr, hasRange, input.dataset.refType,
             input.dataset.min, input.dataset.max,
             input.dataset.critLow, input.dataset.critHigh,
-            input.dataset.textRef || ''
+            input.dataset.textRef || '',
+            interpMatch
         );
+
+        var $interpBox = $('#interp_display_' + resId);
+        if ($interpBox.length) {
+            if (interpMatch.status === 'conflict') {
+                $interpBox.html('<span class="badge badge-warning text-dark"><i class="fas fa-exclamation-triangle mr-1"></i> Conflicting interpretations</span>').show();
+            } else if (interpMatch.status === 'matched' && interpMatch.label) {
+                $interpBox.html('<span class="badge badge-light border text-dark font-weight-normal"><i class="fas fa-tag text-primary mr-1"></i> ' + $('<div>').text(interpMatch.label).html() + '</span>').show();
+            } else {
+                $interpBox.hide().empty();
+            }
+        }
 
         var overrideVal = $('#flag_override_input_' + resId).val();
         if (!overrideVal) {
