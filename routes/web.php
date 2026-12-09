@@ -51,6 +51,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/results/entry/{orderId}', [\App\Http\Controllers\ResultController::class, 'editResult'])->name('results.edit');
     Route::post('/results/entry/{orderId}', [\App\Http\Controllers\ResultController::class, 'storeResult'])->name('results.store');
     Route::post('/results/{orderId}/calculate-ajax', [\App\Http\Controllers\ResultController::class, 'calculateAjax'])->name('results.calculate-ajax');
+    Route::post('/results/{orderId}/draft-ajax', [\App\Http\Controllers\ResultController::class, 'saveDraftAjax'])->name('results.draft-ajax');
+    Route::get('/results/{orderId}/history-ajax', [\App\Http\Controllers\ResultController::class, 'getPreviousResultsAjax'])->name('results.history-ajax');
     // Laboratory Verification & Reports
     Route::get('/reports/verification', [\App\Http\Controllers\VerificationController::class, 'verificationQueue'])->name('reports.verification');
     Route::get('/reports/verification/{orderId}', [\App\Http\Controllers\VerificationController::class, 'review'])->name('reports.review');

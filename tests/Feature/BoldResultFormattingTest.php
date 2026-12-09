@@ -430,12 +430,11 @@ class BoldResultFormattingTest extends TestCase
 
         $html = $response->getContent();
 
-        // 1. Verify 5 table headers exist in order
-        $this->assertStringContainsString('Parameter / Test Name', $html);
-        $this->assertStringContainsString('Entered Value', $html);
-        $this->assertStringContainsString('Bold Result', $html);
+        // 1. Verify compact workspace table headers exist
+        $this->assertStringContainsString('Result', $html);
+        $this->assertStringContainsString('Flag &amp; Style', $html);
         $this->assertStringContainsString('Unit', $html);
-        $this->assertStringContainsString('Reference Range (Age/Gender Configured)', $html);
+        $this->assertStringContainsString('Reference Range', $html);
 
         // 2. Verify Bold Result column contains format mode select with all 3 options
         $this->assertStringContainsString('name="results[' . $result->id . '][result_format_mode]"', $html);

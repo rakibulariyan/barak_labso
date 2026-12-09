@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
-@section('title', $order ? 'Enter Results - ' . $order->order_number : 'LIS Result Entry')
+@section('title', $order ? ($isEditMode ? 'Edit Results - ' : 'Enter Results - ') . $order->order_number : 'Rapid Result Entry')
 @section('page-title')
-    {{ $order ? 'Result Entry: ' . $order->order_number : 'LIS Result Entry' }}
+    {{ $order ? (($isEditMode ? 'Edit Results: ' : 'Result Entry: ') . $order->order_number) : 'Rapid Result Entry' }}
 @endsection
 
 @section('breadcrumbs')
@@ -16,535 +16,141 @@
 @endsection
 
 @section('content')
-<!-- Workflow Control Bar (Date From & To, Status Filter & Searchable Order Selector) -->
-<div class="card card-outline card-primary shadow-sm mb-4">
-    <div class="card-body py-3 px-3">
-        <div class="row align-items-center">
-            <!-- 1. Date Range (From & To) & Quick Selectors -->
-            <div class="col-12 col-md-5 col-lg-4 mb-2 mb-md-0">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <label class="font-weight-bold text-xs text-uppercase text-muted mb-0">
-                        <i class="far fa-calendar-alt text-primary mr-1"></i> Date Range
-                    </label>
-                    <div class="btn-group btn-group-xs">
-                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" id="btn_date_today">Today</button>
-                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" id="btn_date_yesterday">Y'day</button>
+<div class="re-workspace">
+    @include('laboratory.partials.result_workspace_header')
+
+    @if(!$order)
+        <div class="card border-0 shadow-sm text-center py-5 bg-white mt-3" style="border-radius: 0.5rem;">
+            <div class="mb-3 text-muted">
+                <i class="far fa-calendar-check fa-3x text-muted" style="opacity: 0.45;" aria-hidden="true"></i>
+            </div>
+            <h5 class="font-weight-bold text-dark mb-1">No Pending Orders Found</h5>
+            <p class="text-muted mx-auto mb-3 small" style="max-width: 480px;">
+                No test requests requiring result entry were found between <strong>{{ \Carbon\Carbon::parse($dateFrom)->format('d M, Y') }}</strong> and <strong>{{ \Carbon\Carbon::parse($dateTo)->format('d M, Y') }}</strong> with the selected filter.
+            </p>
+            <div>
+                <button type="button" class="btn btn-outline-primary btn-sm px-3 mr-2" id="empty_btn_today">
+                    <i class="fas fa-calendar-day mr-1" aria-hidden="true"></i> Switch to Today
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3" id="empty_btn_yesterday">
+                    <i class="fas fa-history mr-1" aria-hidden="true"></i> Check Yesterday
+                </button>
+            </div>
+        </div>
+    @else
+        <form action="{{ route('results.store', $order->id) }}" method="POST" id="resultForm">
+            @csrf
+            <input type="hidden" name="correction_reason" id="correction_reason_field" value="">
+            <input type="hidden" name="date_from" value="{{ $dateFrom }}">
+            <input type="hidden" name="date_to" value="{{ $dateTo }}">
+            <input type="hidden" name="date" value="{{ $dateFrom }}">
+            <input type="hidden" name="status" value="{{ $statusFilter }}">
+
+            <div class="re-workspace-grid">
+                @include('laboratory.partials.result_navigator')
+                @include('laboratory.partials.result_entry_workspace')
+            </div>
+
+            @include('laboratory.partials.result_sticky_toolbar')
+        </form>
+
+        <!-- Modal: Correction / Amendment Reason -->
+        <div class="modal fade" id="auditModal" tabindex="-1" role="dialog" aria-labelledby="auditModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header bg-danger text-white">
+                        <h5 class="modal-title font-weight-bold" id="auditModalLabel">
+                            <i class="fas fa-exclamation-triangle mr-2" aria-hidden="true"></i>
+                            {{ $isAmendmentMode ? 'Report Amendment Reason Required' : 'Result Correction Reason Required' }}
+                        </h5>
+                        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
                     </div>
-                </div>
-                <div class="input-group input-group-sm">
-                    <div class="input-group-prepend">
-                        <span class="input-group-text bg-light text-xs font-weight-bold">From</span>
-                    </div>
-                    <input type="date" id="filter_date_from" name="date_from" class="form-control font-weight-bold" value="{{ $dateFrom }}">
-                    <div class="input-group-prepend input-group-append">
-                        <span class="input-group-text bg-light text-xs font-weight-bold">To</span>
-                    </div>
-                    <input type="date" id="filter_date_to" name="date_to" class="form-control font-weight-bold" value="{{ $dateTo }}">
-                </div>
-            </div>
-
-            <!-- 2. Status Filter -->
-            <div class="col-12 col-md-3 col-lg-3 mb-2 mb-md-0">
-                <label for="filter_status" class="font-weight-bold text-xs text-uppercase text-muted mb-1">
-                    <i class="fas fa-filter text-info mr-1"></i> Filter Requests
-                </label>
-                <select id="filter_status" name="status" class="form-control form-control-sm font-weight-bold">
-                    <option value="pending" {{ $statusFilter === 'pending' ? 'selected' : '' }}>Pending Result Entry (Default)</option>
-                    <option value="corrections" {{ $statusFilter === 'corrections' ? 'selected' : '' }}>Correction Required</option>
-                    <option value="all_active" {{ $statusFilter === 'all_active' ? 'selected' : '' }}>All Active Requests</option>
-                    <option value="manual_external" {{ $statusFilter === 'manual_external' ? 'selected' : '' }}>Manual / External Reports</option>
-                    <option value="all" {{ $statusFilter === 'all' ? 'selected' : '' }}>All Requests for Date Range</option>
-                </select>
-            </div>
-
-            <!-- 3. Searchable Patient / Order Cascading Dropdown -->
-            <div class="col-12 col-md-4 col-lg-5">
-                <label for="order_selector" class="font-weight-bold text-xs text-uppercase text-muted mb-1 d-flex justify-content-between">
-                    <span><i class="fas fa-user-injured text-success mr-1"></i> Select Patient / Test Request</span>
-                    <span class="badge badge-light border text-muted" id="orders_count_badge">{{ count($orders) }} available</span>
-                </label>
-                <select id="order_selector" class="form-control form-control-sm select2" style="width: 100%;">
-                    <option value="">-- Search & Select Patient / Order ({{ count($orders) }} available) --</option>
-                    @foreach($orders as $ordItem)
-                        @php
-                            $ageDisplay = $ordItem->patient ? $ordItem->patient->getAgeDisplayOn($ordItem->created_at) : 'N/A';
-                            $gender = ucfirst($ordItem->patient->gender ?? '-');
-                            $ptName = $ordItem->patient->name ?? 'Unknown Patient';
-                            $isManualOnly = $ordItem->orderTests->where('result_status', '!=', 'cancelled')->every(function($ot) {
-                                return $ot->test && $ot->test->test_type === 'manual_external';
-                            });
-                            $suffixBadge = $isManualOnly ? ' [Awaiting Manual Report]' : '';
-                            $label = "{$ordItem->order_number} – {$ptName} ({$ageDisplay}, {$gender}){$suffixBadge}";
-                            $isSelected = $order && $order->id == $ordItem->id;
-                        @endphp
-                        <option value="{{ $ordItem->id }}" data-url="{{ route('results.edit', $ordItem->id) }}?date_from={{ $dateFrom }}&date_to={{ $dateTo }}&status={{ $statusFilter }}" {{ $isSelected ? 'selected' : '' }}>
-                            {{ $label }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-        </div>
-    </div>
-</div>
-
-@if(!$order)
-    <div class="card shadow-sm border-0 text-center py-5 bg-white mb-4" style="border-radius: 8px;">
-        <div class="mb-3 text-muted">
-            <i class="far fa-calendar-check fa-4x text-muted opacity-50"></i>
-        </div>
-        <h4 class="font-weight-bold text-dark mb-1">No Pending Orders Found</h4>
-        <p class="text-muted mx-auto mb-3" style="max-width: 500px;">
-            No test requests requiring result entry were found between <strong>{{ \Carbon\Carbon::parse($dateFrom)->format('d M, Y') }}</strong> and <strong>{{ \Carbon\Carbon::parse($dateTo)->format('d M, Y') }}</strong> with the selected filter.
-        </p>
-        <div>
-            <button type="button" class="btn btn-outline-primary btn-sm px-3 mr-2" id="empty_btn_today">
-                <i class="fas fa-calendar-day mr-1"></i> Switch to Today
-            </button>
-            <button type="button" class="btn btn-outline-secondary btn-sm px-3" id="empty_btn_yesterday">
-                <i class="fas fa-history mr-1"></i> Check Yesterday
-            </button>
-        </div>
-    </div>
-@else
-<div class="card shadow-sm border mb-4 bg-white" style="border-radius: 6px;">
-    <div class="card-body p-3">
-        <!-- Row 1: Patient Identity & Status -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-1">
-            <div class="d-flex align-items-center">
-                <span class="mr-2 text-primary" style="font-size: 1.25rem;">
-                    <i class="fas fa-user-circle"></i>
-                </span>
-                <span class="font-weight-bold text-dark text-uppercase" style="font-size: 1.12rem; letter-spacing: 0.3px;">
-                    {{ $order->patient->name ?? 'Unknown Patient' }}
-                </span>
-            </div>
-            <div class="mt-1 mt-md-0">
-                @php
-                    $statusBadgeClass = match($order->status) {
-                        'pending' => 'badge-warning text-dark',
-                        'sample_collected' => 'badge-info',
-                        'processing' => 'badge-primary',
-                        'resulted' => 'badge-purple text-white',
-                        'verified', 'released' => 'badge-success',
-                        'cancelled' => 'badge-danger',
-                        default => 'badge-secondary'
-                    };
-                @endphp
-                <span class="badge {{ $statusBadgeClass }} px-2 py-1 font-weight-bold text-uppercase" style="font-size: 0.78rem; letter-spacing: 0.5px;">
-                    <i class="fas fa-circle mr-1" style="font-size: 0.55rem; vertical-align: middle;"></i> {{ str_replace('_', ' ', $order->status) }}
-                </span>
-            </div>
-        </div>
-
-        <!-- Row 2: Patient Summary -->
-        <div class="text-muted text-sm mb-3 pl-md-4 ml-md-1">
-            <span>Patient ID: <strong class="text-dark font-weight-600">{{ $order->patient->patient_id ?? 'N/A' }}</strong></span>
-            <span class="mx-2 text-black-50">•</span>
-            <span>{{ ucfirst($order->patient->gender ?? 'N/A') }}</span>
-            <span class="mx-2 text-black-50">•</span>
-            <span>{{ $order->patient ? $order->patient->getAgeDisplayOn($order->created_at) : 'N/A' }}</span>
-            <span class="mx-2 text-black-50">•</span>
-            <span>{{ $order->patient->mobile ?? 'N/A' }}</span>
-        </div>
-
-        <hr class="my-2" style="border-top: 1px solid #eef0f3;">
-
-        <!-- Row 3: Order Metadata (4 Columns) -->
-        <div class="row pt-1 text-sm">
-            <div class="col-6 col-md-3 mb-2 mb-md-0">
-                <div class="text-xs font-weight-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">REQUEST</div>
-                <div class="font-weight-bold text-dark mt-1">{{ $order->order_number }}</div>
-            </div>
-            <div class="col-6 col-md-3 mb-2 mb-md-0">
-                <div class="text-xs font-weight-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">REGISTERED</div>
-                <div class="text-dark mt-1">
-                    {{ ($order->registered_at ?? $order->created_at)->format('d M, h:i A') }}
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="text-xs font-weight-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">COLLECTED</div>
-                <div class="text-dark mt-1">
-                    @if($order->sample_collected_at)
-                        {{ $order->sample_collected_at->format('d M, h:i A') }}
-                    @elseif($order->registered_at ?? $order->created_at)
-                        {{ ($order->registered_at ?? $order->created_at)->format('d M, h:i A') }}
-                    @else
-                        —
-                    @endif
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="text-xs font-weight-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">REFERRAL</div>
-                <div class="text-dark mt-1 text-truncate" title="{{ $order->referralPartner->name ?? 'Self' }}">
-                    {{ $order->referralPartner->name ?? 'Self' }}
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<form action="{{ route('results.store', $order->id) }}" method="POST" id="resultForm">
-    @csrf
-    <input type="hidden" name="correction_reason" id="correction_reason_field" value="">
-    <input type="hidden" name="date_from" value="{{ $dateFrom }}">
-    <input type="hidden" name="date_to" value="{{ $dateTo }}">
-    <input type="hidden" name="date" value="{{ $dateFrom }}">
-    <input type="hidden" name="status" value="{{ $statusFilter }}">
-
-    @foreach($order->orderTests as $ot)
-        @if($ot->result_status === 'cancelled')
-            @continue
-        @endif
-        @php
-            $reportType = $ot->test->report_type ?? 'standard';
-            $testName = $ot->test->test_name;
-            $testCode = $ot->test->test_code;
-            $hasCodeInName = !empty($testCode) && stripos($testName, $testCode) !== false;
-            $displayHeading = $hasCodeInName || empty($testCode) ? $testName : "{$testName} ({$testCode})";
-        @endphp
-
-        @if($ot->test && $ot->test->test_type === 'manual_external')
-            <div class="card card-outline card-info mb-4">
-                <div class="card-header bg-light">
-                    <h5 class="m-0 font-weight-bold text-info">
-                        <i class="fas fa-file-medical-alt mr-2"></i> {{ $displayHeading }}
-                        <span class="badge badge-info ml-2" style="font-size:0.75rem;">Manual / External Service</span>
-                    </h5>
-                </div>
-                <div class="card-body p-4 text-center text-muted">
-                    <i class="fas fa-file-alt fa-2x mb-2 text-info"></i>
-                    <p class="mb-0 font-weight-500">This diagnostic service is performed manually or externally. Parameter entry is not applicable; report handling is managed via external diagnostic workflow.</p>
-                </div>
-            </div>
-            @continue
-        @endif
-
-        <div class="card card-outline card-success mb-4">
-            <div class="card-header bg-light">
-                <h5 class="m-0 font-weight-bold text-success">
-                    <i class="fas fa-flask mr-2"></i> {{ $displayHeading }}
-                    @if($reportType === 'matrix')
-                        <span class="badge badge-primary ml-2" style="font-size:0.75rem;">Slide Method / Matrix</span>
-                    @endif
-                </h5>
-            </div>
-            <div class="card-body p-0">
-
-            @if($reportType === 'matrix')
-                {{-- ===== MATRIX RESULT ENTRY ===== --}}
-                @php
-                    $matrixCols = $ot->test->matrixColumns()->orderBy('display_order')->get();
-                    $antigenResults = [];
-                    foreach($ot->results as $res) {
-                        $pid = $res->test_parameter_id;
-                        if (!isset($antigenResults[$pid])) {
-                            $antigenResults[$pid] = ['param' => $res->parameter, 'cols' => []];
-                        }
-                        $antigenResults[$pid]['cols'][$res->matrix_column_id] = $res;
-                    }
-                    uasort($antigenResults, fn($a, $b) => ($a['param']->sort_order ?? 0) <=> ($b['param']->sort_order ?? 0));
-                @endphp
-                <div class="table-responsive">
-                    <table class="table table-bordered mb-0 text-sm matrix-table" id="matrix-table-{{ $ot->id }}">
-                        <thead class="thead-light">
-                            <tr>
-                                <th style="width:50px;" class="text-center">S.No</th>
-                                <th>Antigen</th>
-                                @foreach($matrixCols as $col)
-                                    <th class="text-center" style="width:90px;">{{ $col->header_name }}</th>
-                                @endforeach
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($antigenResults as $antigenRow)
-                                @php
-                                    $antigenParam = $antigenRow['param'];
-                                    $colResults   = $antigenRow['cols'];
-                                @endphp
-                                <tr>
-                                    <td class="align-middle text-center font-weight-bold text-muted">{{ $antigenParam->sort_order ?? '—' }}</td>
-                                    <td class="align-middle font-weight-bold">{{ $antigenParam->parameter_name }}</td>
-                                    @foreach($matrixCols as $col)
-                                        @php
-                                            $cellResult = $colResults[$col->id] ?? null;
-                                            $cellValue  = $cellResult ? ($cellResult->value ?? '') : '';
-                                            $cellId     = $cellResult ? $cellResult->id : null;
-                                        @endphp
-                                        <td class="text-center align-middle p-1">
-                                            @if($cellId)
-                                                <input type="hidden"
-                                                       name="results[{{ $cellId }}][value]"
-                                                       class="matrix-cell-value"
-                                                       value="{{ $cellValue }}"
-                                                       data-original-value="{{ $cellValue }}"
-                                                       data-result-id="{{ $cellId }}">
-                                                <div class="btn-group matrix-toggle" data-result-id="{{ $cellId }}" role="group">
-                                                    <button type="button"
-                                                            class="btn btn-sm matrix-btn-pos {{ $cellValue === '+' ? 'btn-success active' : 'btn-outline-secondary' }}"
-                                                            data-value="+" tabindex="0">+</button>
-                                                    <button type="button"
-                                                            class="btn btn-sm matrix-btn-neg {{ in_array($cellValue, ['-', '−'], true) ? 'btn-danger active' : 'btn-outline-secondary' }}"
-                                                            data-value="-" tabindex="0">-</button>
-                                                </div>
-                                            @else
-                                                <span class="text-muted small">N/A</span>
-                                            @endif
-                                        </td>
-                                    @endforeach
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-                <div class="px-3 py-2 bg-light border-top">
-                    <small class="text-muted">
-                        <i class="fas fa-keyboard mr-1"></i>
-                        Click <strong>[+]</strong> or <strong>[−]</strong> to record.
-                        Keyboard shortcuts while focused on a button: <kbd>P</kbd> = Positive &nbsp;|&nbsp; <kbd>N</kbd> = Negative.
-                        <kbd>Tab</kbd> to move between cells.
-                    </small>
-                </div>
-
-            @else
-                {{-- ===== STANDARD / GROUPED RESULT ENTRY ===== --}}
-                <div class="table-responsive">
-                    <table class="table table-bordered table-striped table-hover mb-0 text-sm">
-                        <thead>
-                            <tr>
-                                <th>Parameter / Test Name</th>
-                                <th style="width: 220px;">Entered Value</th>
-                                <th style="width: 230px;">Bold Result</th>
-                                <th style="width: 100px;">Unit</th>
-                                <th>Reference Range (Age/Gender Configured)</th>
-                            </tr>
-                        </thead>
-                    <tbody>
-                        @php
-                            $resultsSorted = $ot->results->sortBy(function($res) {
-                                $secOrder = 999999; $paramOrder = 999999;
-                                if ($res->parameter) {
-                                    $secOrder   = $res->parameter->reportSection ? (int)$res->parameter->reportSection->display_order : 999998;
-                                    $paramOrder = (int)$res->parameter->sort_order;
-                                }
-                                return $secOrder * 100000 + $paramOrder;
-                            });
-                            $groupedResults = [];
-                            foreach($resultsSorted as $res) {
-                                $sec = $res->display_section ?: '';
-                                $groupedResults[$sec][] = $res;
-                            }
-                        @endphp
-                        @foreach($groupedResults as $secName => $results)
-                            @if($secName)
-                                <tr class="bg-light">
-                                    <td colspan="5" class="font-weight-bold text-dark py-2" style="font-size: 1.05rem; border-top: 2px solid #ccc; background-color: #f4f6f9 !important;">
-                                        <i class="fas fa-folder-open text-primary mr-1"></i> {{ $secName }}
-                                    </td>
-                                </tr>
+                    <div class="modal-body">
+                        <p class="small text-muted mb-2">
+                            @if($isAmendmentMode)
+                                You are amending a verified/released report. Amended results will require re-verification and approval before release.
+                            @else
+                                You are modifying clinical results that were previously entered. Please provide an audit reason:
                             @endif
-                            @foreach($results as $res)
-                                @php
-                                    $gender = $order->patient ? ($order->patient->gender ?: 'all') : 'all';
-                                    $age    = $order->patient ? $order->patient->getAgeDetailOn($order->created_at)['years'] : 0;
-                                    $range  = $res->matchingRange($gender, $age);
-                                    $guide  = $range ? $range->formatted_range : '—';
-                                    $calc   = $ot->test->calculators->firstWhere('target_parameter_id', $res->test_parameter_id);
-                                    $isCalc = ($calc && $calc->is_active);
-                                    $globalBoldSetting = \App\Models\Setting::get('report_bold_abnormal', '1') == '1';
-                                    $effectiveBold = $res->isEffectivelyBold($globalBoldSetting, $gender, $age);
-                                    $currentFormatMode = $res->result_format_mode ?: 'auto';
-                                    $isAutoBold = $res->isAutomaticAbnormal($gender, $age);
-
-                                    $predefinedOptions = $res->getPredefinedOptions();
-                                    $hasPredefined = ($res->result_type === 'text') && $predefinedOptions->isNotEmpty();
-                                    $allowCustom = $res->allowsCustomText();
-                                    $currentValInOptions = $predefinedOptions->pluck('option_value')->contains($res->value);
-                                    $isCustomSelected = $hasPredefined && $allowCustom && ($res->value !== null && $res->value !== '' && !$currentValInOptions);
-                                @endphp
-                                <tr id="result-row-{{ $res->id }}" class="{{ $isCalc ? 'table-calculated-row' : '' }}">
-                                    <td class="align-middle font-weight-bold {{ $secName ? 'pl-4' : '' }}">
-                                        {{ $res->display_name }}
-                                        @if($isCalc)
-                                            <span class="badge badge-info-soft ml-1 font-weight-bold" title="Formula: {{ $calc->display_expression }}">
-                                                <i class="fas fa-calculator mr-1"></i> Auto-Calculated
-                                            </span>
-                                        @endif
-                                        @if($hasPredefined)
-                                            <span class="badge badge-light-soft text-primary ml-1" title="Predefined Options Enabled">
-                                                <i class="fas fa-list-check"></i>
-                                            </span>
-                                        @endif
-                                    </td>
-                                    <td class="align-middle" style="width: 220px;">
-                                        <div class="position-relative">
-                                            @if($hasPredefined)
-                                                <select name="results[{{ $res->id }}][value]"
-                                                        id="result_input_{{ $res->id }}"
-                                                        class="form-control result-value-input result-value-select"
-                                                        style="{{ $effectiveBold ? 'font-weight: bold;' : '' }}"
-                                                        data-result-id="{{ $res->id }}"
-                                                        data-param-id="{{ $res->test_parameter_id }}"
-                                                        data-original-value="{{ $res->value }}"
-                                                        data-is-calculated="0"
-                                                        data-has-range="{{ $range ? '1' : '0' }}"
-                                                        data-ref-type="{{ $range ? ($range->reference_type ?: 'text') : 'text' }}"
-                                                        data-text-ref="{{ $range && $range->reference_type === 'text' ? $range->text_reference : '' }}"
-                                                        data-global-bold-setting="{{ $globalBoldSetting ? '1' : '0' }}"
-                                                        onchange="handlePredefinedSelectChange(this, '{{ $res->id }}')">
-                                                    <option value="">-- Select Result --</option>
-                                                    @foreach($predefinedOptions as $opt)
-                                                        <option value="{{ $opt->option_value }}" {{ ($res->value === $opt->option_value && !$isCustomSelected) ? 'selected' : '' }}>
-                                                            {{ $opt->option_label }}
-                                                        </option>
-                                                    @endforeach
-
-                                                    @if($res->value !== null && $res->value !== '' && !$currentValInOptions && !$allowCustom)
-                                                        {{-- Historical / Legacy value display in strict mode --}}
-                                                        <option value="{{ $res->value }}" selected>
-                                                            {{ $res->value }} (Historical)
-                                                        </option>
-                                                    @endif
-
-                                                    @if($allowCustom)
-                                                        <option value="__CUSTOM__" {{ $isCustomSelected ? 'selected' : '' }}>
-                                                            [Other / Custom Text]
-                                                        </option>
-                                                    @endif
-                                                </select>
-
-                                                @if($allowCustom)
-                                                    <div id="custom_input_container_{{ $res->id }}" class="mt-1" style="{{ $isCustomSelected ? '' : 'display: none;' }}">
-                                                        <input type="text"
-                                                               name="results[{{ $res->id }}][custom_value]"
-                                                               id="result_custom_input_{{ $res->id }}"
-                                                               class="form-control form-control-sm custom-result-text-input"
-                                                               placeholder="Type custom qualitative result"
-                                                               value="{{ $isCustomSelected ? $res->value : '' }}"
-                                                               data-result-id="{{ $res->id }}"
-                                                               oninput="updateRowBoldDisplay('{{ $res->id }}')">
-                                                    </div>
-                                                @endif
-                                            @else
-                                                <input type="text"
-                                                       name="results[{{ $res->id }}][value]"
-                                                       id="result_input_{{ $res->id }}"
-                                                       class="form-control result-value-input {{ $isCalc ? 'bg-light font-weight-bold text-primary border-info calculated-field' : '' }}"
-                                                       style="{{ $effectiveBold ? 'font-weight: bold;' : '' }}"
-                                                       value="{{ $res->value }}"
-                                                       data-result-id="{{ $res->id }}"
-                                                       data-param-id="{{ $res->test_parameter_id }}"
-                                                       data-original-value="{{ $res->value }}"
-                                                       data-is-calculated="{{ $isCalc ? '1' : '0' }}"
-                                                       data-has-range="{{ $range ? '1' : '0' }}"
-                                                       data-ref-type="{{ $range ? ($range->reference_type ?: 'between') : '' }}"
-                                                       data-min="{{ $range && $range->normal_min !== null ? $range->normal_min : '' }}"
-                                                       data-max="{{ $range && $range->normal_max !== null ? $range->normal_max : '' }}"
-                                                       data-crit-low="{{ $range && $range->critical_low !== null ? $range->critical_low : '' }}"
-                                                       data-crit-high="{{ $range && $range->critical_high !== null ? $range->critical_high : '' }}"
-                                                       data-text-ref="{{ $range && $range->reference_type === 'text' ? $range->text_reference : '' }}"
-                                                       data-global-bold-setting="{{ $globalBoldSetting ? '1' : '0' }}"
-                                                       @if($isCalc) readonly @endif
-                                                       placeholder="{{ $isCalc ? 'Auto-calculated by engine' : 'Enter diagnostic value' }}">
-
-                                                @if($isCalc)
-                                                    <div class="mt-1 d-flex align-items-center justify-content-between">
-                                                        <span class="calc-indicator-badge text-xs" id="calc_indicator_{{ $res->id }}">
-                                                            @if($res->value !== null && $res->value !== '')
-                                                                 <span class="badge badge-success-soft text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Calculated</span>
-                                                            @else
-                                                                <span class="badge badge-secondary-soft text-muted font-weight-bold"><i class="fas fa-clock mr-1"></i> Pending inputs</span>
-                                                            @endif
-                                                        </span>
-                                                        <small class="text-muted text-xs" title="Formula Definition">
-                                                            <code>{{ $calc->display_expression }}</code>
-                                                        </small>
-                                                    </div>
-                                                @endif
-                                            @endif
-                                        </div>
-                                    </td>
-                                    <td class="align-middle" style="width: 230px; white-space: nowrap;">
-                                        <div class="d-flex align-items-center">
-                                            <select name="results[{{ $res->id }}][result_format_mode]"
-                                                    id="format_mode_{{ $res->id }}"
-                                                    class="form-control form-control-sm result-format-mode-select mr-2"
-                                                    style="height: 31px; font-size: 12px; width: 115px; display: inline-block;"
-                                                    data-result-id="{{ $res->id }}">
-                                                <option value="auto" {{ $currentFormatMode === 'auto' ? 'selected' : '' }}>
-                                                    Auto
-                                                </option>
-                                                <option value="force_bold" {{ $currentFormatMode === 'force_bold' ? 'selected' : '' }}>
-                                                    Force Bold
-                                                </option>
-                                                <option value="force_regular" {{ $currentFormatMode === 'force_regular' ? 'selected' : '' }}>
-                                                    Force Regular
-                                                </option>
-                                            </select>
-                                            <span class="badge {{ $effectiveBold ? 'badge-primary' : 'badge-light border text-muted' }} font-weight-bold bold-status-indicator text-nowrap"
-                                                  id="bold_status_{{ $res->id }}"
-                                                  style="font-size: 10px; padding: 5px 7px;"
-                                                  title="Effective Report Styling">
-                                                {{ $effectiveBold ? ($currentFormatMode === 'force_bold' ? 'BOLD (Manual)' : 'BOLD (Auto)') : ($currentFormatMode === 'force_regular' ? 'REGULAR (Manual)' : 'REGULAR (Auto)') }}
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="align-middle text-muted" style="width: 100px;">{{ $res->display_unit }}</td>
-                                    <td class="align-middle font-weight-bold text-info" id="guide_display_{{ $res->id }}">{{ $guide }}</td>
-                                </tr>
-                            @endforeach
-                        @endforeach
-                    </tbody>
-                </table>
-                </div>
-            @endif
-
-                {{-- ===== CENTRALIZED TEST-LEVEL COMMENTS / REMARKS ===== --}}
-                <div class="p-3 bg-light border-top">
-                    <label class="font-weight-bold text-xs text-uppercase text-muted mb-1" for="test_comment_{{ $ot->id }}">
-                        <i class="fas fa-comment-medical mr-1 text-primary"></i> Test Comments / Remarks
-                    </label>
-                    <textarea name="test_comments[{{ $ot->id }}]" id="test_comment_{{ $ot->id }}" class="form-control text-sm bg-white" rows="3" style="min-height: 80px; resize: vertical;" placeholder="Enter test-specific comments, findings, or laboratory remarks...">{{ old('test_comments.'.$ot->id, $ot->comments ?? '') }}</textarea>
-                </div>
-
-            </div>
-        </div>
-    @endforeach
-
-    <div class="row mb-5">
-        <div class="col-12 text-right">
-            <a href="{{ route('results.entry', ['date' => $selectedDate, 'status' => $statusFilter]) }}" class="btn btn-secondary mr-2 px-4 font-weight-bold">
-                <i class="fas fa-arrow-left mr-1"></i> Back to Orders
-            </a>
-            <button type="button" class="btn btn-success px-4 font-weight-bold" id="saveResultBtn">
-                <i class="fas fa-check mr-1"></i> Submit Results
-            </button>
-        </div>
-    </div>
-</form>
-
-<!-- Modal: Correction Reason -->
-<div class="modal fade" id="auditModal" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog" role="document">
-        <div class="modal-content">
-            <div class="modal-header bg-danger text-white">
-                <h5 class="modal-title font-weight-bold"><i class="fas fa-exclamation-triangle mr-2"></i>Result Correction Reason Required</h5>
-                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
-            </div>
-            <div class="modal-body">
-                <p>You are modifying clinical results that were previously entered. Please provide an audit reason:</p>
-                <div class="form-group">
-                    <label for="modal_correction_reason">Reason for Correction <span class="text-danger">*</span></label>
-                    <textarea id="modal_correction_reason" rows="3" class="form-control" placeholder="Typo correction, re-run test values, etc." required></textarea>
+                        </p>
+                        <div class="form-group mb-0">
+                            <label for="modal_correction_reason" class="font-weight-semibold small">Reason <span class="text-danger">*</span></label>
+                            <textarea id="modal_correction_reason" rows="3" class="form-control" placeholder="Typo correction, re-run test values, clinical amendment..." required></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
+                        <button type="button" class="btn btn-sm btn-danger font-weight-semibold" id="confirmAuditBtn">Confirm &amp; Submit</button>
+                    </div>
                 </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
-                <button type="button" class="btn btn-danger" id="confirmAuditBtn">Confirm & Submit</button>
+        </div>
+
+        <!-- Modal: Manual Flag Override -->
+        <div class="modal fade" id="flagOverrideModal" tabindex="-1" role="dialog" aria-labelledby="flagOverrideModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-sm" role="document">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header py-2">
+                        <h6 class="modal-title font-weight-bold" id="flagOverrideModalLabel">Override Result Flag</h6>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="small text-muted mb-2" id="flagOverrideParamName">—</div>
+                        <input type="hidden" id="flagOverrideResId" value="">
+                        <div class="form-group mb-2">
+                            <label for="flagOverrideSelect" class="small font-weight-semibold">Flag</label>
+                            <select id="flagOverrideSelect" class="form-control form-control-sm">
+                                <option value="normal">Normal</option>
+                                <option value="low">Low</option>
+                                <option value="high">High</option>
+                                <option value="critical_low">Critical Low</option>
+                                <option value="critical_high">Critical High</option>
+                            </select>
+                        </div>
+                        <div class="form-group mb-0">
+                            <label for="flagOverrideReasonInput" class="small font-weight-semibold">Reason <span class="text-danger">*</span></label>
+                            <input type="text" id="flagOverrideReasonInput" class="form-control form-control-sm" placeholder="Clinical justification...">
+                        </div>
+                    </div>
+                    <div class="modal-footer py-2 bg-light">
+                        <button type="button" class="btn btn-xs btn-secondary" data-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-xs btn-primary font-weight-semibold" id="applyFlagOverrideBtn">Apply Override</button>
+                    </div>
+                </div>
             </div>
         </div>
-    </div>
+
+        <!-- Modal: Keyboard Shortcuts Help -->
+        <div class="modal fade" id="shortcutsHelpModal" tabindex="-1" role="dialog" aria-labelledby="shortcutsHelpModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header py-2 bg-light">
+                        <h6 class="modal-title font-weight-bold" id="shortcutsHelpModalLabel">
+                            <i class="fas fa-keyboard text-primary mr-2" aria-hidden="true"></i> Rapid Result Entry Shortcuts
+                        </h6>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                    </div>
+                    <div class="modal-body p-3">
+                        <table class="table table-sm table-bordered mb-0 small">
+                            <tbody>
+                                <tr><td><kbd>Enter</kbd></td><td>Move to next editable result field (never submits)</td></tr>
+                                <tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Move to next / previous focusable control</td></tr>
+                                <tr><td><kbd>Alt</kbd>+<kbd>&darr;</kbd> / <kbd>Alt</kbd>+<kbd>&uarr;</kbd></td><td>Navigate to next / previous test</td></tr>
+                                <tr><td><kbd>Alt</kbd>+<kbd>S</kbd></td><td>Save Draft</td></tr>
+                                <tr><td><kbd>Alt</kbd>+<kbd>C</kbd></td><td>Open / toggle current test comments</td></tr>
+                                <tr><td><kbd>Alt</kbd>+<kbd>F</kbd></td><td>Focus Test Navigator search</td></tr>
+                                <tr><td><kbd>P</kbd> / <kbd>N</kbd> (Widal Matrix)</td><td>Mark Positive (+) / Negative (&minus;)</td></tr>
+                                <tr><td><kbd>Esc</kbd></td><td>Close active overlay or drawer</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
-@endif
 @endsection
 
 @push('styles')
@@ -552,24 +158,24 @@
 <link href="https://cdn.jsdelivr.net/npm/@ttskch/select2-bootstrap4-theme@1.5.2/dist/select2-bootstrap4.min.css" rel="stylesheet" />
 <style>
 .select2-container--bootstrap4 .select2-selection--single {
-    height: calc(1.8125rem + 2px) !important;
-    font-size: 0.875rem;
-    padding: 0.25rem 0.5rem;
+    height: 32px !important;
+    font-size: 0.8rem;
+    padding: 0.2rem 0.5rem;
 }
 .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered {
     line-height: 1.5;
     padding-left: 0;
 }
 .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow {
-    height: calc(1.8125rem + 2px) !important;
+    height: 32px !important;
 }
-.hover-shadow:hover {
-    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
-    transform: translateY(-2px);
+.matrix-btn-pos, .matrix-btn-neg {
+    font-size: 0.95rem; font-weight: bold; min-width: 30px; padding: 3px 7px; line-height: 1;
 }
-.transition-all {
-    transition: all 0.2s ease-in-out;
-}
+.matrix-btn-pos.active { background-color: #28a745 !important; border-color: #28a745 !important; color: #fff !important; }
+.matrix-btn-neg.active { background-color: #dc3545 !important; border-color: #dc3545 !important; color: #fff !important; }
+.table-calculated-row { background-color: rgba(23, 162, 184, 0.03); }
+.badge-info-soft { background-color: #e0f2fe; color: #0369a1; }
 </style>
 @endpush
 
@@ -577,8 +183,16 @@
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 $(document).ready(function() {
+    var isEditMode = @json($isEditMode ?? false);
+    var isAmendmentMode = @json($isAmendmentMode ?? false);
+    var orderId = @json($order?->id);
+    var expectedUpdatedAt = @json($order?->updated_at?->toIso8601String());
+    var isDirty = false;
+    var isSubmitting = false;
+    var draftTimer = null;
+    var activeDraftXhr = null;
+    var activeOtId = null;
 
-    // ===== Select2 Order Selector Initialization =====
     if (typeof $.fn.select2 === 'function') {
         $('#order_selector').select2({
             theme: 'bootstrap4',
@@ -588,6 +202,8 @@ $(document).ready(function() {
         });
     }
 
+    $('[data-toggle="tooltip"]').tooltip({ trigger: 'hover focus', container: 'body' });
+
     function reloadWithFilters(targetOrderId) {
         var dateFrom = $('#filter_date_from').val();
         var dateTo = $('#filter_date_to').val();
@@ -596,27 +212,17 @@ $(document).ready(function() {
         window.location.href = baseUrl + '?date_from=' + encodeURIComponent(dateFrom) + '&date_to=' + encodeURIComponent(dateTo) + '&status=' + encodeURIComponent(status);
     }
 
-    // Direct navigation when order is clicked/selected
     $('#order_selector').on('change', function() {
-        var orderId = $(this).val();
-        if (orderId) {
-            reloadWithFilters(orderId);
-        }
+        var oid = $(this).val();
+        if (oid) reloadWithFilters(oid);
     });
-
-    // When date range or status filter changes: reload with new filters
-    $('#filter_date_from, #filter_date_to, #filter_status').on('change', function() {
-        reloadWithFilters(null);
-    });
-
-    // Quick Date navigation buttons
+    $('#filter_date_from, #filter_date_to, #filter_status').on('change', function() { reloadWithFilters(null); });
     $('#btn_date_today, #empty_btn_today').on('click', function() {
         var today = '{{ now()->toDateString() }}';
         $('#filter_date_from').val(today);
         $('#filter_date_to').val(today);
         reloadWithFilters(null);
     });
-
     $('#btn_date_yesterday, #empty_btn_yesterday').on('click', function() {
         var yday = '{{ now()->subDay()->toDateString() }}';
         $('#filter_date_from').val(yday);
@@ -624,25 +230,340 @@ $(document).ready(function() {
         reloadWithFilters(null);
     });
 
-    // ===== Matrix toggle buttons =====
+    @if($order)
+    // ===== Navigator Collapse, Search, Expand/Collapse Disciplines =====
+    $('#reNavToggleCollapse').on('click', function() {
+        $('#reNavigator').toggleClass('is-collapsed');
+        var collapsed = $('#reNavigator').hasClass('is-collapsed');
+        $('#reNavCollapseIcon').toggleClass('fa-chevron-left', !collapsed).toggleClass('fa-chevron-right', collapsed);
+    });
+
+    $('#mobileNavToggleBtn').on('click', function() {
+        $('#reNavigator').toggleClass('is-mobile-open');
+    });
+
+    $('#reNavExpandAll').on('click', function() {
+        $('.re-discipline-collapse').collapse('show');
+    });
+    $('#reNavCollapseAll').on('click', function() {
+        $('.re-discipline-collapse').collapse('hide');
+    });
+
+    $('#reNavSearchInput').on('input', function() {
+        var q = $(this).val().trim().toLowerCase();
+        $('.re-nav-item').each(function() {
+            var name = $(this).data('test-name') || '';
+            $(this).toggleClass('d-none', q !== '' && name.indexOf(q) === -1);
+        });
+    });
+
+    function setActiveTest(otId) {
+        activeOtId = otId;
+        $('.re-nav-item').removeClass('is-active');
+        $('.re-nav-item[data-ot-id="' + otId + '"]').addClass('is-active');
+    }
+
+    $(document).on('click', '.re-nav-item', function(e) {
+        e.preventDefault();
+        var otId = $(this).data('ot-id');
+        setActiveTest(otId);
+        $('#reNavigator').removeClass('is-mobile-open');
+
+        var $anchor = $('#test-section-' + otId);
+        var $collapse = $anchor.closest('.re-discipline-collapse');
+        if ($collapse.length && !$collapse.hasClass('show')) {
+            $collapse.collapse('show');
+        }
+        var $targetRow = $('.re-result-row[data-ot-id="' + otId + '"]').first();
+        var scrollEl = $targetRow.length ? $targetRow[0] : $anchor[0];
+        if (scrollEl) {
+            scrollEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        var $firstEditable = $('.re-nav-field[data-ot-id="' + otId + '"]:not([readonly]):not(:disabled)').first();
+        if ($firstEditable.length) {
+            setTimeout(function() { $firstEditable.focus(); }, 180);
+        }
+    });
+
+    // ===== Row Focus Highlight =====
+    $(document).on('focus', '.re-nav-field, .re-comment-input', function() {
+        $('.re-result-row').removeClass('is-active-row');
+        $(this).closest('.re-result-row').addClass('is-active-row');
+        var otId = $(this).data('ot-id');
+        if (otId) setActiveTest(otId);
+        if ($(this).is('input[type="text"]')) {
+            $(this).select();
+        }
+    });
+
+    // ===== Keyboard-First Navigation =====
+    function getEditableFields() {
+        return $('.re-nav-field:visible:not([readonly]):not(:disabled)');
+    }
+
+    $(document).on('keydown', '.re-nav-field', function(e) {
+        if (e.key === 'Enter') {
+            if ($(this).is('select')) {
+                // Allow native Enter inside select or move forward if closed; prevent form submit
+                e.preventDefault();
+                var fields = getEditableFields();
+                var idx = fields.index(this);
+                if (idx >= 0 && idx < fields.length - 1) {
+                    fields.eq(idx + 1).focus();
+                }
+                return false;
+            }
+            e.preventDefault();
+            var fields = getEditableFields();
+            var idx = fields.index(this);
+            if (idx >= 0 && idx < fields.length - 1) {
+                var nextEl = fields.eq(idx + 1);
+                nextEl[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                nextEl.focus();
+            }
+            return false;
+        }
+    });
+
+    $(document).on('keydown', function(e) {
+        if (e.key === 'Escape') {
+            $('#reNavigator').removeClass('is-mobile-open');
+            $('.modal.show').modal('hide');
+            return;
+        }
+        if (e.altKey && e.key === 'ArrowDown') {
+            e.preventDefault();
+            var items = $('.re-nav-item[data-is-cancelled="0"][data-is-readonly="0"]:visible');
+            if (!items.length) return;
+            var curIdx = items.index($('.re-nav-item.is-active'));
+            var nextIdx = (curIdx >= 0 && curIdx < items.length - 1) ? curIdx + 1 : 0;
+            items.eq(nextIdx).trigger('click');
+        } else if (e.altKey && e.key === 'ArrowUp') {
+            e.preventDefault();
+            var items = $('.re-nav-item[data-is-cancelled="0"][data-is-readonly="0"]:visible');
+            if (!items.length) return;
+            var curIdx = items.index($('.re-nav-item.is-active'));
+            var prevIdx = (curIdx > 0) ? curIdx - 1 : items.length - 1;
+            items.eq(prevIdx).trigger('click');
+        } else if (e.altKey && (e.key === 's' || e.key === 'S')) {
+            e.preventDefault();
+            if (!isAmendmentMode) saveDraft(false);
+        } else if (e.altKey && (e.key === 'c' || e.key === 'C')) {
+            e.preventDefault();
+            var targetOt = activeOtId || $('.re-nav-item[data-is-cancelled="0"][data-is-readonly="0"]').first().data('ot-id');
+            if (targetOt) toggleCommentDrawer(targetOt, true);
+        } else if (e.altKey && (e.key === 'f' || e.key === 'F')) {
+            e.preventDefault();
+            $('#reNavigator').removeClass('is-collapsed').addClass('is-mobile-open');
+            $('#reNavSearchInput').focus().select();
+        }
+    });
+
+    // ===== Expandable Comments =====
+    function toggleCommentDrawer(otId, focusInput) {
+        var $drawer = $('#comment-row-' + otId);
+        if (!$drawer.length) return;
+        $drawer.toggleClass('d-none');
+        if (!$drawer.hasClass('d-none') && focusInput) {
+            $drawer.find('textarea').focus();
+        }
+    }
+
+    $(document).on('click', '.js-toggle-comment', function() {
+        toggleCommentDrawer($(this).data('ot-id'), true);
+    });
+
+    $(document).on('input', '.re-comment-input', function() {
+        var otId = $(this).data('ot-id');
+        var hasText = $.trim($(this).val()) !== '';
+        $('.js-toggle-comment[data-ot-id="' + otId + '"]').toggleClass('btn-icon-primary', hasText);
+        markDirty();
+    });
+
+    // ===== On-Demand Previous Results =====
+    $(document).on('click', '.js-toggle-history', function() {
+        var $btn = $(this);
+        var resId = $btn.data('res-id');
+        var $row = $('#history-row-' + resId);
+        if (!$row.hasClass('d-none')) {
+            $row.addClass('d-none');
+            return;
+        }
+        $row.removeClass('d-none');
+        if ($btn.data('loaded')) return;
+
+        $.getJSON("{{ route('results.history-ajax', $order->id) }}", {
+            test_id: $btn.data('test-id'),
+            test_parameter_id: $btn.data('param-id'),
+            unit: $btn.data('unit')
+        }).done(function(res) {
+            $btn.data('loaded', true);
+            if (!res.success || !res.history || res.history.length === 0) {
+                $('#history-content-' + resId).html('<span class="text-muted">No prior comparable results found for this patient.</span>');
+                return;
+            }
+            var html = '<strong class="text-dark mr-2">Previous Results:</strong>';
+            res.history.forEach(function(item, i) {
+                html += '<span class="mr-3">' +
+                    '<strong>' + $('<div>').text(item.value).html() + '</strong> ' +
+                    (item.unit ? $('<div>').text(item.unit).html() + ' ' : '') +
+                    '<span class="text-muted">(' + $('<div>').text(item.date).html() + (item.flag ? ' · ' + item.flag : '') + ')</span>' +
+                '</span>';
+            });
+            $('#history-content-' + resId).html(html);
+        }).fail(function() {
+            $('#history-content-' + resId).html('<span class="text-danger">Failed to load previous results.</span>');
+        });
+    });
+
+    // ===== Manual Flag Override =====
+    $(document).on('click', '.js-flag-override-btn', function() {
+        var resId = $(this).data('res-id');
+        $('#flagOverrideResId').val(resId);
+        $('#flagOverrideParamName').text($(this).data('param-name'));
+        $('#flagOverrideReasonInput').val($('#flag_override_reason_' + resId).val() || '');
+        $('#flagOverrideModal').modal('show');
+    });
+
+    $('#applyFlagOverrideBtn').on('click', function() {
+        var resId = $('#flagOverrideResId').val();
+        var flagVal = $('#flagOverrideSelect').val();
+        var reason = $.trim($('#flagOverrideReasonInput').val());
+        if (!reason) {
+            alert('A reason is required to override a result flag.');
+            return;
+        }
+        $('#flag_override_input_' + resId).val(flagVal);
+        $('#flag_override_reason_' + resId).val(reason);
+        setFlagPill(resId, flagVal);
+        $('#flagOverrideModal').modal('hide');
+        markDirty();
+    });
+
+    // ===== Flag & Bold Evaluation =====
+    var flagLabels = {
+        normal: 'Normal',
+        low: 'Low',
+        high: 'High',
+        critical_low: 'Crit Low',
+        critical_high: 'Crit High',
+        abnormal: 'Abnormal',
+        na: 'N/A'
+    };
+
+    function setFlagPill(resId, flagKey) {
+        var $pill = $('#flag_pill_' + resId);
+        if (!$pill.length) return;
+        $pill.attr('class', 're-flag-pill re-flag-' + flagKey);
+        $pill.text(flagLabels[flagKey] || 'N/A');
+    }
+
+    function evaluateFlagKey(valStr, hasRange, refType, min, max, critLow, critHigh, textRef) {
+        if (!hasRange || valStr === '' || valStr === null) {
+            return hasRange ? 'normal' : 'na';
+        }
+        refType = refType || 'between';
+        if (refType === 'text') {
+            if (textRef && textRef.trim() !== '') {
+                return textRef.trim().toLowerCase() !== valStr.trim().toLowerCase() ? 'abnormal' : 'normal';
+            }
+            return 'normal';
+        }
+        if (isNaN(valStr)) return 'normal';
+        var val = parseFloat(valStr);
+        if (isNaN(val)) return 'normal';
+
+        if (critLow !== '' && val <= parseFloat(critLow)) return 'critical_low';
+        if (critHigh !== '' && val >= parseFloat(critHigh)) return 'critical_high';
+        if (refType === 'less_than' && max !== '' && val >= parseFloat(max)) return 'high';
+        if (refType === 'less_than_equal' && max !== '' && val > parseFloat(max)) return 'high';
+        if (refType === 'greater_than' && min !== '' && val <= parseFloat(min)) return 'low';
+        if (refType === 'greater_than_equal' && min !== '' && val < parseFloat(min)) return 'low';
+        if (refType === 'between') {
+            if (min !== '' && val < parseFloat(min)) return 'low';
+            if (max !== '' && val > parseFloat(max)) return 'high';
+        }
+        return 'normal';
+    }
+
+    function updateRowBoldDisplay(resId) {
+        var input = document.getElementById('result_input_' + resId);
+        var select = document.getElementById('format_mode_' + resId);
+        if (!input || !select) return;
+
+        var valStr = input.value.trim();
+        if (valStr === '__CUSTOM__') {
+            var customInput = document.getElementById('result_custom_input_' + resId);
+            valStr = customInput ? customInput.value.trim() : '';
+        }
+
+        var hasRange = input.dataset.hasRange === '1';
+        var flagKey = evaluateFlagKey(
+            valStr, hasRange, input.dataset.refType,
+            input.dataset.min, input.dataset.max,
+            input.dataset.critLow, input.dataset.critHigh,
+            input.dataset.textRef || ''
+        );
+
+        var overrideVal = $('#flag_override_input_' + resId).val();
+        if (!overrideVal) {
+            setFlagPill(resId, (valStr === '' && !hasRange) ? 'na' : flagKey);
+        }
+
+        var isAbnormal = ['low', 'high', 'critical_low', 'critical_high', 'abnormal'].indexOf(flagKey) !== -1;
+        var globalSetting = input.dataset.globalBoldSetting === '1';
+        var mode = select.value;
+        var isEffectiveBold = (mode === 'force_bold') || (mode === 'auto' && globalSetting && isAbnormal);
+        input.style.fontWeight = isEffectiveBold ? 'bold' : 'normal';
+
+        var badge = document.getElementById('bold_status_' + resId);
+        if (badge) {
+            if (mode === 'force_bold') badge.textContent = 'BOLD (Manual)';
+            else if (mode === 'force_regular') badge.textContent = 'REGULAR (Manual)';
+            else badge.textContent = isEffectiveBold ? 'BOLD (Auto)' : 'REGULAR (Auto)';
+        }
+    }
+
+    $(document).on('change', '.result-value-select', function() {
+        var resId = $(this).data('result-id');
+        var val = $(this).val();
+        var $customBox = $('#custom_input_container_' + resId);
+        if (val === '__CUSTOM__') {
+            $customBox.slideDown(120);
+            $('#result_custom_input_' + resId).focus();
+        } else {
+            $customBox.slideUp(120);
+        }
+        updateRowBoldDisplay(resId);
+    });
+
+    $(document).on('input change', '.result-value-input, .custom-result-text-input, .result-format-mode-select', function() {
+        var resId = $(this).data('result-id');
+        if (resId) updateRowBoldDisplay(resId);
+        updateCompletionTracking();
+        markDirty();
+    });
+
+    // ===== Matrix Toggle Buttons =====
     $(document).on('click', '.matrix-btn-pos, .matrix-btn-neg', function() {
-        var $btn     = $(this);
-        var $toggle  = $btn.closest('.matrix-toggle');
+        var $btn = $(this);
+        var $toggle = $btn.closest('.matrix-toggle');
         var resultId = $toggle.data('result-id');
-        var val      = $btn.data('value');
+        var val = $btn.data('value');
 
         $('input.matrix-cell-value[data-result-id="' + resultId + '"]').val(val);
-
+        $btn.closest('td').removeClass('table-warning');
         $toggle.find('.matrix-btn-pos').removeClass('btn-success active').addClass('btn-outline-secondary');
         $toggle.find('.matrix-btn-neg').removeClass('btn-danger active').addClass('btn-outline-secondary');
-
         if (val === '+') {
             $btn.removeClass('btn-outline-secondary').addClass('btn-success active');
         } else {
             $btn.removeClass('btn-outline-secondary').addClass('btn-danger active');
         }
 
-        // Move focus to next sibling + button
+        updateCompletionTracking();
+        markDirty();
+
         var $allBtns = $('.matrix-btn-pos, .matrix-btn-neg').filter(':visible');
         var idx = $allBtns.index($btn);
         if (idx >= 0 && idx < $allBtns.length - 2) {
@@ -650,7 +571,6 @@ $(document).ready(function() {
         }
     });
 
-    // Keyboard shortcuts P = +, N = −
     $(document).on('keydown', '.matrix-btn-pos, .matrix-btn-neg', function(e) {
         if (e.key === 'p' || e.key === 'P') {
             $(this).closest('.matrix-toggle').find('.matrix-btn-pos').trigger('click');
@@ -661,15 +581,257 @@ $(document).ready(function() {
         }
     });
 
-    // ===== Submit =====
-    $('#saveResultBtn').click(function() {
-        // Validate matrix completeness
+    // ===== Real-Time Completion Tracking =====
+    function updateCompletionTracking() {
+        var totalTests = 0;
+        var completedTests = 0;
+        var remainingFields = 0;
+        var errorCount = $('.re-result-row.is-invalid-row').length;
+
+        var discTotals = {};
+        var discCompleted = {};
+
+        $('.re-test-anchor').each(function() {
+            var otId = $(this).data('ot-id');
+            var disc = $(this).data('discipline');
+            if (!discTotals[disc]) { discTotals[disc] = 0; discCompleted[disc] = 0; }
+
+            var $navItem = $('.re-nav-item[data-ot-id="' + otId + '"]');
+            if ($navItem.data('is-cancelled') == 1) return;
+            if ($navItem.data('is-readonly') == 1) {
+                totalTests++;
+                completedTests++;
+                discTotals[disc]++;
+                discCompleted[disc]++;
+                return;
+            }
+
+            totalTests++;
+            discTotals[disc]++;
+
+            var $inputs = $('.result-value-input[data-ot-id="' + otId + '"]:not([readonly]), .matrix-cell-value[data-ot-id="' + otId + '"]');
+            var totalInputs = $inputs.length;
+            var filledInputs = 0;
+
+            $inputs.each(function() {
+                var val = $.trim($(this).val());
+                if (val === '__CUSTOM__') {
+                    val = $.trim($('#result_custom_input_' + $(this).data('result-id')).val());
+                }
+                if (val !== '') {
+                    filledInputs++;
+                } else {
+                    remainingFields++;
+                }
+            });
+
+            var $dot = $('#navDot-' + otId);
+            var hasError = $('.re-result-row.is-invalid-row[data-ot-id="' + otId + '"]').length > 0;
+
+            if (hasError) {
+                $dot.attr('class', 're-nav-dot re-dot-error').attr('title', 'Validation Error');
+            } else if (totalInputs > 0 && filledInputs === totalInputs) {
+                completedTests++;
+                discCompleted[disc]++;
+                $dot.attr('class', 're-nav-dot re-dot-completed').attr('title', 'Completed');
+            } else if (filledInputs > 0) {
+                $dot.attr('class', 're-nav-dot re-dot-in-progress').attr('title', 'In Progress');
+            } else {
+                $dot.attr('class', 're-nav-dot re-dot-not-started').attr('title', 'Not Started');
+            }
+        });
+
+        Object.keys(discTotals).forEach(function(disc) {
+            var c = discCompleted[disc] || 0;
+            var t = discTotals[disc] || 0;
+            $('#navDiscCount-' + disc).text(c + '/' + t);
+            $('#discProgressBadge-' + disc).text(c + '/' + t + ' done');
+        });
+
+        var pct = totalTests > 0 ? Math.round((completedTests / totalTests) * 100) : 0;
+        $('#headerProgressText').text(completedTests + '/' + totalTests);
+        $('#headerProgressPct').text(pct + '%');
+        $('#headerProgressBar').css('width', pct + '%').attr('aria-valuenow', pct);
+        $('#toolbarCompletedCount').text(completedTests + '/' + totalTests);
+        $('#toolbarRemainingFields').text(remainingFields);
+        $('#toolbarErrorCount').text(errorCount);
+        $('#toolbarErrorWrap').toggleClass('d-none', errorCount === 0);
+    }
+
+    // ===== Debounced Auto-Draft Saving =====
+    function setDraftBadge(state, text, timeStr) {
+        var $badge = $('#draftStatusBadge');
+        if (!$badge.length) return;
+        var cls = 'lis-badge ';
+        if (state === 'saving') cls += 'lis-badge-info';
+        else if (state === 'saved') cls += 'lis-badge-success';
+        else if (state === 'unsaved') cls += 'lis-badge-warning';
+        else cls += 'lis-badge-danger';
+        $badge.attr('class', cls);
+        $('#draftStatusText').text(text);
+        if (timeStr) {
+            $('#draftLastSavedAt').text('at ' + timeStr).removeClass('d-none');
+        }
+    }
+
+    function markDirty() {
+        isDirty = true;
+        if (!isAmendmentMode) {
+            setDraftBadge('unsaved', navigator.onLine ? 'Unsaved Changes' : 'Offline — Changes Kept Locally');
+            clearTimeout(draftTimer);
+            draftTimer = setTimeout(function() {
+                if (navigator.onLine) saveDraft(false);
+            }, 1500);
+        }
+    }
+
+    function saveDraft(forceOverwrite) {
+        if (isAmendmentMode || isSubmitting) return;
+        if (!navigator.onLine) {
+            setDraftBadge('error', 'Offline');
+            return;
+        }
+        if (activeDraftXhr && activeDraftXhr.readyState !== 4) {
+            activeDraftXhr.abort();
+        }
+
+        setDraftBadge('saving', 'Saving...');
+        var payloadResults = {};
+        $('.result-value-input, .matrix-cell-value').each(function() {
+            var resId = $(this).data('result-id');
+            if (!resId) return;
+            var obj = { value: $(this).val() };
+            var $custom = $('#result_custom_input_' + resId);
+            if ($custom.length) obj.custom_value = $custom.val();
+            var $fmt = $('#format_mode_' + resId);
+            if ($fmt.length) obj.result_format_mode = $fmt.val();
+            payloadResults[resId] = obj;
+        });
+        var payloadComments = {};
+        $('.re-comment-input').each(function() {
+            payloadComments[$(this).data('ot-id')] = $(this).val();
+        });
+
+        activeDraftXhr = $.ajax({
+            url: "{{ route('results.draft-ajax', $order->id) }}",
+            type: 'POST',
+            dataType: 'json',
+            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+            data: {
+                expected_updated_at: expectedUpdatedAt,
+                force_overwrite: forceOverwrite ? 1 : 0,
+                results: payloadResults,
+                test_comments: payloadComments
+            },
+            success: function(res) {
+                if (res && res.success) {
+                    isDirty = false;
+                    expectedUpdatedAt = res.updated_at || expectedUpdatedAt;
+                    setDraftBadge('saved', 'All Changes Saved', res.saved_at);
+                }
+            },
+            error: function(xhr) {
+                if (xhr.statusText === 'abort') return;
+                if (xhr.status === 409) {
+                    setDraftBadge('error', 'Concurrent Edit Conflict');
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Concurrent Modification Detected',
+                        text: 'Another user updated results for this request. Reload to see their changes or overwrite with yours?',
+                        showCancelButton: true,
+                        confirmButtonText: 'Overwrite with Mine',
+                        cancelButtonText: 'Reload Page'
+                    }).then(function(choice) {
+                        if (choice.isConfirmed) saveDraft(true);
+                        else if (choice.dismiss === Swal.DismissReason.cancel) window.location.reload();
+                    });
+                } else {
+                    setDraftBadge('error', 'Save Failed — Retry');
+                }
+            }
+        });
+    }
+
+    $('#saveDraftBtn').on('click', function() { saveDraft(false); });
+    $(document).on('click', '#draftStatusBadge', function() {
+        if ($('#draftStatusText').text().indexOf('Failed') !== -1) saveDraft(false);
+    });
+    window.addEventListener('offline', function() { setDraftBadge('error', 'Offline'); });
+    window.addEventListener('online', function() { if (isDirty && !isAmendmentMode) saveDraft(false); });
+
+    window.addEventListener('beforeunload', function(e) {
+        if (isDirty && !isSubmitting) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+
+    // ===== AJAX Auto-Calculation Engine =====
+    var calcTimer = null;
+    var calcSeq = 0;
+    var latestCalcSeq = 0;
+
+    $(document).on('input change', '.result-value-input:not([readonly])', function() {
+        if ($('.calculated-field').length === 0) return;
+        clearTimeout(calcTimer);
+        $('.calculated-field').each(function() {
+            $('#calc_indicator_' + $(this).data('result-id')).html('<span class="text-info"><i class="fas fa-spinner fa-spin"></i> Calculating...</span>');
+        });
+        calcTimer = setTimeout(triggerAjaxRecalculation, 350);
+    });
+
+    function triggerAjaxRecalculation() {
+        var currentSeq = ++calcSeq;
+        var payloadResults = {};
+        $('.result-value-input').each(function() {
+            payloadResults[$(this).data('result-id')] = { value: $(this).val() };
+        });
+
+        $.ajax({
+            url: "{{ route('results.calculate-ajax', $order->id) }}",
+            type: 'POST',
+            data: { results: payloadResults, sequence: currentSeq },
+            dataType: 'json',
+            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+            success: function(response) {
+                if (currentSeq < latestCalcSeq) return;
+                latestCalcSeq = currentSeq;
+                if (!response.success || !response.calculated_results) return;
+
+                Object.entries(response.calculated_results).forEach(function([resId, data]) {
+                    var $input = $('#result_input_' + resId);
+                    var $ind = $('#calc_indicator_' + resId);
+                    var $guide = $('#guide_display_' + resId);
+
+                    if (data.status === 'calculated') {
+                        $input.val(data.value).removeClass('border-danger border-warning').addClass('border-success');
+                        $ind.html('<span class="text-success font-weight-semibold"><i class="fas fa-check-circle"></i> Calculated</span>');
+                    } else if (data.status === 'pending') {
+                        $input.val('').removeClass('border-success border-danger').addClass('border-warning');
+                        $ind.html('<span class="text-muted"><i class="fas fa-clock"></i> Pending</span>');
+                    } else {
+                        $input.val('').removeClass('border-success border-warning').addClass('border-danger');
+                        $ind.html('<span class="text-danger"><i class="fas fa-exclamation-triangle"></i> ' + (data.error_message || 'Error') + '</span>');
+                    }
+                    if (data.range_guide) $guide.text(data.range_guide);
+                    updateRowBoldDisplay(resId);
+                });
+                updateCompletionTracking();
+            }
+        });
+    }
+
+    // ===== Submit / Update Results =====
+    $('#saveResultBtn').on('click', function() {
+        if (isSubmitting) return;
         var missingMatrix = false;
+        var firstMissingCell = null;
         $('.matrix-table').each(function() {
             $(this).find('input.matrix-cell-value').each(function() {
                 if (!$(this).val()) {
                     missingMatrix = true;
                     $(this).closest('td').addClass('table-warning');
+                    if (!firstMissingCell) firstMissingCell = $(this).closest('td').find('button').first();
                 } else {
                     $(this).closest('td').removeClass('table-warning');
                 }
@@ -680,282 +842,70 @@ $(document).ready(function() {
             Swal.fire({
                 icon: 'warning',
                 title: 'Incomplete Matrix',
-                text: 'Please complete all agglutination observations before submitting. Highlighted cells are missing.',
+                text: 'Please complete all agglutination observations before submitting. Highlighted cells are missing.'
+            }).then(function() {
+                if (firstMissingCell && firstMissingCell.length) firstMissingCell.focus();
             });
             return;
         }
 
-        var isModified = false;
-        $('.result-value-input').each(function() {
+        var isModified = isAmendmentMode;
+        $('.result-value-input, .matrix-cell-value').each(function() {
             var original = $(this).data('original-value');
-            var current  = $(this).val();
-            if (original !== "" && original !== undefined && original !== null && original.toString() !== current.toString()) {
+            var current = $(this).val();
+            if (original !== '' && original !== undefined && original !== null && original.toString() !== current.toString()) {
                 isModified = true;
             }
         });
 
         if (isModified) {
             $('#auditModal').modal('show');
+            setTimeout(function() { $('#modal_correction_reason').focus(); }, 250);
         } else {
-            $('#resultForm').submit();
+            submitFinalForm();
         }
     });
 
-    $('#confirmAuditBtn').click(function() {
-        var reason = $('#modal_correction_reason').val();
-        if (!reason) { alert('Please enter a correction reason.'); return; }
+    $('#confirmAuditBtn').on('click', function() {
+        var reason = $.trim($('#modal_correction_reason').val());
+        if (!reason) {
+            alert('Please enter a correction/amendment reason.');
+            $('#modal_correction_reason').focus();
+            return;
+        }
         $('#correction_reason_field').val(reason);
         $('#auditModal').modal('hide');
+        submitFinalForm();
+    });
+
+    function submitFinalForm() {
+        isSubmitting = true;
+        isDirty = false;
+        $('#saveResultBtn').prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Submitting...');
         $('#resultForm').submit();
-    });
-
-    // ===== AJAX Auto-Calculation Engine Integration =====
-    let calculationDebounceTimer = null;
-    let calculationSequence = 0;
-    let latestCompletedSequence = 0;
-
-    // Detect changes on manually entered source fields
-    $(document).on('input change', '.result-value-input:not([readonly])', function() {
-        clearTimeout(calculationDebounceTimer);
-
-        // Show brief calculating state indicator on calculated fields
-        $('.calculated-field').each(function() {
-            const resId = $(this).data('result-id');
-            $('#calc_indicator_' + resId).html('<span class="badge badge-info-soft text-info"><i class="fas fa-spinner fa-spin mr-1"></i> Calculating...</span>');
-        });
-
-        calculationDebounceTimer = setTimeout(function() {
-            triggerAjaxRecalculation();
-        }, 350);
-    });
-
-    function triggerAjaxRecalculation() {
-        const currentSeq = ++calculationSequence;
-
-        // Serialize all current input values
-        const payloadResults = {};
-        $('.result-value-input').each(function() {
-            const resId = $(this).data('result-id');
-            payloadResults[resId] = {
-                value: $(this).val()
-            };
-        });
-
-        $.ajax({
-            url: "{{ $order ? route('results.calculate-ajax', $order->id) : '' }}",
-            type: 'POST',
-            data: {
-                results: payloadResults,
-                sequence: currentSeq
-            },
-            dataType: 'json',
-            headers: {
-                'X-CSRF-TOKEN': '{{ csrf_token() }}'
-            },
-            success: function(response) {
-                // Prevent race conditions: discard older AJAX response if a newer one finished
-                if (currentSeq < latestCompletedSequence) {
-                    return;
-                }
-                latestCompletedSequence = currentSeq;
-
-                if (!response.success || !response.calculated_results) {
-                    return;
-                }
-
-                // Update calculated fields dynamically
-                for (const [resId, data] of Object.entries(response.calculated_results)) {
-                    const $input = $('#result_input_' + resId);
-                    const $indicator = $('#calc_indicator_' + resId);
-                    const $guide = $('#guide_display_' + resId);
-
-                    if (data.status === 'calculated') {
-                        $input.val(data.value);
-                        $indicator.html('<span class="badge badge-success-soft text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Calculated</span>');
-                        $input.removeClass('border-danger border-warning').addClass('border-success');
-                    } else if (data.status === 'pending') {
-                        $input.val(''); // Invalidate dependent results: never leave stale calculated values!
-                        $indicator.html('<span class="badge badge-warning-soft text-warning font-weight-bold" title="' + (data.error_message || '') + '"><i class="fas fa-clock mr-1"></i> Pending inputs</span>');
-                        $input.removeClass('border-success border-danger').addClass('border-warning');
-                    } else {
-                        // Error (e.g. division by zero)
-                        $input.val('');
-                        $indicator.html('<span class="badge badge-danger-soft text-danger font-weight-bold" title="' + (data.error_message || '') + '"><i class="fas fa-exclamation-triangle mr-1"></i> ' + (data.error_message || 'Calculation Error') + '</span>');
-                        $input.removeClass('border-success border-warning').addClass('border-danger');
-                    }
-
-                    if (data.range_guide) {
-                        $guide.text(data.range_guide);
-                    }
-
-                    updateRowBoldDisplay(resId);
-                }
-            },
-            error: function(xhr) {
-                // Fallback offline indicator
-                $('.calculated-field').each(function() {
-                    const resId = $(this).data('result-id');
-                    $('#calc_indicator_' + resId).html('<span class="badge badge-danger-soft text-danger"><i class="fas fa-exclamation-circle mr-1"></i> Calculation Offline</span>');
-                });
-            }
-        });
     }
 
-    window.handlePredefinedSelectChange = function(selectElem, resId) {
-        var val = $(selectElem).val();
-        var customBox = $('#custom_input_container_' + resId);
-        var customInput = $('#result_custom_input_' + resId);
-        if (val === '__CUSTOM__') {
-            customBox.slideDown(150);
-            customInput.focus();
-        } else {
-            customBox.slideUp(150);
-        }
-        updateRowBoldDisplay(resId);
-    };
-
-    function evaluateAbnormal(valStr, hasRange, refType, min, max, critLow, critHigh, textRef) {
-        if (!hasRange || valStr === '' || valStr === null) {
-            return false;
-        }
-
-        refType = refType || 'between';
-
-        if (refType === 'text') {
-            if (textRef && textRef.trim() !== '') {
-                return textRef.trim().toLowerCase() !== valStr.trim().toLowerCase();
-            }
-            return false;
-        }
-
-        if (isNaN(valStr)) {
-            return false;
-        }
-        var val = parseFloat(valStr);
-        if (isNaN(val)) return false;
-
-        if (critLow !== '' && val <= parseFloat(critLow)) return true;
-        if (critHigh !== '' && val >= parseFloat(critHigh)) return true;
-
-        if (refType === 'less_than') {
-            return max !== '' && val >= parseFloat(max);
-        } else if (refType === 'less_than_equal') {
-            return max !== '' && val > parseFloat(max);
-        } else if (refType === 'greater_than') {
-            return min !== '' && val <= parseFloat(min);
-        } else if (refType === 'greater_than_equal') {
-            return min !== '' && val < parseFloat(min);
-        } else if (refType === 'between') {
-            if (min !== '' && val < parseFloat(min)) return true;
-            if (max !== '' && val > parseFloat(max)) return true;
-        }
-        return false;
-    }
-
-    function updateRowBoldDisplay(resId) {
-        var input = document.getElementById('result_input_' + resId);
-        var select = document.getElementById('format_mode_' + resId);
-        var badge = document.getElementById('bold_status_' + resId);
-        if (!input || !select) return;
-
-        var valStr = input.value.trim();
-        if (valStr === '__CUSTOM__') {
-            var customInput = document.getElementById('result_custom_input_' + resId);
-            valStr = customInput ? customInput.value.trim() : '';
-        }
-        var hasRange = input.dataset.hasRange === '1';
-        var refType = input.dataset.refType;
-        var textRef = input.dataset.textRef || '';
-        var min = input.dataset.min;
-        var max = input.dataset.max;
-        var critLow = input.dataset.critLow;
-        var critHigh = input.dataset.critHigh;
-        var globalSetting = input.dataset.globalBoldSetting === '1';
-
-        var isAbnormal = evaluateAbnormal(valStr, hasRange, refType, min, max, critLow, critHigh, textRef);
-        var isAutoBold = globalSetting && isAbnormal;
-
-        var mode = select.value;
-        var isEffectiveBold = false;
-        if (mode === 'force_bold') {
-            isEffectiveBold = true;
-        } else if (mode === 'force_regular') {
-            isEffectiveBold = false;
-        } else {
-            isEffectiveBold = isAutoBold;
-        }
-
-        // Apply visual bold styling to input field
-        input.style.fontWeight = isEffectiveBold ? 'bold' : 'normal';
-
-        // Update badge indicator
-        if (badge) {
-            badge.className = 'badge font-weight-bold bold-status-indicator text-nowrap ' +
-                              (isEffectiveBold ? 'badge-primary' : 'badge-light border text-muted');
-            if (mode === 'force_bold') {
-                badge.textContent = 'BOLD (Manual)';
-            } else if (mode === 'force_regular') {
-                badge.textContent = 'REGULAR (Manual)';
-            } else {
-                badge.textContent = isEffectiveBold ? 'BOLD (Auto)' : 'REGULAR (Auto)';
-            }
-        }
-    }
-
-    // Bind event listeners for format mode select & result inputs
-    $(document).on('change', '.result-format-mode-select', function() {
-        var resId = $(this).data('result-id');
-        updateRowBoldDisplay(resId);
-    });
-
-    $(document).on('input keyup change', '.result-value-input', function() {
-        var resId = $(this).data('result-id');
-        updateRowBoldDisplay(resId);
-    });
-
-    // Run initial format mode resolution on page load
+    // ===== Initialization =====
     $('.result-format-mode-select').each(function() {
         updateRowBoldDisplay($(this).data('result-id'));
     });
-
-    // Run initial calculation on page load if inputs exist
+    updateCompletionTracking();
     if ($('.calculated-field').length > 0) {
         triggerAjaxRecalculation();
     }
+
+    // Auto-focus first incomplete (Result Entry) or first editable (Edit Mode)
+    var $autoFocusTarget = null;
+    if (!isEditMode) {
+        $autoFocusTarget = getEditableFields().filter(function() { return $.trim($(this).val()) === ''; }).first();
+    }
+    if (!$autoFocusTarget || !$autoFocusTarget.length) {
+        $autoFocusTarget = getEditableFields().first();
+    }
+    if ($autoFocusTarget && $autoFocusTarget.length) {
+        $autoFocusTarget.focus();
+    }
+    @endif
 });
 </script>
-<style>
-.matrix-btn-pos, .matrix-btn-neg {
-    font-size: 1.1rem; font-weight: bold; min-width: 36px; padding: 4px 8px; line-height: 1;
-}
-.matrix-btn-pos.active { background-color: #28a745 !important; border-color: #28a745 !important; color: #fff !important; }
-.matrix-btn-neg.active { background-color: #dc3545 !important; border-color: #dc3545 !important; color: #fff !important; }
-
-.table-calculated-row {
-    background-color: rgba(23, 162, 184, 0.03);
-}
-.badge-info-soft {
-    background-color: #e0f2fe;
-    color: #0369a1;
-}
-.badge-success-soft {
-    background-color: #dcfce7;
-    color: #15803d;
-}
-.badge-warning-soft {
-    background-color: #fef9c3;
-    color: #a16207;
-}
-.badge-danger-soft {
-    background-color: #fee2e2;
-    color: #b91c1c;
-}
-.badge-secondary-soft {
-    background-color: #f1f5f9;
-    color: #475569;
-}
-.calculated-field:focus {
-    box-shadow: 0 0 0 0.2rem rgba(23, 162, 184, 0.25);
-}
-</style>
 @endpush

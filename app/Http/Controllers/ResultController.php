@@ -230,8 +230,36 @@ class ResultController extends Controller
         }
 
         $selectedDate = $dateFrom;
+        $isEditMode = false;
+        $isAmendmentMode = false;
+        $disciplineGroups = collect();
 
-        return view('laboratory.result_entry', compact('order', 'orders', 'dateFrom', 'dateTo', 'selectedDate', 'statusFilter', 'search'));
+        if ($order) {
+            $isAmendmentMode = in_array($order->status, ['verified', 'released'], true);
+            $hasEnteredAny = $order->orderTests
+                ->where('result_status', '!=', 'cancelled')
+                ->contains(fn ($ot) => in_array($ot->result_status, ['submitted', 'correction_required', 'verified'], true)
+                    || $ot->results->contains(fn ($r) => $r->entered_at !== null || ($r->value !== null && $r->value !== '')));
+            $isEditMode = ($orderId !== null && $hasEnteredAny) || $isAmendmentMode || in_array($order->status, ['processing', 'resulted', 'verified', 'released'], true);
+
+            $disciplineGroups = $order->orderTests
+                ->groupBy(function ($ot) {
+                    return $ot->test?->testDepartment?->name ?: 'General Diagnostics';
+                });
+        }
+
+        return view('laboratory.result_entry', compact(
+            'order',
+            'orders',
+            'dateFrom',
+            'dateTo',
+            'selectedDate',
+            'statusFilter',
+            'search',
+            'isEditMode',
+            'isAmendmentMode',
+            'disciplineGroups'
+        ));
     }
 
     /**
@@ -391,6 +419,203 @@ class ResultController extends Controller
         ]);
     }
 
+    /**
+     * AJAX auto-save draft results with concurrency protection (never submits or releases).
+     */
+    public function saveDraftAjax(Request $request, $orderId)
+    {
+        $this->authorize('results.enter');
+
+        $order = LabOrder::with([
+            'patient',
+            'orderTests.test.calculators.sources',
+            'orderTests.results.parameter.parameterTest.referenceRanges',
+            'orderTests.results.parameter.referenceRanges',
+            'orderTests.results.orderTest.test.referenceRanges',
+        ])->findOrFail($orderId);
+
+        if ($order->status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Drafts cannot be saved for a cancelled request.',
+            ], 422);
+        }
+
+        if (in_array($order->status, ['verified', 'released'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Finalized or released results require an authorized amendment submission rather than draft auto-save.',
+            ], 422);
+        }
+
+        $expectedUpdatedAt = $request->input('expected_updated_at');
+        $currentUpdatedAt = $order->updated_at ? $order->updated_at->toIso8601String() : null;
+        if ($expectedUpdatedAt && $currentUpdatedAt && $expectedUpdatedAt !== $currentUpdatedAt && !$request->boolean('force_overwrite')) {
+            return response()->json([
+                'success' => false,
+                'conflict' => true,
+                'message' => 'Another technician modified this request since you opened it. Please reload or confirm overwrite.',
+                'server_updated_at' => $currentUpdatedAt,
+            ], 409);
+        }
+
+        $request->validate([
+            'results' => 'nullable|array',
+            'results.*.value' => 'nullable|string|max:100',
+            'results.*.custom_value' => 'nullable|string|max:100',
+            'results.*.comment' => 'nullable|string|max:255',
+            'results.*.result_format_mode' => 'nullable|string|in:auto,force_bold,force_regular',
+            'results.*.flag_override' => 'nullable|string|in:normal,low,high,critical_low,critical_high',
+            'results.*.flag_override_reason' => 'nullable|string|max:255',
+            'test_comments' => 'nullable|array',
+            'test_comments.*' => 'nullable|string|max:2000',
+        ]);
+
+        $submittedResults = $request->input('results', []);
+        $allowedResultIds = $order->orderTests->pluck('results')->flatten()->pluck('id')->map(fn ($id) => (string) $id)->all();
+        if (array_diff(array_map('strval', array_keys($submittedResults)), $allowedResultIds)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'One or more results do not belong to this test request.',
+            ], 422);
+        }
+
+        $updatedFlags = [];
+
+        DB::transaction(function () use ($request, $order, $submittedResults, &$updatedFlags) {
+            $patient = $order->patient;
+            $gender = $patient ? ($patient->gender ?: 'all') : 'all';
+            $ageDetail = $patient ? $patient->getAgeDetailOn($order->created_at) : ['years' => 0];
+            $age = $ageDetail['years'];
+
+            $hasFormatModeCol = \Illuminate\Support\Facades\Schema::hasColumn('results', 'result_format_mode');
+
+            foreach ($submittedResults as $resultId => $data) {
+                $result = Result::with(['parameter.parameterTest.referenceRanges', 'parameter.referenceRanges', 'orderTest.test.referenceRanges'])->find($resultId);
+                if (!$result || $result->orderTest?->result_status === 'cancelled') {
+                    continue;
+                }
+
+                $rawVal = $data['value'] ?? null;
+                if ($rawVal === '__CUSTOM__') {
+                    $rawVal = $data['custom_value'] ?? null;
+                }
+                $newValue = ($rawVal !== null && trim((string) $rawVal) !== '') ? trim((string) $rawVal) : null;
+
+                $predefinedOptions = $result->getPredefinedOptions();
+                if ($result->result_type === 'text' && $predefinedOptions->isNotEmpty() && $newValue !== null && !$result->allowsCustomText()) {
+                    $allowedValues = $predefinedOptions->pluck('option_value')->toArray();
+                    if (!in_array($newValue, $allowedValues, true) && $newValue !== $result->value) {
+                        continue;
+                    }
+                }
+
+                $flagData = $this->evaluateReferenceRangeFlag($result, $newValue, $gender, $age);
+                $payload = [
+                    'value' => $newValue,
+                    'flag' => $flagData['flag'],
+                    'normal_range' => $flagData['normal_range'],
+                    'entered_by' => Auth::id(),
+                ];
+
+                if ($hasFormatModeCol && isset($data['result_format_mode']) && in_array($data['result_format_mode'], ['auto', 'force_bold', 'force_regular'], true)) {
+                    $payload['result_format_mode'] = $data['result_format_mode'];
+                }
+                if (array_key_exists('comment', $data)) {
+                    $payload['comment'] = $data['comment'];
+                }
+
+                $result->update($payload);
+                $updatedFlags[$result->id] = $flagData['flag'];
+            }
+
+            $submittedComments = $request->input('test_comments', []);
+            foreach ($order->orderTests as $ot) {
+                if ($ot->result_status === 'cancelled' || ($ot->test && $ot->test->test_type === 'manual_external')) {
+                    continue;
+                }
+                if (array_key_exists($ot->id, $submittedComments)) {
+                    $ot->update(['comments' => $submittedComments[$ot->id]]);
+                }
+            }
+
+            $order->touch();
+        });
+
+        $freshOrder = $order->fresh();
+        $tz = \App\Services\PaymentService::getTimezone();
+
+        return response()->json([
+            'success' => true,
+            'saved_at' => now($tz)->format('h:i:s A'),
+            'updated_at' => $freshOrder->updated_at ? $freshOrder->updated_at->toIso8601String() : null,
+            'flags' => $updatedFlags,
+        ]);
+    }
+
+    /**
+     * Retrieve previous authorized patient results for comparison (on demand).
+     */
+    public function getPreviousResultsAjax(Request $request, $orderId)
+    {
+        $this->authorize('results.enter');
+
+        $order = LabOrder::with(['patient', 'orderTests.results.parameter'])->findOrFail($orderId);
+        if (!$order->patient_id) {
+            return response()->json(['success' => true, 'history' => []]);
+        }
+
+        $testId = $request->input('test_id');
+        $paramId = $request->input('test_parameter_id');
+        $currentUnit = trim((string) $request->input('unit', ''));
+
+        $previousResults = Result::with(['orderTest.labOrder', 'orderTest.test', 'parameter'])
+            ->whereNotNull('value')
+            ->where('value', '!=', '')
+            ->whereHas('orderTest', function ($q) use ($order, $testId) {
+                $q->where('result_status', '!=', 'cancelled');
+                if ($testId) {
+                    $q->where('test_id', (int) $testId);
+                }
+                $q->whereHas('labOrder', function ($oq) use ($order) {
+                    $oq->where('patient_id', $order->patient_id)
+                       ->where('id', '!=', $order->id)
+                       ->where('created_at', '<=', $order->created_at)
+                       ->whereNotIn('status', ['cancelled']);
+                });
+            });
+
+        if ($paramId) {
+            $previousResults->where('test_parameter_id', (int) $paramId);
+        }
+
+        $matches = $previousResults->latest('id')->limit(10)->get();
+        $tz = \App\Services\PaymentService::getTimezone();
+
+        $formatted = $matches->filter(function ($res) use ($currentUnit) {
+            $prevUnit = trim((string) ($res->display_unit ?? ''));
+            if ($currentUnit !== '' && $prevUnit !== '' && strcasecmp($currentUnit, $prevUnit) !== 0) {
+                return false;
+            }
+            return true;
+        })->take(3)->map(function ($res) use ($tz) {
+            $prevOrder = $res->orderTest?->labOrder;
+            return [
+                'order_number' => $prevOrder?->order_number ?? '—',
+                'date' => $prevOrder?->created_at ? $prevOrder->created_at->copy()->timezone($tz)->format('d M Y, h:i A') : '—',
+                'value' => $res->value,
+                'unit' => $res->display_unit,
+                'normal_range' => $res->normal_range,
+                'flag' => $res->flag,
+            ];
+        })->values();
+
+        return response()->json([
+            'success' => true,
+            'history' => $formatted,
+        ]);
+    }
+
     // Saves entered parameter results & triggers auto-flag comparative analysis
     public function storeResult(Request $request, $orderId)
     {
@@ -411,9 +636,20 @@ class ResultController extends Controller
             'results.*.custom_value' => 'nullable|string|max:100',
             'results.*.comment' => 'nullable|string|max:255',
             'results.*.result_format_mode' => 'nullable|string|in:auto,force_bold,force_regular',
+            'results.*.flag_override' => 'nullable|string|in:normal,low,high,critical_low,critical_high',
+            'results.*.flag_override_reason' => 'nullable|string|max:255',
             'test_comments' => 'nullable|array',
             'test_comments.*' => 'nullable|string|max:2000',
         ]);
+
+        // Never allow a result identifier from another request to be edited through
+        // this order's entry form.
+        $allowedResultIds = $order->orderTests->pluck('results')->flatten()->pluck('id')->map(fn ($id) => (string) $id)->all();
+        if (array_diff(array_map('strval', array_keys($request->input('results', []))), $allowedResultIds)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'results' => 'One or more results do not belong to this test request.',
+            ]);
+        }
 
         DB::transaction(function () use ($request, $order) {
             $patient = $order->patient;
@@ -540,6 +776,18 @@ class ResultController extends Controller
 
                 // Reference ranges & flag evaluation
                 $flagData = $this->evaluateReferenceRangeFlag($result, $newValue, $gender, $age);
+                $oldFlag = $result->flag;
+                $effectiveFlag = $flagData['flag'];
+                $flagOverride = $data['flag_override'] ?? null;
+                $flagOverrideReason = trim((string) ($data['flag_override_reason'] ?? ''));
+                if ($flagOverride && in_array($flagOverride, ['normal', 'low', 'high', 'critical_low', 'critical_high'], true) && $flagOverride !== $flagData['flag']) {
+                    if ($flagOverrideReason === '') {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            "results.{$resultId}.flag_override_reason" => ["A reason is required when manually overriding the result flag for {$result->display_name}."],
+                        ]);
+                    }
+                    $effectiveFlag = $flagOverride;
+                }
 
                 $formatMode = $data['result_format_mode'] ?? $result->result_format_mode ?? 'auto';
                 if (!in_array($formatMode, ['auto', 'force_bold', 'force_regular'], true)) {
@@ -550,7 +798,7 @@ class ResultController extends Controller
                 // Update result row
                 $resultUpdateData = [
                     'value' => $newValue,
-                    'flag' => $flagData['flag'],
+                    'flag' => $effectiveFlag,
                     'normal_range' => $flagData['normal_range'],
                     'entered_by' => Auth::id(),
                     'entered_at' => now(),
@@ -585,6 +833,16 @@ class ResultController extends Controller
                         'old_value' => 'format_mode:' . $oldFormatMode,
                         'new_value' => 'format_mode:' . $formatMode,
                         'correction_reason' => 'Formatting override mode changed from ' . $oldFormatMode . ' to ' . $formatMode,
+                        'corrected_by' => Auth::id(),
+                    ]);
+                }
+
+                if ($flagOverride && $effectiveFlag !== $flagData['flag'] && $oldFlag !== $effectiveFlag) {
+                    ResultVersion::create([
+                        'result_id' => $result->id,
+                        'old_value' => 'flag:' . ($oldFlag ?? $flagData['flag']),
+                        'new_value' => 'flag:' . $effectiveFlag,
+                        'correction_reason' => 'Manual flag override: ' . $flagOverrideReason,
                         'corrected_by' => Auth::id(),
                     ]);
                 }
