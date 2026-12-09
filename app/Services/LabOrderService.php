@@ -79,9 +79,10 @@ class LabOrderService
 
     /**
      * Evaluate incentive rules and create referral commission records for an order.
+     * Accepts OrderTest or Test models; uses frozen OrderTest price when available.
      *
      * @param LabOrder $order
-     * @param Collection|array $tests
+     * @param Collection|array $tests Collection/array of Test or OrderTest models
      * @param array $referralPartnerIds
      * @return void
      */
@@ -96,10 +97,13 @@ class LabOrderService
             }
 
             $commission = 0.0;
-            foreach ($tests as $test) {
+            foreach ($tests as $item) {
+                $testId = $item instanceof OrderTest ? $item->test_id : $item->id;
+                $itemPrice = (float) $item->price;
+
                 $rule = $partner->incentiveRules()
-                    ->where(function ($q) use ($test) {
-                        $q->where('test_id', $test->id)->orWhereNull('test_id');
+                    ->where(function ($q) use ($testId) {
+                        $q->where('test_id', $testId)->orWhereNull('test_id');
                     })
                     ->where('is_active', true)
                     ->first();
@@ -108,7 +112,7 @@ class LabOrderService
                     if ($rule->incentive_type === 'flat') {
                         $commission += (float) $rule->incentive_value;
                     } else {
-                        $commission += ((float) $test->price * (float) $rule->incentive_value) / 100;
+                        $commission += ($itemPrice * (float) $rule->incentive_value) / 100;
                     }
                 }
             }

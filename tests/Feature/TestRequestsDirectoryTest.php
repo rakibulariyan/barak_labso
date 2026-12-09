@@ -188,8 +188,11 @@ class TestRequestsDirectoryTest extends TestCase
         $this->createOrderWithInvoice($this->patientOne, 'REQ-CANC-01', 'cancelled', 0.00, null, 'cancelled');
 
         // 2. Cancelled zero-value invoice with ₹400 paid (unrefunded) -> Refund Due + Excess
-        $oRefund = $this->createOrderWithInvoice($this->patientTwo, 'REQ-CANC-02', 'cancelled', 0.00, null, 'cancelled');
+        $oRefund = $this->createOrderWithInvoice($this->patientTwo, 'REQ-CANC-02', 'pending', 400.00, null, 'pending');
         PaymentService::recordPayment($oRefund->invoice, 400.00, 'cash', null, 'Pre-cancel payment', $this->adminUser->id);
+        $oRefund->update(['status' => 'cancelled', 'total_amount' => 0.00, 'net_amount' => 0.00]);
+        $oRefund->invoice->update(['subtotal' => 0.00, 'total' => 0.00]);
+        PaymentService::reconcileInvoice($oRefund->invoice);
 
         $resp = $this->actingAs($this->adminUser)->getJson(route('orders.index', [
             'ajax' => 1,

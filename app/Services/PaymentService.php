@@ -36,6 +36,10 @@ class PaymentService
         string $status = 'completed',
         ?string $paymentDate = null
     ): Payment {
+        $status = strtolower(trim($status)) ?: 'completed';
+        if ($status === 'completed' && round($amount, 2) <= 0) {
+            throw new InvalidArgumentException('Payment amount must be greater than zero.');
+        }
         if ($amount < 0) {
             throw new InvalidArgumentException('Payment amount cannot be negative.');
         }
@@ -56,9 +60,23 @@ class PaymentService
             $paymentDate
         ) {
             // Lock invoice row to prevent concurrent race conditions
-            $lockedInvoice = Invoice::where('id', $invoice->id)->lockForUpdate()->first();
+            $lockedInvoice = Invoice::with('labOrder')->where('id', $invoice->id)->lockForUpdate()->first();
             if (!$lockedInvoice) {
                 throw new \RuntimeException('Invoice record not found for payment processing.');
+            }
+
+            if ($lockedInvoice->labOrder && $lockedInvoice->labOrder->status === 'cancelled') {
+                throw new InvalidArgumentException('Cannot record payment against a cancelled test request.');
+            }
+
+            if ($status === 'completed') {
+                $currentDue = max(0.0, round((float) $lockedInvoice->total - self::getNetPaidAmount($lockedInvoice), 2));
+                if ($currentDue <= 0.0) {
+                    throw new InvalidArgumentException('This invoice is already fully settled.');
+                }
+                if (round($amount, 2) > $currentDue) {
+                    throw new InvalidArgumentException('Received amount (₹' . number_format($amount, 2) . ') cannot exceed outstanding balance (₹' . number_format($currentDue, 2) . ').');
+                }
             }
 
             $payment = Payment::create([
@@ -350,8 +368,12 @@ class PaymentService
             $payments = $paymentQuery->get();
         }
 
-        // Pending Balance of Invoices (kept strictly separate from payment collections)
+        // Pending Balance of Invoices (kept strictly separate from payment collections, excluding cancelled orders)
         $invoiceQuery = Invoice::query()
+            ->where(function (Builder $q) {
+                $q->whereDoesntHave('labOrder')
+                    ->orWhereHas('labOrder', fn(Builder $ordQ) => $ordQ->where('status', '!=', 'cancelled'));
+            })
             ->filterDateRange($resolvedDate['preset'], $dateFromInput, $dateToInput, 'invoices.created_at');
         if ($invoiceStatus !== 'all') {
             $invoiceQuery->where('payment_status', $invoiceStatus);

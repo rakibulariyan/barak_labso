@@ -363,7 +363,12 @@ class LabOrderController extends Controller
             }
 
             // 7. Record Payment transaction
-            $amountPaid = (float) $request->amount_paid;
+            $amountPaid = round((float) $request->amount_paid, 2);
+            if ($amountPaid > $netAmount) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'amount_paid' => ['Amount paid (₹' . number_format($amountPaid, 2) . ') cannot exceed net payable amount (₹' . number_format($netAmount, 2) . ').'],
+                ]);
+            }
             if ($amountPaid > 0) {
                 \App\Services\PaymentService::recordPayment(
                     $invoice,
@@ -514,11 +519,11 @@ class LabOrderController extends Controller
                 \App\Services\LabOrderService::provisionOrderTestsAndResults($order, $testsToAdd);
             }
 
-            // 3. Recalculate totals
-            $currentOrderTests = $order->orderTests()->with('test')->get();
-            $totalAmount = (float) $currentOrderTests->sum(function ($ot) {
-                return $ot->test ? (float) $ot->test->price : (float) $ot->price;
-            });
+            // 3. Recalculate totals from active tests using frozen historical OrderTest prices
+            $currentOrderTests = $order->orderTests()->where('result_status', '!=', 'cancelled')->with('test')->get();
+            $totalAmount = round((float) $currentOrderTests->sum(function ($ot) {
+                return (float) $ot->price;
+            }), 2);
 
             $oldSubtotal = (float) $order->total_amount;
             $oldDiscount = (float) $order->discount_amount;
@@ -600,13 +605,16 @@ class LabOrderController extends Controller
                 }
             }
 
-            // 6. Synchronize Referral Incentives
-            $order->referrals()->delete();
-            \App\Services\LabOrderService::createReferralIncentives(
-                $order,
-                $currentOrderTests->pluck('test')->filter(),
-                [$request->referral_partner_id, $request->secondary_referral_partner_id]
-            );
+            // 6. Synchronize Referral Incentives (only if no active settlements exist)
+            $hasSettledReferral = $order->referrals()->whereHas('activeSettlementItems')->exists();
+            if (!$hasSettledReferral) {
+                $order->referrals()->delete();
+                \App\Services\LabOrderService::createReferralIncentives(
+                    $order,
+                    $currentOrderTests,
+                    [$request->referral_partner_id, $request->secondary_referral_partner_id]
+                );
+            }
 
             // 7. Audit Log
             $addedNames = !empty($toAdd) ? Test::whereIn('id', $toAdd)->pluck('test_name')->toArray() : [];
@@ -751,13 +759,15 @@ class LabOrderController extends Controller
             $activeOrderTests = $allOrderTests->where('result_status', '!=', 'cancelled');
             $isAllCancelled = $activeOrderTests->isEmpty();
 
-            // 3. Recalculate billing totals
+            // 3. Recalculate billing totals (preserving percentage rate from prior active subtotal)
+            $previousSubtotal = round((float) $order->total_amount, 2);
             $newTotalAmount = round((float) $activeOrderTests->sum('price'), 2);
             $discountAmount = round((float) $order->discount_amount, 2);
             if ($order->discount_type === 'percentage') {
-                $initialTotal = round((float) $allOrderTests->sum('price'), 2);
-                $percent = $initialTotal > 0 ? (($discountAmount / $initialTotal) * 100) : 0;
+                $baseSubtotal = $previousSubtotal > 0 ? $previousSubtotal : round((float) $allOrderTests->sum('price'), 2);
+                $percent = $baseSubtotal > 0 ? (($discountAmount / $baseSubtotal) * 100) : 0;
                 $discountAmount = round(($newTotalAmount * $percent) / 100, 2);
+                $discountAmount = min($discountAmount, $newTotalAmount);
             } else {
                 $discountAmount = min($discountAmount, $newTotalAmount);
             }
@@ -783,9 +793,14 @@ class LabOrderController extends Controller
 
             $order->update($orderUpdatePayload);
 
-            // 5. Update Invoice & reconcile balances
+            // 5. Update Invoice, remove cancelled test items, & reconcile balances
             if ($order->invoice) {
                 $invoice = $order->invoice;
+                $cancelledTestIds = $testsToCancel->pluck('test_id')->filter()->unique()->all();
+                if (!empty($cancelledTestIds)) {
+                    $invoice->items()->whereIn('test_id', $cancelledTestIds)->delete();
+                }
+
                 $invoice->update([
                     'subtotal' => $newTotalAmount,
                     'discount_amount' => $discountAmount,
@@ -795,14 +810,19 @@ class LabOrderController extends Controller
                 \App\Services\PaymentService::reconcileInvoice($invoice);
             }
 
-            // 6. Synchronize Referral Commission for active tests
-            $order->referrals()->delete();
-            if ($activeOrderTests->isNotEmpty()) {
-                \App\Services\LabOrderService::createReferralIncentives(
-                    $order,
-                    $activeOrderTests->pluck('test')->filter(),
-                    [$order->referral_partner_id, $order->secondary_referral_partner_id]
-                );
+            // 6. Synchronize Referral Commission for active tests (protecting settled referrals)
+            $hasSettledReferral = $order->referrals()->whereHas('activeSettlementItems')->exists();
+            if (!$hasSettledReferral) {
+                if ($isAllCancelled) {
+                    $order->referrals()->update(['settlement_status' => 'cancelled']);
+                } else {
+                    $order->referrals()->delete();
+                    \App\Services\LabOrderService::createReferralIncentives(
+                        $order,
+                        $activeOrderTests,
+                        [$order->referral_partner_id, $order->secondary_referral_partner_id]
+                    );
+                }
             }
 
             // 7. Audit Log Entry

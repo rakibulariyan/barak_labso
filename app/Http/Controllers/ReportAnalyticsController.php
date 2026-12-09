@@ -36,22 +36,75 @@ class ReportAnalyticsController extends Controller
     {
         $this->authorize('billing.view');
 
-        // Financial sums
-        $accruedBilling = Invoice::sum('total');
-        $cashCollected = Invoice::sum('amount_paid');
-        $totalDues = Invoice::sum('amount_due');
-        $totalExpenses = Expense::sum('amount');
-        
-        $netProfit = $cashCollected - $totalExpenses;
+        $tz = \App\Services\PaymentService::getTimezone();
 
-        $monthlyCollections = Invoice::select(
-            \DB::raw('DATE_FORMAT(created_at, "%Y-%m") as month'),
-            \DB::raw('SUM(amount_paid) as total')
-        )
-        ->groupBy('month')
-        ->orderBy('month')
-        ->get();
+        // Active (non-cancelled) invoice totals
+        $activeInvoicesQuery = Invoice::where(function ($q) {
+            $q->whereDoesntHave('labOrder')
+                ->orWhereHas('labOrder', fn($oq) => $oq->where('status', '!=', 'cancelled'));
+        });
 
-        return view('reports.analytics_revenue', compact('accruedBilling', 'cashCollected', 'totalDues', 'totalExpenses', 'netProfit', 'monthlyCollections'));
+        $accruedBilling = round((float) (clone $activeInvoicesQuery)->sum('total'), 2);
+        $totalDues = round((float) (clone $activeInvoicesQuery)->sum('amount_due'), 2);
+
+        // Authoritative collections from completed payments & refunds
+        $completedPayments = \App\Models\Payment::where('status', 'completed')
+            ->get(['amount', 'payment_method', 'created_at', 'payment_date']);
+        $refunds = \App\Models\Refund::get(['amount', 'payment_method', 'created_at', 'refund_date']);
+
+        $grossCash = round((float) $completedPayments->filter(fn($p) => strtolower((string) $p->payment_method) === 'cash')->sum('amount'), 2);
+        $grossOnline = round((float) $completedPayments->filter(fn($p) => strtolower((string) $p->payment_method) !== 'cash')->sum('amount'), 2);
+        $cashRefunds = round((float) $refunds->filter(fn($r) => strtolower((string) $r->payment_method) === 'cash')->sum('amount'), 2);
+        $onlineRefunds = round((float) $refunds->filter(fn($r) => strtolower((string) $r->payment_method) !== 'cash')->sum('amount'), 2);
+
+        $cashCollected = round($grossCash - $cashRefunds, 2);
+        $onlineCollected = round($grossOnline - $onlineRefunds, 2);
+        $totalRefunds = round($cashRefunds + $onlineRefunds, 2);
+        $netCollections = round(($grossCash + $grossOnline) - $totalRefunds, 2);
+        $totalExpenses = round((float) Expense::sum('amount'), 2);
+
+        // Net operating cash flow (Collections minus Expenses — not accrual Net Profit)
+        $netCashFlow = round($netCollections - $totalExpenses, 2);
+        $netProfit = $netCashFlow; // backward-compatible alias for view
+
+        // Monthly collections grouped by actual Payment/Refund transaction date in lab timezone
+        $monthlyBuckets = [];
+        foreach ($completedPayments as $p) {
+            $m = $p->created_at
+                ? $p->created_at->copy()->timezone($tz)->format('Y-m')
+                : ($p->payment_date?->format('Y-m') ?? '');
+            if ($m !== '') {
+                $monthlyBuckets[$m] = ($monthlyBuckets[$m] ?? 0.0) + (float) $p->amount;
+            }
+        }
+        foreach ($refunds as $r) {
+            $m = $r->created_at
+                ? $r->created_at->copy()->timezone($tz)->format('Y-m')
+                : ($r->refund_date?->format('Y-m') ?? '');
+            if ($m !== '') {
+                $monthlyBuckets[$m] = ($monthlyBuckets[$m] ?? 0.0) - (float) $r->amount;
+            }
+        }
+        ksort($monthlyBuckets);
+
+        $monthlyCollections = collect($monthlyBuckets)->map(function ($total, $month) {
+            return (object) [
+                'month' => $month,
+                'total' => round($total, 2),
+            ];
+        })->values();
+
+        return view('reports.analytics_revenue', compact(
+            'accruedBilling',
+            'cashCollected',
+            'onlineCollected',
+            'totalRefunds',
+            'netCollections',
+            'totalDues',
+            'totalExpenses',
+            'netCashFlow',
+            'netProfit',
+            'monthlyCollections'
+        ));
     }
 }
