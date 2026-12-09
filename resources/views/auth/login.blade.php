@@ -404,9 +404,9 @@
                         </button>
                     </div>
                 @endif
-                @if(session('success'))
+                @if(session('success') || session('status'))
                     <div class="alert alert-success alert-dismissible fade show text-left small" role="alert">
-                        <i class="fas fa-check-circle mr-1"></i> {{ session('success') }}
+                        <i class="fas fa-check-circle mr-1"></i> {{ session('success') ?? session('status') }}
                         <button type="button" class="close" data-dismiss="alert" aria-label="Close" style="padding: .5rem 1rem;">
                             <span aria-hidden="true">&times;</span>
                         </button>
@@ -447,7 +447,7 @@
                     <div class="form-group text-left mb-4">
                         <div class="d-flex justify-content-between">
                             <label for="passwordInput">Password</label>
-                            <a href="#" class="forgot-link" id="forgotPasswordLink">Forgot Password?</a>
+                            <a href="{{ route('password.request') }}" class="forgot-link" id="forgotPasswordLink">Forgot Password?</a>
                         </div>
                         <div class="input-group">
                             <div class="input-group-prepend">
@@ -712,27 +712,6 @@
         const btn = document.getElementById('submitBtn');
         btn.innerHTML = '<i class="fas fa-circle-notch fa-spin mr-2"></i> Signing in...';
         btn.disabled = true;
-    });
-
-    // Import SweetAlert2 dynamically for the login page forgot password dialog
-    const swalScript = document.createElement('script');
-    swalScript.src = "https://cdn.jsdelivr.net/npm/sweetalert2@11";
-    document.body.appendChild(swalScript);
-
-    document.getElementById('forgotPasswordLink').addEventListener('click', function (e) {
-        e.preventDefault();
-        Swal.fire({
-            title: 'Forgot Password?',
-            html: '<p class="text-muted small">For security and audit tracking, password resets must be processed by a supervisor.</p>' +
-                  '<p class="mb-2 font-weight-bold">Please contact the diagnostic lab administrator:</p>' +
-                  '<p class="mb-1"><i class="fas fa-envelope text-primary mr-2"></i> {{ \App\Models\Setting::get("lab_email", "contact@baraklab.com") }}</p>' +
-                  '<p><i class="fas fa-phone text-success mr-2"></i> {{ \App\Models\Setting::get("lab_phone", "+91 98765 43210") }}</p>',
-            icon: 'info',
-            confirmButtonText: 'Close',
-            confirmButtonColor: '#0066cc',
-            background: '#0f172a',
-            color: '#ffffff'
-        });
     });
 </script>
 
