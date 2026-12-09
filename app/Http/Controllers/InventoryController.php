@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\InventoryItemsExport;
+use App\Exports\PurchasesExport;
 use App\Models\Department;
 use App\Models\DocumentSequence;
 use App\Models\InAppNotification;
@@ -15,10 +16,13 @@ use App\Models\Setting;
 use App\Models\StockConsumption;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\PaymentService;
+use App\Support\DateRangeFilter;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
@@ -309,30 +313,247 @@ class InventoryController extends Controller
         return app(StockMonitoringController::class)->index($request);
     }
 
+    protected function buildFilteredPurchaseQuery(Request $request): array
+    {
+        $search = trim((string) $request->input('search', ''));
+        $supplierId = $request->input('supplier_id', 'all');
+        $categoryId = $request->input('category_id', 'all');
+        $itemId = $request->integer('item');
+
+        $dateRangeInput = $request->input('date_range', DateRangeFilter::DEFAULT_PRESET);
+        $dateFromInput = $request->input('date_from');
+        $dateToInput = $request->input('date_to');
+        $resolvedDate = DateRangeFilter::resolve($dateRangeInput, $dateFromInput, $dateToInput);
+
+        $query = Purchase::with(['supplier', 'creator'])->withCount('items');
+
+        if (! empty($resolvedDate['date_from'])) {
+            $query->whereDate('purchase_date', '>=', $resolvedDate['date_from']);
+        }
+        if (! empty($resolvedDate['date_to'])) {
+            $query->whereDate('purchase_date', '<=', $resolvedDate['date_to']);
+        }
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('purchase_number', 'like', "%{$search}%")
+                    ->orWhere('invoice_number', 'like', "%{$search}%")
+                    ->orWhereHas('supplier', fn ($sq) => $sq->where('name', 'like', "%{$search}%"))
+                    ->orWhereHas('items.inventoryItem', fn ($iq) => $iq->where('name', 'like', "%{$search}%")->orWhere('item_code', 'like', "%{$search}%"));
+            });
+        }
+
+        if ($supplierId && $supplierId !== 'all') {
+            $query->where('supplier_id', (int) $supplierId);
+        }
+
+        if ($categoryId && $categoryId !== 'all') {
+            $query->whereHas('items.inventoryItem', fn ($iq) => $iq->where('inventory_category_id', (int) $categoryId));
+        }
+
+        if ($itemId) {
+            $query->whereHas('items', fn ($iq) => $iq->where('inventory_item_id', $itemId));
+        }
+
+        $allowedSorts = ['purchase_date', 'purchase_number', 'total_cost', 'created_at'];
+        $sortBy = in_array($request->input('sort_by'), $allowedSorts, true) ? $request->input('sort_by') : 'purchase_date';
+        $sortDir = $request->input('sort_dir') === 'asc' ? 'asc' : 'desc';
+
+        $filters = [
+            'search' => $search,
+            'supplier_id' => $supplierId,
+            'category_id' => $categoryId,
+            'item' => $itemId,
+            'date_range' => $resolvedDate['preset'],
+            'date_from' => $resolvedDate['date_from'],
+            'date_to' => $resolvedDate['date_to'],
+            'resolved_date' => $resolvedDate,
+        ];
+
+        return [$query, $filters, $sortBy, $sortDir];
+    }
+
+    protected function computePurchaseKpis($filteredQuery, array $filters): array
+    {
+        $totalPurchases = (int) (clone $filteredQuery)->count();
+        $suppliersWithPurchases = (int) (clone $filteredQuery)->distinct('supplier_id')->count('supplier_id');
+
+        $purchaseIdsSub = (clone $filteredQuery)->select('id');
+        $isCategoryFiltered = ($filters['category_id'] ?? 'all') !== 'all';
+
+        $itemsSub = PurchaseItem::whereIn('purchase_id', $purchaseIdsSub);
+        if ($isCategoryFiltered) {
+            $catId = (int) $filters['category_id'];
+            $itemsSub->whereHas('inventoryItem', fn ($iq) => $iq->where('inventory_category_id', $catId));
+        }
+
+        $distinctItemsReceived = (int) (clone $itemsSub)->distinct('inventory_item_id')->count('inventory_item_id');
+
+        // Category-filtered purchase value represents matching category line items;
+        // otherwise it represents complete purchase header totals without join duplication.
+        $totalPurchaseValue = $isCategoryFiltered
+            ? round((float) (clone $itemsSub)->sum('total_cost'), 2)
+            : round((float) (clone $filteredQuery)->sum('total_cost'), 2);
+
+        return [
+            'totalPurchases' => $totalPurchases,
+            'totalPurchaseValue' => $totalPurchaseValue,
+            'distinctItemsReceived' => $distinctItemsReceived,
+            'suppliersWithPurchases' => $suppliersWithPurchases,
+            'isCategoryFiltered' => $isCategoryFiltered,
+        ];
+    }
+
+    protected function buildPurchaseFilterSummary(array $filters): string
+    {
+        $parts = [DateRangeFilter::summaryLabel($filters['resolved_date'])];
+        if (($filters['supplier_id'] ?? 'all') !== 'all') {
+            $sup = Supplier::find((int) $filters['supplier_id']);
+            $parts[] = 'Supplier: ' . ($sup?->name ?? $filters['supplier_id']);
+        }
+        if (($filters['category_id'] ?? 'all') !== 'all') {
+            $cat = InventoryCategory::find((int) $filters['category_id']);
+            $parts[] = 'Category: ' . ($cat?->name ?? $filters['category_id']);
+        }
+        if (! empty($filters['search'])) {
+            $parts[] = 'Search: "' . $filters['search'] . '"';
+        }
+
+        return implode(' | ', $parts);
+    }
+
     public function purchaseIndex(Request $request)
     {
         $this->authorize('inventory.purchase');
-        $perPage = (int) $request->input('per_page', 15);
-        if (! in_array($perPage, [15, 25, 50, 100])) {
-            $perPage = 15;
-        }
-        $purchases = Purchase::with(['supplier', 'creator'])->when($request->integer('item'), function ($query, $itemId) {
-            $query->whereHas('items', fn ($items) => $items->where('inventory_item_id', $itemId));
-        })->latest()->paginate($perPage)->withQueryString();
-        $suppliers = Supplier::where('is_active', true)->get();
-        $items = InventoryItem::where('is_active', true)->get();
 
-        return view('inventory.purchases_list', compact('purchases', 'suppliers', 'items'));
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredPurchaseQuery($request);
+        $kpis = $this->computePurchaseKpis($query, $filters);
+        $perPage = $this->perPage($request);
+
+        $purchases = $query->orderBy($sortBy, $sortDir)
+            ->orderBy('id', $sortDir)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        if ($request->ajax() || $request->input('ajax') == 1) {
+            return response()->json([
+                'html' => view('inventory.partials.purchases_table', compact('purchases', 'sortBy', 'sortDir'))->render(),
+                'kpis' => $kpis,
+                'totalCount' => $purchases->total(),
+            ]);
+        }
+
+        $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
+        $categories = InventoryCategory::where('is_active', true)->orderBy('name')->get();
+        $items = InventoryItem::where('is_active', true)->orderBy('name')->get();
+
+        return view('inventory.purchases_list', compact(
+            'purchases',
+            'suppliers',
+            'categories',
+            'items',
+            'kpis',
+            'filters',
+            'perPage',
+            'sortBy',
+            'sortDir'
+        ));
+    }
+
+    public function purchaseDetails(Request $request, $id)
+    {
+        $this->authorize('inventory.purchase');
+
+        $purchase = Purchase::with(['supplier', 'creator', 'items.inventoryItem'])->findOrFail($id);
+
+        return response()->json([
+            'id' => $purchase->id,
+            'purchase_number' => $purchase->purchase_number,
+            'purchase_date' => $purchase->purchase_date?->format('d M Y') ?? '—',
+            'supplier' => $purchase->supplier?->name ?? '—',
+            'invoice_number' => $purchase->invoice_number ?: '—',
+            'recorded_by' => $purchase->creator?->name ?? 'System',
+            'total_cost' => round((float) $purchase->total_cost, 2),
+            'print_url' => route('inventory.purchases.pdf', $purchase->id),
+            'download_url' => route('inventory.purchases.pdf', [$purchase->id, 'download' => 1]),
+            'items' => $purchase->items->map(fn ($it) => [
+                'item_name' => $it->inventoryItem?->name ?? '—',
+                'item_code' => $it->inventoryItem?->item_code ?? '—',
+                'unit' => $it->inventoryItem?->unit ?? '',
+                'batch_number' => $it->batch_number,
+                'expiry_date' => $it->expiry_date?->format('d M Y') ?? '—',
+                'quantity' => (int) $it->quantity,
+                'unit_cost' => round((float) $it->unit_cost, 2),
+                'total_cost' => round((float) $it->total_cost, 2),
+            ])->values(),
+        ]);
+    }
+
+    public function purchasePrintPdf(Request $request, $id)
+    {
+        $this->authorize('inventory.purchase');
+
+        $purchase = Purchase::with(['supplier', 'creator', 'items.inventoryItem'])->findOrFail($id);
+        $pdf = Pdf::loadView('inventory.exports.purchase_record_pdf', compact('purchase'))->setPaper('a4', 'portrait');
+        $filename = "Purchase-{$purchase->purchase_number}.pdf";
+
+        if ($request->boolean('download')) {
+            return $pdf->download($filename);
+        }
+
+        return $pdf->stream($filename);
+    }
+
+    public function purchaseExportPdf(Request $request)
+    {
+        $this->authorize('inventory.purchase');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredPurchaseQuery($request);
+        $kpis = $this->computePurchaseKpis($query, $filters);
+        $purchases = $query->orderBy($sortBy, $sortDir)->orderBy('id', $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildPurchaseFilterSummary($filters);
+
+        $pdf = Pdf::loadView('inventory.exports.purchases_pdf', compact(
+            'purchases',
+            'kpis',
+            'labName',
+            'exportDate',
+            'filterSummary'
+        ))->setPaper('a4', 'landscape');
+
+        return $pdf->download('Purchase_Orders_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.pdf');
+    }
+
+    public function purchaseExportExcel(Request $request)
+    {
+        $this->authorize('inventory.purchase');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredPurchaseQuery($request);
+        $kpis = $this->computePurchaseKpis($query, $filters);
+        $purchases = $query->orderBy($sortBy, $sortDir)->orderBy('id', $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildPurchaseFilterSummary($filters);
+
+        return Excel::download(
+            new PurchasesExport($purchases, $kpis, $labName, $exportDate, '₹', $filterSummary),
+            'Purchase_Orders_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.xlsx'
+        );
     }
 
     public function purchaseStore(Request $request)
     {
         $this->authorize('inventory.purchase');
 
-        $request->validate([
+        $validated = $request->validate([
             'supplier_id' => 'required|exists:suppliers,id',
             'invoice_number' => 'nullable|string|max:100',
             'purchase_date' => 'required|date',
+            'idempotency_key' => 'nullable|string|max:100',
             'items' => 'required|array|min:1',
             'items.*.inventory_item_id' => 'required|exists:inventory_items,id',
             'items.*.batch_number' => 'required|string|max:50',
@@ -341,64 +562,96 @@ class InventoryController extends Controller
             'items.*.unit_cost' => 'required|numeric|min:0.01',
         ]);
 
-        DB::transaction(function () use ($request) {
+        // Duplicate supplier invoice detection (non-blocking warning)
+        $invoiceNumber = trim((string) ($validated['invoice_number'] ?? ''));
+        if ($invoiceNumber !== '' && ! $request->boolean('confirm_duplicate')) {
+            $dupInvoice = Purchase::where('supplier_id', $validated['supplier_id'])
+                ->whereRaw('LOWER(TRIM(invoice_number)) = ?', [mb_strtolower($invoiceNumber)])
+                ->first();
+
+            if ($dupInvoice && ($request->expectsJson() || $request->ajax())) {
+                return response()->json([
+                    'duplicate_warning' => true,
+                    'message' => "Invoice \"{$dupInvoice->invoice_number}\" was already recorded on {$dupInvoice->purchase_number}.",
+                ], 409);
+            }
+        }
+
+        // Idempotency protection against concurrent double submissions
+        $idemKey = trim((string) ($validated['idempotency_key'] ?? ''));
+        if ($idemKey !== '' && ! Cache::add('purchase_idem:' . Auth::id() . ':' . $idemKey, 1, 60)) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['message' => 'Duplicate purchase submission detected.'], 409);
+            }
+            return redirect()->route('inventory.purchases.index')->with('error', 'Duplicate purchase submission detected.');
+        }
+
+        $purchase = DB::transaction(function () use ($validated, $invoiceNumber) {
             $purchaseNumber = DocumentSequence::generateNext('purchase', 'PUR');
 
-            $totalCost = 0;
-            foreach ($request->items as $itemData) {
-                $totalCost += ($itemData['quantity'] * $itemData['unit_cost']);
+            $totalCost = 0.0;
+            foreach ($validated['items'] as $itemData) {
+                $totalCost = round($totalCost + round((int) $itemData['quantity'] * (float) $itemData['unit_cost'], 2), 2);
             }
 
             $purchase = Purchase::create([
                 'purchase_number' => $purchaseNumber,
-                'supplier_id' => $request->supplier_id,
-                'invoice_number' => $request->invoice_number,
-                'purchase_date' => $request->purchase_date,
+                'supplier_id' => $validated['supplier_id'],
+                'invoice_number' => $invoiceNumber !== '' ? $invoiceNumber : null,
+                'purchase_date' => $validated['purchase_date'],
                 'total_cost' => $totalCost,
                 'created_by' => Auth::id(),
             ]);
 
-            foreach ($request->items as $itemData) {
+            foreach ($validated['items'] as $itemData) {
                 InventoryItem::whereKey($itemData['inventory_item_id'])->lockForUpdate()->firstOrFail();
-                $totalItemCost = $itemData['quantity'] * $itemData['unit_cost'];
+                $qty = (int) $itemData['quantity'];
+                $unitCost = round((float) $itemData['unit_cost'], 2);
+                $totalItemCost = round($qty * $unitCost, 2);
 
                 PurchaseItem::create([
                     'purchase_id' => $purchase->id,
                     'inventory_item_id' => $itemData['inventory_item_id'],
-                    'batch_number' => $itemData['batch_number'],
+                    'batch_number' => trim($itemData['batch_number']),
                     'expiry_date' => $itemData['expiry_date'],
-                    'quantity' => $itemData['quantity'],
-                    'unit_cost' => $itemData['unit_cost'],
+                    'quantity' => $qty,
+                    'unit_cost' => $unitCost,
                     'total_cost' => $totalItemCost,
                 ]);
 
                 // Increment Batch quantity or create new batch
                 $batch = InventoryBatch::where('inventory_item_id', $itemData['inventory_item_id'])
-                    ->where('batch_number', $itemData['batch_number'])
+                    ->where('batch_number', trim($itemData['batch_number']))
                     ->lockForUpdate()->first();
 
                 if ($batch) {
-                    $batch->quantity += $itemData['quantity'];
+                    $batch->quantity += $qty;
                     $batch->save();
                 } else {
                     InventoryBatch::create([
                         'inventory_item_id' => $itemData['inventory_item_id'],
-                        'batch_number' => $itemData['batch_number'],
+                        'batch_number' => trim($itemData['batch_number']),
                         'expiry_date' => $itemData['expiry_date'],
-                        'quantity' => $itemData['quantity'],
-                        'cost' => $itemData['unit_cost'],
-                        'supplier_id' => $request->supplier_id,
-                        'purchase_date' => $request->purchase_date,
+                        'quantity' => $qty,
+                        'cost' => $unitCost,
+                        'supplier_id' => $validated['supplier_id'],
+                        'purchase_date' => $validated['purchase_date'],
                     ]);
                 }
             }
             if (function_exists('activity')) {
-                activity('inventory')->performedOn($purchase)->causedBy(Auth::user())->log('Received purchase stock '.$purchase->purchase_number);
+                activity('inventory')->performedOn($purchase)->causedBy(Auth::user())->log('Received purchase stock ' . $purchase->purchase_number);
             }
+
+            return $purchase;
         });
 
-        if ($request->expectsJson()) {
-            return response()->json(['message' => 'Purchase order and stock received successfully.']);
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Purchase order and stock received successfully (' . $purchase->purchase_number . ').',
+                'purchase' => $purchase,
+            ]);
         }
 
         return redirect()->route('inventory.purchases.index')->with('success', 'Purchase order and stock received successfully.');

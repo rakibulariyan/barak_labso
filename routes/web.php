@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
 
@@ -12,6 +13,11 @@ Route::middleware('guest')->group(function () {
     
     Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [LoginController::class, 'login']);
+
+    Route::get('/forgot-password', [PasswordResetController::class, 'showLinkRequestForm'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLinkEmail'])->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
 });
 
 // Public Employee ID Card Verification Route
@@ -126,6 +132,10 @@ Route::middleware('auth')->group(function () {
     Route::delete('/inventory/items/{id}', [\App\Http\Controllers\InventoryController::class, 'itemDestroy'])->name('inventory.items.destroy');
     Route::get('/inventory/stock', [\App\Http\Controllers\InventoryController::class, 'stockIndex'])->name('inventory.stock.index');
     Route::get('/inventory/purchases', [\App\Http\Controllers\InventoryController::class, 'purchaseIndex'])->name('inventory.purchases.index');
+    Route::get('/inventory/purchases/export/pdf', [\App\Http\Controllers\InventoryController::class, 'purchaseExportPdf'])->name('inventory.purchases.export.pdf');
+    Route::get('/inventory/purchases/export/excel', [\App\Http\Controllers\InventoryController::class, 'purchaseExportExcel'])->name('inventory.purchases.export.excel');
+    Route::get('/inventory/purchases/{id}/details', [\App\Http\Controllers\InventoryController::class, 'purchaseDetails'])->name('inventory.purchases.details');
+    Route::get('/inventory/purchases/{id}/pdf', [\App\Http\Controllers\InventoryController::class, 'purchasePrintPdf'])->name('inventory.purchases.pdf');
     Route::post('/inventory/purchases', [\App\Http\Controllers\InventoryController::class, 'purchaseStore'])->name('inventory.purchases.store');
     Route::post('/inventory/suppliers/quick-add', [\App\Http\Controllers\InventoryController::class, 'quickAddSupplier'])->name('inventory.suppliers.quick-add');
     Route::get('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionIndex'])->name('inventory.consumptions.index');
