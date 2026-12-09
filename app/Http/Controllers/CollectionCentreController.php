@@ -16,7 +16,7 @@ class CollectionCentreController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('collection_centres.view'), 403);
         [$from, $to] = $this->dates($request);
-        $orders = LabOrder::query()->whereBetween(DB::raw('COALESCE(registered_at, created_at)'), [$from, $to]);
+        $orders = LabOrder::query()->whereBetween(DB::raw('COALESCE(lab_orders.registered_at, lab_orders.created_at)'), [$from, $to]);
         $this->scope($orders);
         $centreId = $request->integer('collection_centre_id') ?: null;
         if ($centreId) { \App\Services\CollectionCentreAccess::assertCentre($centreId); $orders->where('collection_centre_id', $centreId); }
@@ -27,7 +27,9 @@ class CollectionCentreController extends Controller
             'registrations' => (clone $orders)->count(), 'orders' => (clone $orders)->count(),
             'pending' => (clone $orders)->whereNotIn('status', ['released', 'cancelled'])->count(), 'released' => (clone $orders)->where('status', 'released')->count(),
             'billing' => (float) (clone $orders)->sum('net_amount'),
-            'outstanding' => (float) (clone $orders)->join('invoices', 'invoices.lab_order_id', '=', 'lab_orders.id')->sum('invoices.amount_due'),
+            'outstanding' => (float) (clone $orders)
+                ->join('invoices', 'invoices.lab_order_id', '=', 'lab_orders.id')
+                ->sum('invoices.amount_due'),
             'byCentre' => (clone $orders)->select('collection_centre_id', DB::raw('count(*) as total'))->groupBy('collection_centre_id')->with('collectionCentre')->get(),
         ]);
     }

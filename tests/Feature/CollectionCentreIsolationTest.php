@@ -7,6 +7,8 @@ use App\Models\Invoice;
 use App\Models\LabOrder;
 use App\Models\Patient;
 use App\Models\Payment;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
@@ -51,5 +53,22 @@ class CollectionCentreIsolationTest extends TestCase
         $response = $this->withoutMiddleware()->post(route('login'), ['employee_id' => $user->employee_id, 'password' => 'password']);
         $response->assertStatus(302);
         $this->assertGuest();
+    }
+
+    public function test_collection_centre_dashboard_renders_with_joined_invoice_data(): void
+    {
+        $permission = Permission::firstOrCreate(['slug' => 'collection_centres.view'], ['name' => 'View collection centres']);
+        $role = Role::firstOrCreate(['slug' => 'cc-dashboard-test'], ['name' => 'CC dashboard test']);
+        $role->permissions()->syncWithoutDetaching([$permission->id]);
+        $admin = User::factory()->create(['status' => 'active']);
+        $admin->roles()->attach($role->id);
+        $centre = CollectionCentre::create(['name' => 'Dashboard Audit Centre', 'is_active' => true]);
+        $patient = Patient::create(['patient_id' => 'CC-DASH-' . uniqid(), 'name' => 'Dashboard Patient', 'gender' => 'male', 'mobile' => '9000000003', 'is_active' => true, 'registered_by' => $admin->id]);
+        $order = LabOrder::create(['order_number' => 'CC-DASH-' . uniqid(), 'patient_id' => $patient->id, 'collection_centre_id' => $centre->id, 'registered_at' => now(), 'status' => 'pending', 'total_amount' => 25, 'discount_amount' => 0, 'net_amount' => 25, 'created_by' => $admin->id]);
+        Invoice::create(['invoice_number' => 'CC-DASH-' . uniqid(), 'lab_order_id' => $order->id, 'patient_id' => $patient->id, 'subtotal' => 25, 'total' => 25, 'amount_paid' => 0, 'amount_due' => 25, 'payment_status' => 'pending', 'created_by' => $admin->id]);
+
+        $response = $this->actingAs($admin)->get(route('collection-centres.dashboard'));
+
+        $response->assertOk()->assertSee('Collection Centre Dashboard')->assertSee('Dashboard Audit Centre');
     }
 }
