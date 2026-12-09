@@ -538,50 +538,68 @@ select.form-control {
 }
 
 /* ====================
-   DESKTOP SIDEBAR ANIMATION FIX
+   DESKTOP SIDEBAR & OVERFLOW FIX
    ==================== */
 
-/* Override AdminLTE's sidebar transition for smooth animation */
-@media (min-width: 768px) {
-  /* Force smooth transition for sidebar */
+html,
+body,
+.wrapper {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+.content-wrapper {
+  min-width: 0;
+}
+
+@media (min-width: 992px) {
   .main-sidebar {
-    transition: margin-left 0.3s ease-in-out !important;
-    -webkit-transition: margin-left 0.3s ease-in-out !important;
-    -o-transition: margin-left 0.3s ease-in-out !important;
+    transition: margin-left 0.25s ease-in-out, width 0.25s ease-in-out !important;
   }
-  
-  /* Force smooth transition for content */
+
   .content-wrapper,
+  .main-header,
   .main-footer {
-    transition: margin-left 0.3s ease-in-out !important;
-    -webkit-transition: margin-left 0.3s ease-in-out !important;
-    -o-transition: margin-left 0.3s ease-in-out !important;
+    transition: margin-left 0.25s ease-in-out !important;
   }
-  
-  /* When sidebar is collapsed */
-  .sidebar-collapse .main-sidebar {
+
+  /* Expanded sidebar */
+  body.sidebar-mini:not(.sidebar-collapse) .main-sidebar {
+    width: 250px;
+    margin-left: 0 !important;
+  }
+
+  body.sidebar-mini:not(.sidebar-collapse) .content-wrapper,
+  body.sidebar-mini:not(.sidebar-collapse) .main-header,
+  body.sidebar-mini:not(.sidebar-collapse) .main-footer {
+    margin-left: 250px !important;
+    width: auto !important;
+  }
+
+  /* Collapsed mini-sidebar: prevent overlap with dashboard content */
+  body.sidebar-mini.sidebar-collapse .main-sidebar {
+    width: 4.6rem;
+    margin-left: 0 !important;
+  }
+
+  body.sidebar-mini.sidebar-collapse .content-wrapper,
+  body.sidebar-mini.sidebar-collapse .main-header,
+  body.sidebar-mini.sidebar-collapse .main-footer {
+    margin-left: 4.6rem !important;
+    width: auto !important;
+  }
+}
+
+@media (max-width: 991.98px) {
+  body:not(.sidebar-open) .main-sidebar {
     margin-left: -250px !important;
   }
-  
-  .sidebar-collapse .content-wrapper,
-  .sidebar-collapse .main-footer {
+
+  .content-wrapper,
+  .main-header,
+  .main-footer {
     margin-left: 0 !important;
-  }
-  
-  /* When sidebar is expanded */
-  .main-sidebar:not(.sidebar-collapse) {
-    margin-left: 0 !important;
-  }
-  
-  /* Make content responsive when sidebar is collapsed */
-  .sidebar-collapse .content-wrapper {
     width: 100% !important;
-    margin-left: 0 !important;
-  }
-  
-  .sidebar-collapse .main-footer {
-    width: 100% !important;
-    margin-left: 0 !important;
   }
 }
 
@@ -1806,6 +1824,221 @@ body:not(.layout-footer-fixed) .re-sticky-toolbar {
     bottom: 52px;
   }
 }
+
+/* ====================
+   HEALTHCARE SAAS DASHBOARD COMPONENTS
+   ==================== */
+
+.saas-kpi-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 13px;
+  padding: 18px 20px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  color: #0f172a;
+}
+
+.saas-kpi-card:hover,
+.saas-kpi-card:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+  outline: none;
+}
+
+.saas-kpi-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.saas-kpi-value {
+  font-size: 1.85rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.saas-kpi-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+}
+
+.saas-kpi-meta {
+  font-size: 0.76rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.saas-kpi-arrow {
+  font-size: 0.75rem;
+  opacity: 0.65;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.saas-kpi-card:hover .saas-kpi-arrow {
+  transform: translateX(3px);
+  opacity: 1;
+}
+
+.saas-kpi-blue {
+  background: linear-gradient(145deg, #eff6ff 0%, #ffffff 100%);
+  border-color: #bfdbfe;
+}
+.saas-kpi-blue:hover { border-color: #2563eb; }
+.saas-kpi-blue .saas-kpi-icon-box { background-color: #2563eb; }
+.saas-kpi-blue .saas-kpi-arrow { color: #2563eb; }
+
+.saas-kpi-purple {
+  background: linear-gradient(145deg, #f5f3ff 0%, #ffffff 100%);
+  border-color: #ddd6fe;
+}
+.saas-kpi-purple:hover { border-color: #7c3aed; }
+.saas-kpi-purple .saas-kpi-icon-box { background-color: #7c3aed; }
+.saas-kpi-purple .saas-kpi-arrow { color: #7c3aed; }
+
+.saas-kpi-emerald {
+  background: linear-gradient(145deg, #ecfdf5 0%, #ffffff 100%);
+  border-color: #a7f3d0;
+}
+.saas-kpi-emerald:hover { border-color: #059669; }
+.saas-kpi-emerald .saas-kpi-icon-box { background-color: #059669; }
+.saas-kpi-emerald .saas-kpi-arrow { color: #059669; }
+
+.saas-kpi-orange {
+  background: linear-gradient(145deg, #fff7ed 0%, #ffffff 100%);
+  border-color: #fed7aa;
+}
+.saas-kpi-orange:hover { border-color: #ea580c; }
+.saas-kpi-orange .saas-kpi-icon-box { background-color: #ea580c; }
+.saas-kpi-orange .saas-kpi-arrow { color: #ea580c; }
+
+/* Quick Actions Tiles */
+.saas-quick-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  color: #0f172a;
+}
+
+.saas-quick-tile:hover,
+.saas-quick-tile:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+  outline: none;
+}
+
+.saas-quick-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  color: #ffffff;
+  margin-bottom: 10px;
+}
+
+.saas-quick-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.saas-quick-desc {
+  font-size: 0.74rem;
+  color: #64748b;
+  margin-top: 3px;
+  line-height: 1.3;
+}
+
+.saas-tile-blue .saas-quick-icon { background-color: #2563eb; }
+.saas-tile-blue:hover { border-color: #2563eb; background-color: #eff6ff; }
+.saas-tile-purple .saas-quick-icon { background-color: #7c3aed; }
+.saas-tile-purple:hover { border-color: #7c3aed; background-color: #f5f3ff; }
+.saas-tile-emerald .saas-quick-icon { background-color: #059669; }
+.saas-tile-emerald:hover { border-color: #059669; background-color: #ecfdf5; }
+.saas-tile-cyan .saas-quick-icon { background-color: #0891b2; }
+.saas-tile-cyan:hover { border-color: #0891b2; background-color: #ecfeff; }
+.saas-tile-amber .saas-quick-icon { background-color: #d97706; }
+.saas-tile-amber:hover { border-color: #d97706; background-color: #fffbeb; }
+.saas-tile-slate .saas-quick-icon { background-color: #475569; }
+.saas-tile-slate:hover { border-color: #475569; background-color: #f8fafc; }
+
+/* Semantic Workflow & Status Cards */
+.saas-workflow-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 11px;
+  padding: 13px 15px;
+  border: 1px solid #e2e8f0;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  color: #0f172a;
+}
+.saas-workflow-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+.saas-wf-purple { background: #f5f3ff; border-color: #ddd6fe; }
+.saas-wf-amber { background: #fffbeb; border-color: #fde68a; }
+.saas-wf-cyan { background: #ecfeff; border-color: #a5f3fc; }
+.saas-wf-green { background: #ecfdf5; border-color: #a7f3d0; }
+.saas-wf-neutral { background: #f8fafc; border-color: #e2e8f0; }
+
+.saas-wf-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767.98px) {
+  .saas-kpi-card {
+    padding: 14px 15px;
+  }
+  .saas-kpi-value {
+    font-size: 1.45rem;
+  }
+  .saas-kpi-icon-box {
+    width: 38px;
+    height: 38px;
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 375px) {
+  .saas-kpi-value {
+    font-size: 1.25rem;
+  }
+}
+
 
 
 

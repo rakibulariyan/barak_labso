@@ -21,11 +21,11 @@
 
 <div class="lis-directory" id="labDashboardRoot">
     <!-- Dashboard Header Bar -->
-    <div class="card border-0 shadow-sm mb-3" style="border-radius: 10px;">
+    <div class="card border-0 shadow-sm mb-3" style="border-radius: 12px;">
         <div class="card-body py-2 px-3">
             <div class="d-flex flex-wrap justify-content-between align-items-center" style="gap: 10px;">
                 <div>
-                    <div class="font-weight-bold text-dark" style="font-size: 0.95rem;">
+                    <div class="font-weight-bold text-dark" style="font-size: 0.96rem;">
                         <i class="fas fa-hospital-alt text-primary mr-1" aria-hidden="true"></i> {{ $labName }}
                     </div>
                     <div class="small text-muted">
@@ -56,161 +56,207 @@
         </div>
     </div>
 
-    <!-- 1. Primary KPI Cards -->
+    <!-- 1. Colorful Primary KPI Statboxes -->
     <div class="row mb-3">
         @if($caps['patients'])
-            <div class="col-6 col-md-3 mb-2 mb-md-0">
-                <a href="{{ route('patients.index', ['date_range' => $dateInfo['preset'], 'date_from' => $dateInfo['date_from'], 'date_to' => $dateInfo['date_to']]) }}"
-                   class="lis-kpi-card h-100 text-decoration-none js-dash-link" data-base-href="{{ route('patients.index') }}">
-                    <div>
-                        <div class="lis-kpi-label">New Patients</div>
-                        <div class="lis-kpi-value" id="kpiNewPatients">{{ number_format($kpis['newPatients']) }}</div>
-                        <div class="lis-subtext mt-1">
-                            <span class="js-dash-period-label">{{ $dateInfo['label'] }}</span>
-                            <span id="kpiNewPatientsDelta" class="ml-1"></span>
-                        </div>
-                    </div>
-                    <div class="lis-kpi-icon lis-kpi-primary" aria-hidden="true"><i class="fas fa-user-plus"></i></div>
-                </a>
+            <div class="col-12 col-sm-6 col-xl-3 mb-2 mb-xl-0">
+                <x-dashboard_kpi_card
+                    title="New Patients"
+                    :value="number_format($kpis['newPatients'])"
+                    value-id="kpiNewPatients"
+                    delta-id="kpiNewPatientsDelta"
+                    :period-label="$dateInfo['label']"
+                    icon="fas fa-user-plus"
+                    scheme="blue"
+                    :href="route('patients.index', ['date_range' => $dateInfo['preset'], 'date_from' => $dateInfo['date_from'], 'date_to' => $dateInfo['date_to']])"
+                    :base-href="route('patients.index')" />
             </div>
         @endif
 
         @if($caps['orders'])
-            <div class="col-6 col-md-3 mb-2 mb-md-0">
-                <a href="{{ route('orders.index', ['date_range' => $dateInfo['preset'], 'date_from' => $dateInfo['date_from'], 'date_to' => $dateInfo['date_to']]) }}"
-                   class="lis-kpi-card h-100 text-decoration-none js-dash-link" data-base-href="{{ route('orders.index') }}">
-                    <div>
-                        <div class="lis-kpi-label">Test Requests</div>
-                        <div class="lis-kpi-value" id="kpiTestRequests">{{ number_format($kpis['testRequests']) }}</div>
-                        <div class="lis-subtext mt-1">
-                            <span class="js-dash-period-label">{{ $dateInfo['label'] }}</span>
-                            <span id="kpiTestRequestsDelta" class="ml-1"></span>
-                        </div>
-                    </div>
-                    <div class="lis-kpi-icon lis-kpi-info" aria-hidden="true"><i class="fas fa-vials"></i></div>
-                </a>
+            <div class="col-12 col-sm-6 col-xl-3 mb-2 mb-xl-0">
+                <x-dashboard_kpi_card
+                    title="Test Requests"
+                    :value="number_format($kpis['testRequests'])"
+                    value-id="kpiTestRequests"
+                    delta-id="kpiTestRequestsDelta"
+                    :period-label="$dateInfo['label']"
+                    icon="fas fa-vials"
+                    scheme="purple"
+                    :href="route('orders.index', ['date_range' => $dateInfo['preset'], 'date_from' => $dateInfo['date_from'], 'date_to' => $dateInfo['date_to']])"
+                    :base-href="route('orders.index')" />
             </div>
         @endif
 
         @if($caps['billing'])
-            <div class="col-6 col-md-3">
-                <a href="{{ route('payments.index', ['date_range' => $dateInfo['preset'], 'date_from' => $dateInfo['date_from'], 'date_to' => $dateInfo['date_to']]) }}"
-                   class="lis-kpi-card h-100 text-decoration-none js-dash-link" data-base-href="{{ route('payments.index') }}">
-                    <div>
-                        <div class="lis-kpi-label">Net Collection</div>
-                        <div class="lis-kpi-value text-success" id="kpiNetCollection">₹{{ number_format($kpis['netCollection'], 2) }}</div>
-                        <div class="lis-subtext mt-1">
-                            <span class="js-dash-period-label">{{ $dateInfo['label'] }}</span>
-                            <span id="kpiNetCollectionDelta" class="ml-1"></span>
-                        </div>
-                    </div>
-                    <div class="lis-kpi-icon lis-kpi-success" aria-hidden="true"><i class="fas fa-rupee-sign"></i></div>
-                </a>
+            <div class="col-12 col-sm-6 col-xl-3 mb-2 mb-sm-0">
+                <x-dashboard_kpi_card
+                    title="Net Collection"
+                    :value="'₹' . number_format($kpis['netCollection'], 2)"
+                    value-id="kpiNetCollection"
+                    delta-id="kpiNetCollectionDelta"
+                    :period-label="$dateInfo['label']"
+                    icon="fas fa-rupee-sign"
+                    scheme="emerald"
+                    :href="route('payments.index', ['date_range' => $dateInfo['preset'], 'date_from' => $dateInfo['date_from'], 'date_to' => $dateInfo['date_to']])"
+                    :base-href="route('payments.index')" />
             </div>
         @endif
 
         @if($caps['expenses'])
-            <div class="col-6 col-md-3">
-                <a href="{{ route('expenses.index') }}" class="lis-kpi-card h-100 text-decoration-none">
-                    <div>
-                        <div class="lis-kpi-label">Total Expenses</div>
-                        <div class="lis-kpi-value text-danger" id="kpiTotalExpenses">₹{{ number_format($kpis['totalExpenses'], 2) }}</div>
-                        <div class="lis-subtext mt-1">
-                            <span class="js-dash-period-label">{{ $dateInfo['label'] }}</span>
-                            <span id="kpiTotalExpensesDelta" class="ml-1"></span>
-                        </div>
-                    </div>
-                    <div class="lis-kpi-icon lis-kpi-danger" aria-hidden="true"><i class="fas fa-receipt"></i></div>
-                </a>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <x-dashboard_kpi_card
+                    title="Total Expenses"
+                    :value="'₹' . number_format($kpis['totalExpenses'], 2)"
+                    value-id="kpiTotalExpenses"
+                    delta-id="kpiTotalExpensesDelta"
+                    :period-label="$dateInfo['label']"
+                    icon="fas fa-receipt"
+                    scheme="orange"
+                    :href="route('expenses.index')" />
             </div>
         @endif
     </div>
 
-    <!-- 2. Quick Actions -->
+    <!-- 2. Full-Width Quick Actions Shortcut Grid -->
     @if($caps['quick_order'] || $caps['quick_patient'] || $caps['quick_collect'] || $caps['quick_results'] || $caps['quick_verify'] || $caps['quick_purchase'])
-        <div class="card border-0 shadow-sm mb-3" style="border-radius: 10px;">
-            <div class="card-body py-2 px-3">
-                <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap: 8px;">
-                    <span class="small font-weight-bold text-muted text-uppercase" style="letter-spacing: 0.6px;">Quick Actions</span>
-                    <div class="d-flex flex-wrap" style="gap: 6px;">
-                        @if($caps['quick_order'])
-                            <a href="{{ route('registration.create') }}" class="btn btn-primary btn-sm font-weight-semibold">
-                                <i class="fas fa-plus-circle mr-1" aria-hidden="true"></i> New Test Request
-                            </a>
-                        @endif
-                        @if($caps['quick_patient'])
-                            <a href="{{ route('patients.create') }}" class="btn btn-outline-primary btn-sm font-weight-semibold">
-                                <i class="fas fa-user-plus mr-1" aria-hidden="true"></i> Register Patient
-                            </a>
-                        @endif
-                        @if($caps['quick_collect'])
-                            <a href="{{ route('invoices.index') }}" class="btn btn-outline-success btn-sm font-weight-semibold">
-                                <i class="fas fa-cash-register mr-1" aria-hidden="true"></i> Collect Payment
-                            </a>
-                        @endif
-                        @if($caps['quick_results'])
-                            <a href="{{ route('results.entry') }}" class="btn btn-outline-info btn-sm font-weight-semibold">
-                                <i class="fas fa-microscope mr-1" aria-hidden="true"></i> Enter Results
-                            </a>
-                        @endif
-                        @if($caps['quick_verify'])
-                            <a href="{{ route('reports.verification') }}" class="btn btn-outline-warning btn-sm font-weight-semibold">
-                                <i class="fas fa-check-double mr-1" aria-hidden="true"></i> Verify Reports
-                            </a>
-                        @endif
-                        @if($caps['quick_purchase'])
-                            <a href="{{ route('inventory.purchases.index') }}" class="btn btn-outline-secondary btn-sm font-weight-semibold">
-                                <i class="fas fa-truck-loading mr-1" aria-hidden="true"></i> Receive Stock
-                            </a>
-                        @endif
+        <div class="mb-3">
+            <div class="small font-weight-bold text-muted text-uppercase mb-2" style="letter-spacing: 0.6px;">
+                <i class="fas fa-bolt text-primary mr-1" aria-hidden="true"></i> Quick Actions
+            </div>
+            <div class="row">
+                @if($caps['quick_order'])
+                    <div class="col-6 col-md-4 col-xl-2 mb-2">
+                        <x-dashboard_quick_action
+                            title="New Test Request"
+                            description="Book lab order & invoice"
+                            icon="fas fa-plus-circle"
+                            scheme="blue"
+                            :href="route('registration.create')" />
                     </div>
-                </div>
+                @endif
+                @if($caps['quick_patient'])
+                    <div class="col-6 col-md-4 col-xl-2 mb-2">
+                        <x-dashboard_quick_action
+                            title="Register Patient"
+                            description="Create patient profile"
+                            icon="fas fa-user-plus"
+                            scheme="purple"
+                            :href="route('patients.create')" />
+                    </div>
+                @endif
+                @if($caps['quick_collect'])
+                    <div class="col-6 col-md-4 col-xl-2 mb-2">
+                        <x-dashboard_quick_action
+                            title="Collect Payment"
+                            description="Settle pending invoices"
+                            icon="fas fa-cash-register"
+                            scheme="emerald"
+                            :href="route('invoices.index')" />
+                    </div>
+                @endif
+                @if($caps['quick_results'])
+                    <div class="col-6 col-md-4 col-xl-2 mb-2">
+                        <x-dashboard_quick_action
+                            title="Enter Results"
+                            description="Rapid bench entry"
+                            icon="fas fa-microscope"
+                            scheme="cyan"
+                            :href="route('results.entry')" />
+                    </div>
+                @endif
+                @if($caps['quick_verify'])
+                    <div class="col-6 col-md-4 col-xl-2 mb-2">
+                        <x-dashboard_quick_action
+                            title="Verify Reports"
+                            description="Review & approve results"
+                            icon="fas fa-check-double"
+                            scheme="amber"
+                            :href="route('reports.verification')" />
+                    </div>
+                @endif
+                @if($caps['quick_purchase'])
+                    <div class="col-6 col-md-4 col-xl-2 mb-2">
+                        <x-dashboard_quick_action
+                            title="Receive Stock"
+                            description="Log supplier purchase"
+                            icon="fas fa-truck-loading"
+                            scheme="slate"
+                            :href="route('inventory.purchases.index')" />
+                    </div>
+                @endif
             </div>
         </div>
     @endif
 
-    <!-- 3. Laboratory Workflow Overview -->
+    <!-- 3. Laboratory Workflow Statboxes -->
     @if($workflow)
-        <div class="card border-0 shadow-sm mb-3" style="border-radius: 10px;">
-            <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+        <div class="card border-0 shadow-sm mb-3" style="border-radius: 12px;">
+            <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center" style="gap: 6px;">
                 <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-flask text-primary mr-2" aria-hidden="true"></i>Laboratory Workflow Overview</h6>
-                <span class="small text-muted">Pending counts show current active queue</span>
+                <span class="small text-muted">Pending counts reflect active queue</span>
             </div>
             <div class="card-body p-3">
                 <div class="row">
                     @if($workflow['pendingSampleCollection'] !== null)
-                        <div class="col-6 col-md-3 mb-2 mb-md-0">
-                            <a href="{{ route('orders.index', ['status' => 'pending']) }}" class="d-block border rounded p-2 text-decoration-none bg-light">
-                                <div class="small text-muted font-weight-semibold">Pending Sample / Queue</div>
-                                <div class="h5 font-weight-bold text-dark mb-0" id="wfPendingSample">{{ number_format($workflow['pendingSampleCollection']) }}</div>
-                                <div class="lis-subtext">Current Queue</div>
+                        <div class="col-12 col-sm-6 col-lg-3 mb-2 mb-lg-0">
+                            <a href="{{ route('orders.index', ['status' => 'pending']) }}"
+                               class="saas-workflow-card {{ $workflow['pendingSampleCollection'] > 0 ? 'saas-wf-purple' : 'saas-wf-neutral' }} text-decoration-none h-100">
+                                <div>
+                                    <div class="small font-weight-semibold text-muted">Pending Sample Collection</div>
+                                    <div class="h4 font-weight-bold mb-0 {{ $workflow['pendingSampleCollection'] > 0 ? 'text-dark' : 'text-success' }}" id="wfPendingSample">{{ number_format($workflow['pendingSampleCollection']) }}</div>
+                                    <div class="lis-subtext">Current Queue</div>
+                                </div>
+                                <div class="saas-wf-icon bg-white border" style="color: #7c3aed;" aria-hidden="true">
+                                    <i class="fas fa-vial"></i>
+                                </div>
                             </a>
                         </div>
                     @endif
+
                     @if($workflow['pendingResultEntry'] !== null)
-                        <div class="col-6 col-md-3 mb-2 mb-md-0">
-                            <a href="{{ route('results.entry') }}" class="d-block border rounded p-2 text-decoration-none bg-light">
-                                <div class="small text-muted font-weight-semibold">Pending Result Entry</div>
-                                <div class="h5 font-weight-bold text-warning mb-0" id="wfPendingResults">{{ number_format($workflow['pendingResultEntry']) }}</div>
-                                <div class="lis-subtext">Current Queue</div>
+                        <div class="col-12 col-sm-6 col-lg-3 mb-2 mb-lg-0">
+                            <a href="{{ route('results.entry') }}"
+                               class="saas-workflow-card {{ $workflow['pendingResultEntry'] > 0 ? 'saas-wf-amber' : 'saas-wf-neutral' }} text-decoration-none h-100">
+                                <div>
+                                    <div class="small font-weight-semibold text-muted">Pending Result Entry</div>
+                                    <div class="h4 font-weight-bold mb-0 {{ $workflow['pendingResultEntry'] > 0 ? 'text-warning' : 'text-success' }}" id="wfPendingResults">{{ number_format($workflow['pendingResultEntry']) }}</div>
+                                    <div class="lis-subtext">Current Queue</div>
+                                </div>
+                                <div class="saas-wf-icon bg-white border" style="color: #d97706;" aria-hidden="true">
+                                    <i class="fas fa-keyboard"></i>
+                                </div>
                             </a>
                         </div>
                     @endif
+
                     @if($workflow['pendingVerification'] !== null)
-                        <div class="col-6 col-md-3">
-                            <a href="{{ route('reports.verification') }}" class="d-block border rounded p-2 text-decoration-none bg-light">
-                                <div class="small text-muted font-weight-semibold">Pending Verification</div>
-                                <div class="h5 font-weight-bold text-info mb-0" id="wfPendingVerification">{{ number_format($workflow['pendingVerification']) }}</div>
-                                <div class="lis-subtext">Current Queue</div>
+                        <div class="col-12 col-sm-6 col-lg-3 mb-2 mb-sm-0">
+                            <a href="{{ route('reports.verification') }}"
+                               class="saas-workflow-card {{ $workflow['pendingVerification'] > 0 ? 'saas-wf-cyan' : 'saas-wf-neutral' }} text-decoration-none h-100">
+                                <div>
+                                    <div class="small font-weight-semibold text-muted">Pending Verification</div>
+                                    <div class="h4 font-weight-bold mb-0 {{ $workflow['pendingVerification'] > 0 ? 'text-info' : 'text-success' }}" id="wfPendingVerification">{{ number_format($workflow['pendingVerification']) }}</div>
+                                    <div class="lis-subtext">Current Queue</div>
+                                </div>
+                                <div class="saas-wf-icon bg-white border" style="color: #0891b2;" aria-hidden="true">
+                                    <i class="fas fa-user-check"></i>
+                                </div>
                             </a>
                         </div>
                     @endif
+
                     @if($workflow['reportsReleased'] !== null)
-                        <div class="col-6 col-md-3">
-                            <a href="{{ route('reports.index') }}" class="d-block border rounded p-2 text-decoration-none bg-light">
-                                <div class="small text-muted font-weight-semibold">Reports Released</div>
-                                <div class="h5 font-weight-bold text-success mb-0" id="wfReportsReleased">{{ number_format($workflow['reportsReleased']) }}</div>
-                                <div class="lis-subtext js-dash-period-label">{{ $dateInfo['label'] }}</div>
+                        <div class="col-12 col-sm-6 col-lg-3">
+                            <a href="{{ route('reports.index') }}" class="saas-workflow-card saas-wf-green text-decoration-none h-100">
+                                <div>
+                                    <div class="small font-weight-semibold text-muted">Reports Released</div>
+                                    <div class="h4 font-weight-bold mb-0 text-success" id="wfReportsReleased">{{ number_format($workflow['reportsReleased']) }}</div>
+                                    <div class="lis-subtext js-dash-period-label">{{ $dateInfo['label'] }}</div>
+                                </div>
+                                <div class="saas-wf-icon bg-white border text-success" aria-hidden="true">
+                                    <i class="fas fa-file-medical-alt"></i>
+                                </div>
                             </a>
                         </div>
                     @endif
@@ -221,7 +267,7 @@
 
     <!-- 4. Charts Row -->
     @if($dashboard['charts']['financialTrend'] || $dashboard['charts']['labActivityTrend'])
-        <div class="card border-0 shadow-sm mb-3" style="border-radius: 10px;">
+        <div class="card border-0 shadow-sm mb-3" style="border-radius: 12px;">
             <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center" style="gap: 8px;">
                 <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-chart-line text-primary mr-2" aria-hidden="true"></i>Operational &amp; Financial Trends</h6>
                 <div class="btn-group btn-group-sm" role="group" aria-label="Chart period">
@@ -235,7 +281,7 @@
                     @if($dashboard['charts']['financialTrend'])
                         <div class="col-lg-6 mb-3 mb-lg-0">
                             <div class="small font-weight-bold text-muted text-uppercase mb-2">Collection &amp; Expense Trends (INR)</div>
-                            <div style="height: 220px; position: relative;">
+                            <div style="height: 230px; position: relative;">
                                 <canvas id="financialTrendChart"></canvas>
                             </div>
                         </div>
@@ -243,7 +289,7 @@
                     @if($dashboard['charts']['labActivityTrend'])
                         <div class="col-lg-6">
                             <div class="small font-weight-bold text-muted text-uppercase mb-2">Laboratory Activity (Requests vs Released Reports)</div>
-                            <div style="height: 220px; position: relative;">
+                            <div style="height: 230px; position: relative;">
                                 <canvas id="labActivityChart"></canvas>
                             </div>
                         </div>
@@ -253,12 +299,12 @@
         </div>
     @endif
 
-    <!-- 5. Financial Summary & Inventory Alerts -->
+    <!-- 5. Financial Summary & Inventory Alerts (align-items-start so Inventory doesn't stretch) -->
     @if($financial || $inventory)
-        <div class="row mb-3">
+        <div class="row align-items-start mb-3">
             @if($financial)
                 <div class="col-lg-{{ $inventory ? '6' : '12' }} mb-3 mb-lg-0">
-                    <div class="card border-0 shadow-sm h-100" style="border-radius: 10px;">
+                    <div class="card border-0 shadow-sm" style="border-radius: 12px;">
                         <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
                             <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-coins text-success mr-2" aria-hidden="true"></i>Financial Summary</h6>
                             <span class="small text-muted js-dash-period-label">{{ $dateInfo['label'] }}</span>
@@ -267,17 +313,23 @@
                             <table class="table table-sm mb-0 small">
                                 <tbody>
                                     @if($financial['grossCollection'] !== null)
-                                        <tr><td class="pl-3">Gross Collection</td><td class="text-right pr-3 lis-mono font-weight-semibold" id="finGross">₹{{ number_format($financial['grossCollection'], 2) }}</td></tr>
-                                        <tr><td class="pl-3 text-muted">&bull; Cash Collection</td><td class="text-right pr-3 lis-mono" id="finCash">₹{{ number_format($financial['cashCollection'], 2) }}</td></tr>
-                                        <tr><td class="pl-3 text-muted">&bull; Online Collection</td><td class="text-right pr-3 lis-mono" id="finOnline">₹{{ number_format($financial['onlineCollection'], 2) }}</td></tr>
-                                        <tr><td class="pl-3 text-danger">Less: Refunds</td><td class="text-right pr-3 lis-mono text-danger" id="finRefunds">₹{{ number_format($financial['refunds'], 2) }}</td></tr>
-                                        <tr class="bg-light"><td class="pl-3 font-weight-bold">Net Collection</td><td class="text-right pr-3 lis-mono font-weight-bold text-success" id="finNet">₹{{ number_format($financial['netCollection'], 2) }}</td></tr>
+                                        <tr><td class="pl-3 py-2">Gross Collection</td><td class="text-right pr-3 py-2 lis-mono font-weight-semibold" id="finGross">₹{{ number_format($financial['grossCollection'], 2) }}</td></tr>
+                                        <tr><td class="pl-3 py-2 text-muted">&bull; Cash Collection</td><td class="text-right pr-3 py-2 lis-mono" id="finCash">₹{{ number_format($financial['cashCollection'], 2) }}</td></tr>
+                                        <tr><td class="pl-3 py-2 text-muted">&bull; Online Collection</td><td class="text-right pr-3 py-2 lis-mono" id="finOnline">₹{{ number_format($financial['onlineCollection'], 2) }}</td></tr>
+                                        <tr><td class="pl-3 py-2 text-danger">Less: Refunds</td><td class="text-right pr-3 py-2 lis-mono text-danger font-weight-semibold" id="finRefunds">₹{{ number_format($financial['refunds'], 2) }}</td></tr>
+                                        <tr style="background-color: #ecfdf5;">
+                                            <td class="pl-3 py-2 font-weight-bold" style="color: #065f46;">Net Collection</td>
+                                            <td class="text-right pr-3 py-2 lis-mono font-weight-bold" style="color: #059669;" id="finNet">₹{{ number_format($financial['netCollection'], 2) }}</td>
+                                        </tr>
                                     @endif
                                     @if($financial['totalExpenses'] !== null)
-                                        <tr><td class="pl-3">Total Expenses</td><td class="text-right pr-3 lis-mono font-weight-semibold text-danger" id="finExpenses">₹{{ number_format($financial['totalExpenses'], 2) }}</td></tr>
+                                        <tr><td class="pl-3 py-2 text-danger">Total Expenses</td><td class="text-right pr-3 py-2 lis-mono font-weight-semibold text-danger" id="finExpenses">₹{{ number_format($financial['totalExpenses'], 2) }}</td></tr>
                                     @endif
                                     @if($financial['currentOutstandingDues'] !== null)
-                                        <tr class="bg-light"><td class="pl-3 font-weight-bold">Current Outstanding Dues <span class="text-muted font-weight-normal">(As of Now)</span></td><td class="text-right pr-3 lis-mono font-weight-bold text-warning" id="finDues">₹{{ number_format($financial['currentOutstandingDues'], 2) }}</td></tr>
+                                        <tr style="background-color: {{ $financial['currentOutstandingDues'] > 0 ? '#fffbeb' : '#f8fafc' }};">
+                                            <td class="pl-3 py-2 font-weight-bold">Current Outstanding Dues <span class="text-muted font-weight-normal">(As of Now)</span></td>
+                                            <td class="text-right pr-3 py-2 lis-mono font-weight-bold {{ $financial['currentOutstandingDues'] > 0 ? 'text-warning' : 'text-success' }}" id="finDues">₹{{ number_format($financial['currentOutstandingDues'], 2) }}</td>
+                                        </tr>
                                     @endif
                                 </tbody>
                             </table>
@@ -288,7 +340,7 @@
 
             @if($inventory)
                 <div class="col-lg-{{ $financial ? '6' : '12' }}">
-                    <div class="card border-0 shadow-sm h-100" style="border-radius: 10px;">
+                    <div class="card border-0 shadow-sm" style="border-radius: 12px;">
                         <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
                             <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-boxes text-warning mr-2" aria-hidden="true"></i>Inventory Alerts</h6>
                             <span class="small text-muted">Current Stock Conditions</span>
@@ -296,31 +348,45 @@
                         <div class="card-body p-3">
                             <div class="row">
                                 <div class="col-6 mb-2">
-                                    <a href="{{ route('inventory.stock.index', ['tab' => 'low']) }}" id="invLowCard"
-                                       class="d-block border rounded p-2 text-decoration-none {{ $inventory['lowStockItems'] > 0 ? 'border-warning bg-light' : '' }}">
-                                        <div class="small text-muted font-weight-semibold">Low Stock Items</div>
-                                        <div class="h5 font-weight-bold mb-0 {{ $inventory['lowStockItems'] > 0 ? 'text-warning' : 'text-success' }}" id="invLowCount">{{ number_format($inventory['lowStockItems']) }}</div>
+                                    <a href="{{ route('inventory.stock.index', ['tab' => 'low']) }}"
+                                       class="saas-workflow-card {{ $inventory['lowStockItems'] > 0 ? 'saas-wf-amber' : 'saas-wf-green' }} text-decoration-none">
+                                        <div>
+                                            <div class="small font-weight-semibold text-muted">Low Stock Items</div>
+                                            <div class="h5 font-weight-bold mb-0 {{ $inventory['lowStockItems'] > 0 ? 'text-warning' : 'text-success' }}" id="invLowCount">{{ number_format($inventory['lowStockItems']) }}</div>
+                                        </div>
+                                        <div class="saas-wf-icon bg-white border {{ $inventory['lowStockItems'] > 0 ? 'text-warning' : 'text-success' }}" aria-hidden="true"><i class="fas fa-exclamation-triangle"></i></div>
                                     </a>
                                 </div>
                                 <div class="col-6 mb-2">
-                                    <a href="{{ route('inventory.stock.index', ['tab' => 'out']) }}" id="invOutCard"
-                                       class="d-block border rounded p-2 text-decoration-none {{ $inventory['outOfStockItems'] > 0 ? 'border-danger bg-light' : '' }}">
-                                        <div class="small text-muted font-weight-semibold">Out of Stock Items</div>
-                                        <div class="h5 font-weight-bold mb-0 {{ $inventory['outOfStockItems'] > 0 ? 'text-danger' : 'text-success' }}" id="invOutCount">{{ number_format($inventory['outOfStockItems']) }}</div>
+                                    <a href="{{ route('inventory.stock.index', ['tab' => 'out']) }}"
+                                       class="saas-workflow-card text-decoration-none"
+                                       style="background: {{ $inventory['outOfStockItems'] > 0 ? '#fef2f2' : '#ecfdf5' }}; border-color: {{ $inventory['outOfStockItems'] > 0 ? '#fecaca' : '#a7f3d0' }};">
+                                        <div>
+                                            <div class="small font-weight-semibold text-muted">Out of Stock</div>
+                                            <div class="h5 font-weight-bold mb-0 {{ $inventory['outOfStockItems'] > 0 ? 'text-danger' : 'text-success' }}" id="invOutCount">{{ number_format($inventory['outOfStockItems']) }}</div>
+                                        </div>
+                                        <div class="saas-wf-icon bg-white border {{ $inventory['outOfStockItems'] > 0 ? 'text-danger' : 'text-success' }}" aria-hidden="true"><i class="fas fa-times-circle"></i></div>
                                     </a>
                                 </div>
                                 <div class="col-6">
-                                    <a href="{{ route('inventory.stock.index', ['tab' => 'near']) }}" id="invNearCard"
-                                       class="d-block border rounded p-2 text-decoration-none {{ $inventory['nearExpiryBatches'] > 0 ? 'border-warning bg-light' : '' }}">
-                                        <div class="small text-muted font-weight-semibold">Near Expiry Batches</div>
-                                        <div class="h5 font-weight-bold mb-0 {{ $inventory['nearExpiryBatches'] > 0 ? 'text-warning' : 'text-success' }}" id="invNearCount">{{ number_format($inventory['nearExpiryBatches']) }}</div>
+                                    <a href="{{ route('inventory.stock.index', ['tab' => 'near']) }}"
+                                       class="saas-workflow-card {{ $inventory['nearExpiryBatches'] > 0 ? 'saas-wf-amber' : 'saas-wf-green' }} text-decoration-none">
+                                        <div>
+                                            <div class="small font-weight-semibold text-muted">Near Expiry</div>
+                                            <div class="h5 font-weight-bold mb-0 {{ $inventory['nearExpiryBatches'] > 0 ? 'text-warning' : 'text-success' }}" id="invNearCount">{{ number_format($inventory['nearExpiryBatches']) }}</div>
+                                        </div>
+                                        <div class="saas-wf-icon bg-white border {{ $inventory['nearExpiryBatches'] > 0 ? 'text-warning' : 'text-success' }}" aria-hidden="true"><i class="fas fa-hourglass-half"></i></div>
                                     </a>
                                 </div>
                                 <div class="col-6">
-                                    <a href="{{ route('inventory.stock.index', ['tab' => 'expired']) }}" id="invExpiredCard"
-                                       class="d-block border rounded p-2 text-decoration-none {{ $inventory['expiredBatches'] > 0 ? 'border-danger bg-light' : '' }}">
-                                        <div class="small text-muted font-weight-semibold">Expired Batches</div>
-                                        <div class="h5 font-weight-bold mb-0 {{ $inventory['expiredBatches'] > 0 ? 'text-danger' : 'text-success' }}" id="invExpiredCount">{{ number_format($inventory['expiredBatches']) }}</div>
+                                    <a href="{{ route('inventory.stock.index', ['tab' => 'expired']) }}"
+                                       class="saas-workflow-card text-decoration-none"
+                                       style="background: {{ $inventory['expiredBatches'] > 0 ? '#fef2f2' : '#ecfdf5' }}; border-color: {{ $inventory['expiredBatches'] > 0 ? '#fecaca' : '#a7f3d0' }};">
+                                        <div>
+                                            <div class="small font-weight-semibold text-muted">Expired Batches</div>
+                                            <div class="h5 font-weight-bold mb-0 {{ $inventory['expiredBatches'] > 0 ? 'text-danger' : 'text-success' }}" id="invExpiredCount">{{ number_format($inventory['expiredBatches']) }}</div>
+                                        </div>
+                                        <div class="saas-wf-icon bg-white border {{ $inventory['expiredBatches'] > 0 ? 'text-danger' : 'text-success' }}" aria-hidden="true"><i class="fas fa-calendar-times"></i></div>
                                     </a>
                                 </div>
                             </div>
@@ -333,11 +399,11 @@
 
     <!-- 6. Recent Test Requests -->
     @if($caps['orders'])
-        <div class="card lis-table-card mb-3">
+        <div class="card lis-table-card mb-3" style="border-radius: 12px; overflow: hidden;">
             <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
                 <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-list-alt text-primary mr-2" aria-hidden="true"></i>Recent Test Requests</h6>
                 <a href="{{ route('orders.index', ['date_range' => $dateInfo['preset'], 'date_from' => $dateInfo['date_from'], 'date_to' => $dateInfo['date_to']]) }}"
-                   class="btn btn-outline-primary btn-xs font-weight-semibold js-dash-link" data-base-href="{{ route('orders.index') }}">
+                   class="btn btn-outline-primary btn-xs font-weight-semibold ml-auto js-dash-link" data-base-href="{{ route('orders.index') }}">
                     View All <i class="fas fa-arrow-right ml-1" aria-hidden="true"></i>
                 </a>
             </div>
@@ -357,6 +423,20 @@
                     </thead>
                     <tbody id="dashRecentOrdersBody">
                         @forelse($recentOrders as $ord)
+                            @php
+                                $payBadge = match ($ord['payment_status']) {
+                                    'paid' => 'lis-badge-success',
+                                    'partial', 'pending' => 'lis-badge-warning',
+                                    'cancelled', 'refunded' => 'lis-badge-danger',
+                                    default => 'lis-badge-neutral',
+                                };
+                                $labBadge = match ($ord['status']) {
+                                    'released', 'verified' => 'lis-badge-success',
+                                    'pending', 'in_progress', 'processing' => 'lis-badge-warning',
+                                    'cancelled' => 'lis-badge-danger',
+                                    default => 'lis-badge-info',
+                                };
+                            @endphp
                             <tr>
                                 <td class="text-nowrap"><a href="{{ $ord['show_url'] }}" class="lis-mono font-weight-semibold text-primary">{{ $ord['order_number'] }}</a></td>
                                 <td>
@@ -369,8 +449,8 @@
                                 </td>
                                 <td class="text-center"><span class="lis-badge lis-badge-neutral">{{ $ord['test_count'] }}</span></td>
                                 <td class="text-right text-nowrap lis-mono font-weight-semibold">₹{{ number_format($ord['net_amount'], 2) }}</td>
-                                <td class="text-center"><span class="lis-badge lis-badge-info">{{ ucfirst($ord['payment_status']) }}</span></td>
-                                <td class="text-center"><span class="lis-badge lis-badge-neutral">{{ ucfirst(str_replace('_', ' ', $ord['status'])) }}</span></td>
+                                <td class="text-center"><span class="lis-badge {{ $payBadge }}">{{ ucfirst($ord['payment_status']) }}</span></td>
+                                <td class="text-center"><span class="lis-badge {{ $labBadge }}">{{ ucfirst(str_replace('_', ' ', $ord['status'])) }}</span></td>
                                 <td class="text-center text-nowrap">
                                     <a href="{{ $ord['show_url'] }}" class="btn-icon-action" data-toggle="tooltip" title="View Request"><i class="fas fa-eye" aria-hidden="true"></i></a>
                                     @if($caps['billing'] && $ord['invoice_url'])
@@ -389,7 +469,7 @@
 
     <!-- 7. Staff & Attendance -->
     @if($attendance)
-        <div class="card border-0 shadow-sm mb-3" style="border-radius: 10px;">
+        <div class="card border-0 shadow-sm mb-3" style="border-radius: 12px;">
             <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
                 <h6 class="m-0 font-weight-bold text-dark"><i class="fas fa-users text-info mr-2" aria-hidden="true"></i>Staff &amp; Attendance</h6>
                 <span class="small text-muted">Today's Attendance</span>
@@ -397,27 +477,44 @@
             <div class="card-body p-3">
                 <div class="row">
                     <div class="col-6 col-md-3 mb-2 mb-md-0">
-                        <a href="{{ route('attendance.manage') }}" class="d-block border rounded p-2 text-decoration-none bg-light">
-                            <div class="small text-muted font-weight-semibold">Present Today</div>
-                            <div class="h5 font-weight-bold text-success mb-0" id="hrPresent">{{ number_format($attendance['presentToday']) }}</div>
+                        <a href="{{ route('attendance.manage') }}" class="saas-workflow-card saas-wf-green text-decoration-none">
+                            <div>
+                                <div class="small font-weight-semibold text-muted">Present Today</div>
+                                <div class="h5 font-weight-bold text-success mb-0" id="hrPresent">{{ number_format($attendance['presentToday']) }}</div>
+                            </div>
+                            <div class="saas-wf-icon bg-white border text-success" aria-hidden="true"><i class="fas fa-user-check"></i></div>
                         </a>
                     </div>
                     <div class="col-6 col-md-3 mb-2 mb-md-0">
-                        <a href="{{ route('attendance.manage') }}" class="d-block border rounded p-2 text-decoration-none bg-light">
-                            <div class="small text-muted font-weight-semibold">Absent Today</div>
-                            <div class="h5 font-weight-bold text-danger mb-0" id="hrAbsent">{{ number_format($attendance['absentToday']) }}</div>
+                        <a href="{{ route('attendance.manage') }}"
+                           class="saas-workflow-card text-decoration-none"
+                           style="background: {{ $attendance['absentToday'] > 0 ? '#fef2f2' : '#f8fafc' }}; border-color: {{ $attendance['absentToday'] > 0 ? '#fecaca' : '#e2e8f0' }};">
+                            <div>
+                                <div class="small font-weight-semibold text-muted">Absent Today</div>
+                                <div class="h5 font-weight-bold {{ $attendance['absentToday'] > 0 ? 'text-danger' : 'text-dark' }} mb-0" id="hrAbsent">{{ number_format($attendance['absentToday']) }}</div>
+                            </div>
+                            <div class="saas-wf-icon bg-white border {{ $attendance['absentToday'] > 0 ? 'text-danger' : 'text-muted' }}" aria-hidden="true"><i class="fas fa-user-times"></i></div>
                         </a>
                     </div>
                     <div class="col-6 col-md-3">
-                        <a href="{{ route('attendance.manage') }}" class="d-block border rounded p-2 text-decoration-none bg-light">
-                            <div class="small text-muted font-weight-semibold">On Leave Today</div>
-                            <div class="h5 font-weight-bold text-info mb-0" id="hrOnLeave">{{ number_format($attendance['onLeaveToday']) }}</div>
+                        <a href="{{ route('attendance.manage') }}"
+                           class="saas-workflow-card text-decoration-none"
+                           style="background: #eff6ff; border-color: #bfdbfe;">
+                            <div>
+                                <div class="small font-weight-semibold text-muted">On Leave Today</div>
+                                <div class="h5 font-weight-bold text-primary mb-0" id="hrOnLeave">{{ number_format($attendance['onLeaveToday']) }}</div>
+                            </div>
+                            <div class="saas-wf-icon bg-white border text-primary" aria-hidden="true"><i class="fas fa-calendar-minus"></i></div>
                         </a>
                     </div>
                     <div class="col-6 col-md-3">
-                        <a href="{{ route('leaves.manage') }}" class="d-block border rounded p-2 text-decoration-none bg-light">
-                            <div class="small text-muted font-weight-semibold">Pending Leave Requests</div>
-                            <div class="h5 font-weight-bold text-warning mb-0" id="hrPendingLeaves">{{ number_format($attendance['pendingLeaveRequests']) }}</div>
+                        <a href="{{ route('leaves.manage') }}"
+                           class="saas-workflow-card {{ $attendance['pendingLeaveRequests'] > 0 ? 'saas-wf-amber' : 'saas-wf-neutral' }} text-decoration-none">
+                            <div>
+                                <div class="small font-weight-semibold text-muted">Pending Leave Requests</div>
+                                <div class="h5 font-weight-bold {{ $attendance['pendingLeaveRequests'] > 0 ? 'text-warning' : 'text-dark' }} mb-0" id="hrPendingLeaves">{{ number_format($attendance['pendingLeaveRequests']) }}</div>
+                            </div>
+                            <div class="saas-wf-icon bg-white border {{ $attendance['pendingLeaveRequests'] > 0 ? 'text-warning' : 'text-muted' }}" aria-hidden="true"><i class="fas fa-envelope-open-text"></i></div>
                         </a>
                     </div>
                 </div>
@@ -472,20 +569,22 @@
                 datasets.push({
                     label: 'Net Collection (₹)',
                     data: chartsData.financialTrend.netCollection,
-                    borderColor: '#16a34a',
-                    backgroundColor: 'rgba(22, 163, 74, 0.1)',
-                    tension: 0.3,
+                    borderColor: '#059669',
+                    backgroundColor: 'rgba(5, 150, 105, 0.1)',
+                    tension: 0,
                     fill: true,
+                    pointRadius: 3,
                 });
             }
             if (chartsData.financialTrend.totalExpenses.length) {
                 datasets.push({
                     label: 'Total Expenses (₹)',
                     data: chartsData.financialTrend.totalExpenses,
-                    borderColor: '#dc2626',
-                    backgroundColor: 'rgba(220, 38, 38, 0.08)',
-                    tension: 0.3,
+                    borderColor: '#ea580c',
+                    backgroundColor: 'rgba(234, 88, 12, 0.08)',
+                    tension: 0,
                     fill: true,
+                    pointRadius: 3,
                 });
             }
             finChart = new Chart(finCtx, {
@@ -513,8 +612,8 @@
                 data: {
                     labels: chartsData.labActivityTrend.labels,
                     datasets: [
-                        { label: 'Test Requests', data: chartsData.labActivityTrend.testRequests, backgroundColor: '#2563eb' },
-                        { label: 'Reports Released', data: chartsData.labActivityTrend.reportsReleased, backgroundColor: '#16a34a' },
+                        { label: 'Test Requests', data: chartsData.labActivityTrend.testRequests, backgroundColor: '#7c3aed', borderRadius: 4 },
+                        { label: 'Reports Released', data: chartsData.labActivityTrend.reportsReleased, backgroundColor: '#059669', borderRadius: 4 },
                     ],
                 },
                 options: {
@@ -534,7 +633,6 @@
             el.textContent = d.date?.label || '';
         });
 
-        // Update deep links with active date range
         const qs = new URLSearchParams({
             date_range: d.date?.preset || 'today',
             date_from: d.date?.date_from || '',
@@ -585,18 +683,20 @@
             if (!d.recentOrders.length) {
                 tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No test requests in the selected period.</td></tr>';
             } else {
-                tbody.innerHTML = d.recentOrders.map(ord => (
-                    '<tr>' +
+                tbody.innerHTML = d.recentOrders.map(ord => {
+                    const pCls = ord.payment_status === 'paid' ? 'lis-badge-success' : ((ord.payment_status === 'partial' || ord.payment_status === 'pending') ? 'lis-badge-warning' : 'lis-badge-danger');
+                    const lCls = (ord.status === 'released' || ord.status === 'verified') ? 'lis-badge-success' : (ord.status === 'cancelled' ? 'lis-badge-danger' : 'lis-badge-warning');
+                    return '<tr>' +
                         '<td class="text-nowrap"><a href="' + ord.show_url + '" class="lis-mono font-weight-semibold text-primary">' + ord.order_number + '</a></td>' +
                         '<td><div class="font-weight-semibold text-dark">' + ord.patient_name + '</div><div class="lis-subtext lis-mono">' + ord.patient_id + '</div></td>' +
                         '<td class="text-nowrap"><div>' + ord.date + '</div><div class="lis-subtext">' + ord.time + '</div></td>' +
                         '<td class="text-center"><span class="lis-badge lis-badge-neutral">' + ord.test_count + '</span></td>' +
                         '<td class="text-right text-nowrap lis-mono font-weight-semibold">' + formatInr(ord.net_amount) + '</td>' +
-                        '<td class="text-center"><span class="lis-badge lis-badge-info">' + ord.payment_status + '</span></td>' +
-                        '<td class="text-center"><span class="lis-badge lis-badge-neutral">' + ord.status + '</span></td>' +
+                        '<td class="text-center"><span class="lis-badge ' + pCls + '">' + ord.payment_status + '</span></td>' +
+                        '<td class="text-center"><span class="lis-badge ' + lCls + '">' + ord.status + '</span></td>' +
                         '<td class="text-center text-nowrap"><a href="' + ord.show_url + '" class="btn-icon-action" title="View Request"><i class="fas fa-eye"></i></a></td>' +
-                    '</tr>'
-                )).join('');
+                    '</tr>';
+                }).join('');
             }
         }
 
@@ -647,7 +747,6 @@
         });
     });
 
-    // Initial render
     renderDelta('kpiNewPatientsDelta', @json($kpis['newPatientsDelta']), false);
     renderDelta('kpiTestRequestsDelta', @json($kpis['testRequestsDelta']), false);
     renderDelta('kpiNetCollectionDelta', @json($kpis['netCollectionDelta']), false);
