@@ -9,6 +9,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Payment extends Model
 {
     use HasDateRangeScope;
+    protected static function booted(): void
+    {
+        static::addGlobalScope('collection_centre_access', function ($query) {
+            if (\App\Services\CollectionCentreAccess::isCcUser()) {
+                $query->whereHas('invoice.labOrder', fn($orders) => $orders->where('collection_centre_id', \App\Services\CollectionCentreAccess::id()));
+            }
+        });
+    }
     protected $fillable = ['invoice_id', 'amount', 'payment_method', 'status', 'reference_number', 'payment_date', 'notes', 'received_by'];
 
     protected function casts(): array

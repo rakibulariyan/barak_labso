@@ -20,6 +20,10 @@ class SidebarService
             return [];
         }
 
+        $isCcUser = $user->isCollectionCentreUser();
+        $ccModules = ['dashboard', 'front_desk', 'lab_operations', 'billing', 'reports_analytics', 'my_portal'];
+        $ccHiddenRoutes = ['results.entry', 'reports.verification', 'results.edit', 'reports.review', 'reports.approve', 'reports.reject'];
+
         $modules = Module::with(['menuItems' => function ($query) {
             $query->where('is_active', true)->whereNull('parent_id')->orderBy('sort_order');
         }, 'menuItems.children' => function ($query) {
@@ -32,6 +36,7 @@ class SidebarService
         $tree = [];
 
         foreach ($modules as $module) {
+            if ($isCcUser && !in_array($module->slug, $ccModules, true)) continue;
             $allowedItems = [];
             $hasActiveDescendant = false;
 
@@ -40,7 +45,7 @@ class SidebarService
 
             foreach ($module->menuItems as $item) {
                 // Check direct item permission
-                if ($item->permission_slug && !$user->hasPermission($item->permission_slug)) {
+                if (!$isCcUser && $item->permission_slug && !$user->hasPermission($item->permission_slug)) {
                     continue;
                 }
 
@@ -50,7 +55,8 @@ class SidebarService
 
                 if ($item->children && $item->children->isNotEmpty()) {
                     foreach ($item->children as $child) {
-                        if ($child->permission_slug && !$user->hasPermission($child->permission_slug)) {
+                        if ($isCcUser && in_array($child->route_name, $ccHiddenRoutes, true)) continue;
+                        if (!$isCcUser && $child->permission_slug && !$user->hasPermission($child->permission_slug)) {
                             continue;
                         }
 

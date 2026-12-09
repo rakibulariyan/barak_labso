@@ -16,6 +16,9 @@ class User extends Authenticatable
         'employee_id',
         'name',
         'email',
+        'collection_centre_id',
+        'account_type',
+        'mobile',
         'password',
         'status',
         'last_login_at',
@@ -44,6 +47,16 @@ class User extends Authenticatable
     public function employee(): HasOne
     {
         return $table = $this->hasOne(Employee::class);
+    }
+
+    public function collectionCentre(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(CollectionCentre::class);
+    }
+
+    public function isCollectionCentreUser(): bool
+    {
+        return $this->account_type === 'collection_centre';
     }
 
     // Check if user has a specific permission

@@ -52,6 +52,11 @@ class RegistrationController extends Controller
     {
         $this->authorize('orders.create');
 
+        if (\App\Services\CollectionCentreAccess::isCcUser()) {
+            // The server-owned assignment wins over any browser-submitted value.
+            $request->merge(['collection_centre_id' => \App\Services\CollectionCentreAccess::id()]);
+        }
+
         $request->validate([
             'existing_patient_id' => 'nullable|exists:patients,id',
             'name' => 'required_without:existing_patient_id|string|max:255',
@@ -85,6 +90,8 @@ class RegistrationController extends Controller
             'payment_method' => 'required|in:cash,online',
             'reference_number' => 'nullable|string|max:100',
         ]);
+
+        \App\Services\CollectionCentreAccess::assertCentre($request->integer('collection_centre_id'));
 
         if (!$request->existing_patient_id && !$request->dob) {
             if (is_null($request->age_years) && is_null($request->age_months) && is_null($request->age_days)) {
@@ -260,10 +267,8 @@ class RegistrationController extends Controller
             'name' => 'required|string|max:255',
         ]);
 
-        $centre = \App\Models\CollectionCentre::firstOrCreate(
-            ['name' => $request->name],
-            ['is_active' => true]
-        );
+        abort_unless(!\App\Services\CollectionCentreAccess::isCcUser(), 403);
+        $centre = \App\Models\CollectionCentre::firstOrCreate(['name' => $request->name], ['is_active' => true]);
 
         return response()->json([
             'success' => true,

@@ -13,6 +13,11 @@ class LabOrder extends Model
     use HasDateRangeScope;
     protected static function booted(): void
     {
+        static::addGlobalScope('collection_centre_access', function ($query) {
+            if (\App\Services\CollectionCentreAccess::isCcUser()) {
+                $query->where($query->getModel()->getTable() . '.collection_centre_id', \App\Services\CollectionCentreAccess::id());
+            }
+        });
         static::updated(function (LabOrder $order) {
             if ($order->wasChanged('status') && $order->getOriginal('status') === 'released' && $order->status !== 'released') {
                 ReportShare::where('lab_order_id', $order->id)

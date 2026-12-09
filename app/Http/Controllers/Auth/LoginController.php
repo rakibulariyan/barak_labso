@@ -58,6 +58,10 @@ class LoginController extends Controller
             ]);
         }
 
+        if ($user->isCollectionCentreUser() && (!$user->collectionCentre || !$user->collectionCentre->is_active)) {
+            throw ValidationException::withMessages(['employee_id' => ['Your assigned collection centre is inactive.']]);
+        }
+
         $credentials = [
             'employee_id' => $user->employee_id,
             'password' => $request->password,

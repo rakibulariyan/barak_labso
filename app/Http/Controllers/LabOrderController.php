@@ -267,6 +267,7 @@ class LabOrderController extends Controller
     public function store(Request $request)
     {
         $this->authorize('orders.create');
+        if (\App\Services\CollectionCentreAccess::isCcUser()) $request->merge(['collection_centre_id' => \App\Services\CollectionCentreAccess::id()]);
 
         $request->validate([
             'patient_id' => 'required|exists:patients,id',
@@ -437,6 +438,7 @@ class LabOrderController extends Controller
     public function update(Request $request, $id)
     {
         $this->authorize('orders.edit');
+        if (\App\Services\CollectionCentreAccess::isCcUser()) $request->merge(['collection_centre_id' => \App\Services\CollectionCentreAccess::id()]);
 
         $order = LabOrder::with([
             'orderTests.test',

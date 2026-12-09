@@ -251,16 +251,18 @@
                             <div class="form-group mb-0">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <label class="font-weight-bold mb-0">Sample Collected At <span class="text-danger">*</span></label>
-                                    <button type="button" class="btn btn-xs btn-link text-primary p-0 font-weight-bold" data-toggle="modal" data-target="#quickAddCentreModal">
+                                    @if(!auth()->user()->isCollectionCentreUser())<button type="button" class="btn btn-xs btn-link text-primary p-0 font-weight-bold" data-toggle="modal" data-target="#quickAddCentreModal">
                                         <i class="fas fa-plus-circle mr-1"></i> Add Centre
-                                    </button>
+                                    </button>@else<span class="badge badge-info"><i class="fas fa-lock mr-1"></i>Assigned centre</span>@endif
                                 </div>
-                                <select name="collection_centre_id" id="collection_centre_id" class="form-control select2" required>
+                                <select name="collection_centre_id" id="collection_centre_id" class="form-control select2" required @disabled(auth()->user()->isCollectionCentreUser())>
                                     <option value="">Select Collection Centre</option>
                                     @foreach($centres as $centre)
-                                        <option value="{{ $centre->id }}" {{ $centre->name === 'Barak Pathology Lab — Main Centre' ? 'selected' : '' }}>{{ $centre->name }}</option>
+                                        <option value="{{ $centre->id }}" {{ (auth()->user()->isCollectionCentreUser() ? auth()->user()->collection_centre_id == $centre->id : $centre->name === 'Barak Pathology Lab — Main Centre') ? 'selected' : '' }}>{{ $centre->display_name }}</option>
                                     @endforeach
                                 </select>
+                                @if(auth()->user()->isCollectionCentreUser())<input type="hidden" name="collection_centre_id" value="{{ auth()->user()->collection_centre_id }}">@endif
+                                @if(auth()->user()->isCollectionCentreUser())<small class="text-muted">This account is locked to its assigned collection centre.</small>@endif
                             </div>
                         </div>
 

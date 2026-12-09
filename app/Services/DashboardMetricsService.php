@@ -35,6 +35,14 @@ class DashboardMetricsService
 
     public static function getCapabilities(User $user): array
     {
+        if ($user->isCollectionCentreUser()) {
+            return [
+                'patients' => true, 'orders' => true, 'results' => false, 'verify' => false,
+                'reports' => true, 'billing' => true, 'expenses' => false, 'inventory' => false,
+                'hr' => false, 'quick_order' => true, 'quick_patient' => true, 'quick_collect' => true,
+                'quick_results' => false, 'quick_verify' => false, 'quick_purchase' => false,
+            ];
+        }
         return [
             'patients' => $user->hasPermission('patients.view') || $user->hasPermission('orders.view'),
             'orders' => $user->hasPermission('orders.view'),

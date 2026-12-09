@@ -10,6 +10,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Invoice extends Model
 {
     use HasDateRangeScope;
+    protected static function booted(): void
+    {
+        static::addGlobalScope('collection_centre_access', function ($query) {
+            if (\App\Services\CollectionCentreAccess::isCcUser()) {
+                $query->whereHas('labOrder', fn($orders) => $orders->where('collection_centre_id', \App\Services\CollectionCentreAccess::id()));
+            }
+        });
+    }
     protected $fillable = [
         'invoice_number',
         'lab_order_id',

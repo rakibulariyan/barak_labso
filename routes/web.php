@@ -121,6 +121,19 @@ Route::middleware('auth')->group(function () {
     Route::post('/settlements/{id}/void', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementVoid'])->name('settlements.void');
     Route::post('/partners/quick-add', [\App\Http\Controllers\ReferralPartnerController::class, 'quickAdd'])->name('partners.quick-add');
     Route::post('/collection-centres/quick-add', [\App\Http\Controllers\RegistrationController::class, 'quickAddCollectionCentre'])->name('collection-centres.quick-add');
+    Route::prefix('collection-centres')->name('collection-centres.')->group(function () {
+        Route::get('/dashboard', [\App\Http\Controllers\CollectionCentreController::class, 'dashboard'])->name('dashboard');
+        Route::get('/', [\App\Http\Controllers\CollectionCentreController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\CollectionCentreController::class, 'store'])->name('store');
+        Route::get('/users/list', [\App\Http\Controllers\CollectionCentreUserController::class, 'index'])->name('users.index');
+        Route::post('/users', [\App\Http\Controllers\CollectionCentreUserController::class, 'store'])->name('users.store');
+        Route::put('/users/{user}', [\App\Http\Controllers\CollectionCentreUserController::class, 'update'])->name('users.update');
+        Route::post('/users/{user}/toggle', [\App\Http\Controllers\CollectionCentreUserController::class, 'toggle'])->name('users.toggle');
+        Route::get('/{collectionCentre}', [\App\Http\Controllers\CollectionCentreController::class, 'show'])->name('show');
+        Route::put('/{collectionCentre}', [\App\Http\Controllers\CollectionCentreController::class, 'update'])->name('update');
+        Route::post('/{collectionCentre}/toggle', [\App\Http\Controllers\CollectionCentreController::class, 'toggle'])->name('toggle');
+        Route::delete('/{collectionCentre}', [\App\Http\Controllers\CollectionCentreController::class, 'destroy'])->name('destroy');
+    });
 
     // Inventory
     Route::get('/inventory/items', [\App\Http\Controllers\InventoryController::class, 'itemIndex'])->name('inventory.items.index');
