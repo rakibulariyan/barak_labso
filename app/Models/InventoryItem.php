@@ -57,7 +57,7 @@ class InventoryItem extends Model
 
     /**
      * Authoritative check for low stock condition.
-     * True when minimum_stock is defined (> 0) and current stock is <= minimum_stock.
+     * Positive usable stock strictly below a valid minimum; zero is out of stock.
      */
     public function getIsLowStockAttribute(): bool
     {
@@ -65,7 +65,7 @@ class InventoryItem extends Model
             return false;
         }
 
-        return $this->stock <= (int) $this->minimum_stock;
+        return $this->stock_health['key'] === 'low_stock';
     }
 
     // Backward-compatibility alias
@@ -87,7 +87,7 @@ class InventoryItem extends Model
         if ($minimum === null || $maximum === null || (int) $minimum < 0 || (int) $maximum < 0 || ((int) $maximum > 0 && (int) $maximum < (int) $minimum)) {
             return ['key' => 'configuration_needed', 'label' => 'Check thresholds'];
         }
-        if ((int) $minimum > 0 && $stock <= (int) $minimum) {
+        if ((int) $minimum > 0 && $stock < (int) $minimum) {
             return ['key' => 'low_stock', 'label' => 'Low Stock'];
         }
         if ((int) $maximum > 0 && $stock > (int) $maximum) {
@@ -95,5 +95,15 @@ class InventoryItem extends Model
         }
 
         return ['key' => 'in_stock', 'label' => 'In Stock'];
+    }
+
+    public function getSuggestedReplenishmentAttribute(): ?int
+    {
+        if ($this->minimum_stock === null || $this->maximum_stock === null || $this->minimum_stock < 0 || $this->maximum_stock < 0 || ($this->maximum_stock > 0 && $this->maximum_stock < $this->minimum_stock)) {
+            return null;
+        }
+        $target = $this->maximum_stock > 0 ? $this->maximum_stock : $this->minimum_stock;
+
+        return $target > 0 ? max(0, $target - $this->stock) : null;
     }
 }

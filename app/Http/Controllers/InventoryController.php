@@ -20,6 +20,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
 class InventoryController extends Controller
@@ -37,7 +38,8 @@ class InventoryController extends Controller
             'active' => (clone $query)->where('inventory_items.is_active', true)->count(),
             'low' => (clone $query)->whereRaw($this->stockExpression().' > 0')
                 ->where('inventory_items.minimum_stock', '>', 0)
-                ->whereRaw($this->stockExpression().' <= inventory_items.minimum_stock')->count(),
+                ->where(fn ($q) => $q->where('inventory_items.maximum_stock', 0)->orWhereColumn('inventory_items.maximum_stock', '>=', 'inventory_items.minimum_stock'))
+                ->whereRaw($this->stockExpression().' < inventory_items.minimum_stock')->count(),
             'out' => (clone $query)->whereRaw($this->stockExpression().' = 0')->count(),
         ];
 
@@ -65,7 +67,9 @@ class InventoryController extends Controller
     /** The inventory_batches quantity is the established available-stock ledger. */
     protected function stockExpression(): string
     {
-        return '(SELECT COALESCE(SUM(inventory_batches.quantity), 0) FROM inventory_batches WHERE inventory_batches.inventory_item_id = inventory_items.id AND inventory_batches.quantity > 0 AND inventory_batches.expiry_date >= CURRENT_DATE)';
+        $query = InventoryBatch::usableStockQuery();
+
+        return '('.$query->toRawSql().')';
     }
 
     protected function filteredItemQuery(Request $request): array
@@ -103,12 +107,13 @@ class InventoryController extends Controller
         }
         if ($stockHealth === 'in_stock') {
             $query->whereRaw($stock.' > 0')->where(function ($q) use ($stock) {
-                $q->where('inventory_items.minimum_stock', '<=', 0)->orWhereRaw($stock.' > inventory_items.minimum_stock');
+                $q->where('inventory_items.minimum_stock', '<=', 0)->orWhereRaw($stock.' >= inventory_items.minimum_stock');
             })->where(function ($q) use ($stock) {
                 $q->where('inventory_items.maximum_stock', '<=', 0)->orWhereRaw($stock.' <= inventory_items.maximum_stock');
             });
         } elseif ($stockHealth === 'low_stock') {
-            $query->where('inventory_items.minimum_stock', '>', 0)->whereRaw($stock.' > 0')->whereRaw($stock.' <= inventory_items.minimum_stock');
+            $query->where(fn ($q) => $q->where('inventory_items.maximum_stock', 0)->orWhereColumn('inventory_items.maximum_stock', '>=', 'inventory_items.minimum_stock'));
+            $query->where('inventory_items.minimum_stock', '>', 0)->whereRaw($stock.' > 0')->whereRaw($stock.' < inventory_items.minimum_stock');
         } elseif ($stockHealth === 'out_of_stock') {
             $query->whereRaw($stock.' = 0');
         } elseif ($stockHealth === 'overstock') {
@@ -297,20 +302,11 @@ class InventoryController extends Controller
         return redirect()->route('inventory.items.index')->with('success', "Inventory item '{$itemName}' deleted successfully.");
     }
 
-    public function stockIndex()
+    public function stockIndex(Request $request)
     {
         $this->authorize('inventory.view');
-        $batches = InventoryBatch::with(['inventoryItem', 'supplier'])->usable()->get();
 
-        $lowStock = InventoryItem::where('is_active', true)->get()->filter->is_low_stock;
-
-        $nearExpiry = InventoryBatch::with('inventoryItem')
-            ->where('quantity', '>', 0)
-            ->where('expiry_date', '<=', date('Y-m-d', strtotime('+6 months')))
-            ->where('expiry_date', '>', date('Y-m-d'))
-            ->get();
-
-        return view('inventory.stock_index', compact('batches', 'lowStock', 'nearExpiry'));
+        return app(StockMonitoringController::class)->index($request);
     }
 
     public function purchaseIndex(Request $request)
@@ -363,6 +359,7 @@ class InventoryController extends Controller
             ]);
 
             foreach ($request->items as $itemData) {
+                InventoryItem::whereKey($itemData['inventory_item_id'])->lockForUpdate()->firstOrFail();
                 $totalItemCost = $itemData['quantity'] * $itemData['unit_cost'];
 
                 PurchaseItem::create([
@@ -378,7 +375,7 @@ class InventoryController extends Controller
                 // Increment Batch quantity or create new batch
                 $batch = InventoryBatch::where('inventory_item_id', $itemData['inventory_item_id'])
                     ->where('batch_number', $itemData['batch_number'])
-                    ->first();
+                    ->lockForUpdate()->first();
 
                 if ($batch) {
                     $batch->quantity += $itemData['quantity'];
@@ -395,7 +392,14 @@ class InventoryController extends Controller
                     ]);
                 }
             }
+            if (function_exists('activity')) {
+                activity('inventory')->performedOn($purchase)->causedBy(Auth::user())->log('Received purchase stock '.$purchase->purchase_number);
+            }
         });
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Purchase order and stock received successfully.']);
+        }
 
         return redirect()->route('inventory.purchases.index')->with('success', 'Purchase order and stock received successfully.');
     }
@@ -404,6 +408,7 @@ class InventoryController extends Controller
     {
         $this->authorize('inventory.consume');
         $consumptions = StockConsumption::with(['inventoryItem', 'batch', 'department', 'consumer'])
+            ->when($request->integer('batch'), fn ($query, $batchId) => $query->where('inventory_batch_id', $batchId))
             ->when($request->integer('item'), fn ($query, $itemId) => $query->where('inventory_item_id', $itemId))
             ->latest()->get();
         $batches = InventoryBatch::with('inventoryItem')->usable()->get();
@@ -423,13 +428,14 @@ class InventoryController extends Controller
             'reason' => 'nullable|string|max:255',
         ]);
 
-        $batch = InventoryBatch::findOrFail($request->inventory_batch_id);
-
-        if ($request->quantity > $batch->quantity) {
-            return redirect()->back()->with('error', 'Insufficient batch stock. Available: '.$batch->quantity);
-        }
-
-        DB::transaction(function () use ($request, $batch) {
+        DB::transaction(function () use ($request) {
+            $batch = InventoryBatch::lockForUpdate()->findOrFail($request->inventory_batch_id);
+            if ($batch->expiry_date && $batch->expiry_date->lt(today())) {
+                throw ValidationException::withMessages(['inventory_batch_id' => 'Expired stock cannot be consumed.']);
+            }
+            if ($request->integer('quantity') > $batch->quantity) {
+                throw ValidationException::withMessages(['quantity' => 'Insufficient usable batch stock. Available: '.$batch->quantity]);
+            }
             // Decrement batch quantity
             $batch->quantity -= $request->quantity;
             $batch->save();
@@ -443,6 +449,9 @@ class InventoryController extends Controller
                 'reason' => $request->reason,
                 'consumed_by' => Auth::id(),
             ]);
+            if (function_exists('activity')) {
+                activity('inventory')->performedOn($batch)->causedBy(Auth::user())->withProperties(['quantity' => $request->integer('quantity')])->log('Recorded stock consumption');
+            }
 
             // Low stock trigger notification
             $item = $batch->inventoryItem;
@@ -461,6 +470,10 @@ class InventoryController extends Controller
                 }
             }
         });
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Stock consumption logged successfully.']);
+        }
 
         return redirect()->route('inventory.consumptions.index')->with('success', 'Stock consumption logged successfully.');
     }

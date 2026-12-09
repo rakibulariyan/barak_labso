@@ -12,57 +12,10 @@
 @section('content')
 <div class="row">
     <!-- Log Payout Form -->
-    @can('inventory.consume')
-        <div class="col-md-4">
-            <div class="card card-primary card-outline">
-                <div class="card-header">
-                    <h5 class="m-0 font-weight-bold"><i class="fas fa-dolly-flatbed mr-2 text-primary"></i>Record Material Usage</h5>
-                </div>
-                <div class="card-body">
-                    <form action="{{ route('inventory.consumptions.store') }}" method="POST">
-                        @csrf
-                        
-                        <div class="form-group">
-                            <label for="inventory_batch_id">Select Stock Batch <span class="text-danger">*</span></label>
-                            <select name="inventory_batch_id" id="inventory_batch_id" class="form-control" required>
-                                <option value="">Select Batch</option>
-                                @foreach($batches as $batch)
-                                    <option value="{{ $batch->id }}" data-qty="{{ $batch->quantity }}">
-                                        {{ $batch->inventoryItem->name }} (Batch: {{ $batch->batch_number }} - Avail: {{ $batch->quantity }})
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="quantity">Quantity Consumed <span class="text-danger">*</span></label>
-                            <input type="number" name="quantity" id="quantity" class="form-control" required min="1">
-                        </div>
-
-                        <div class="form-group">
-                            <label for="department_id">Department <span class="text-danger">*</span></label>
-                            <select name="department_id" id="department_id" class="form-control" required>
-                                <option value="">Select Department</option>
-                                @foreach($departments as $dept)
-                                    <option value="{{ $dept->id }}">{{ $dept->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="reason">Reason / Purpose</label>
-                            <input type="text" name="reason" id="reason" class="form-control" placeholder="CBC testing app, general laboratory usage...">
-                        </div>
-
-                        <button type="submit" class="btn btn-primary btn-block font-weight-bold"><i class="fas fa-save mr-1"></i> Log Consumption</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-    @endcan
-
+    @can('inventory.consume')<div class="col-12 mb-3 text-right"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#consumptionsModal">Record Usage</button></div>@endcan
+    @include('inventory.partials.consumptions_modal')
     <!-- Payouts Log -->
-    <div class="col-md-{{ auth()->user()->hasPermission('inventory.consume') ? '8' : '12' }}">
+    <div class="col-12">
         <div class="card card-outline card-success">
             <div class="card-header">
                 <h5 class="m-0 font-weight-bold text-success"><i class="fas fa-history mr-2"></i>Consumption Logs Ledger</h5>
@@ -104,6 +57,7 @@
 </div>
 @endsection
 
+@include('inventory.partials.transaction_scripts')
 @push('scripts')
 <script>
 $(document).ready(function() {

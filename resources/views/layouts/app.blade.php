@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="{{ asset('admin/css/custom-admin.css') }}?v={{ filemtime(public_path('admin/css/custom-admin.css')) }}">
     @stack('styles')
 </head>
-<body class="hold-transition sidebar-mini layout-fixed layout-navbar-fixed layout-footer-fixed">
+<body class="hold-transition sidebar-mini layout-fixed layout-navbar-fixed">
 <a href="#main-content" class="skip-to-content">Skip to main content</a>
 <div class="wrapper">
 

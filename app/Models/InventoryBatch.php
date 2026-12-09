@@ -50,6 +50,30 @@ class InventoryBatch extends Model
     public function scopeUsable($query)
     {
         return $query->where('quantity', '>', 0)
-            ->whereDate('expiry_date', '>=', today());
+            ->where(fn ($q) => $q->whereNull('expiry_date')->orWhereDate('expiry_date', '>=', today()));
+    }
+
+    public static function usableStockQuery()
+    {
+        return static::usable()->selectRaw('COALESCE(SUM(quantity), 0)')
+            ->whereColumn('inventory_item_id', 'inventory_items.id');
+    }
+
+    public function expiryStatus(int $nearMonths = 6, int $criticalDays = 30): string
+    {
+        if ($this->quantity <= 0) {
+            return 'Depleted';
+        }
+        if (! $this->expiry_date) {
+            return 'No expiry';
+        }
+        if ($this->expiry_date->lt(today())) {
+            return 'Expired';
+        }
+        if ($this->expiry_date->lte(today()->addDays($criticalDays))) {
+            return 'Critical Expiry';
+        }
+
+        return $this->expiry_date->lte(today()->addMonths($nearMonths)) ? 'Near Expiry' : 'Normal';
     }
 }

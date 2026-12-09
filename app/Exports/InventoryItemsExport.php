@@ -20,9 +20,7 @@ class InventoryItemsExport implements FromArray, ShouldAutoSize, WithTitle
 
         foreach ($this->items as $item) {
             $stock = (int) $item->stock;
-            $health = $stock === 0 ? 'Out of Stock'
-                : ((int) $item->minimum_stock > 0 && $stock <= (int) $item->minimum_stock ? 'Low Stock'
-                : ((int) $item->maximum_stock > 0 && $stock > (int) $item->maximum_stock ? 'Overstock' : 'In Stock'));
+            $health = $item->stock_health['label'];
             $rows[] = [$item->item_code, $item->name, $item->category?->name, $item->unit, $stock,
                 $item->minimum_stock, (int) $item->maximum_stock === 0 ? 'Unlimited' : $item->maximum_stock,
                 $health, $item->is_active ? 'Active' : 'Inactive'];
