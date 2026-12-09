@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\LabOrder;
 use App\Models\OrderTest;
 use App\Models\Report;
+use App\Models\Setting;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -115,6 +116,7 @@ class ReportRenderingService
         $orderWithDetails->setRelation('orderTests', $orderTestsToRender);
 
         $pathologist = $report->verifier ?: Auth::user();
+        $reportSettings = Setting::pluck('value', 'key')->all();
 
         return Pdf::loadView('pdf.report', [
             'order' => $orderWithDetails,
@@ -123,6 +125,9 @@ class ReportRenderingService
             'pathologist' => $pathologist,
             'comment' => $report->pathologist_comment,
             'headerStyle' => $headerStyleOverride,
-        ])->setPaper('a4', 'portrait')->setOption('isPhpEnabled', true);
+            'reportSettings' => $reportSettings,
+        ])->setPaper('a4', 'portrait')
+          ->setOption('isPhpEnabled', true)
+          ->setOption('isFontSubsettingEnabled', true);
     }
 }

@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <title>Pathology Report - {{ $order->order_number }}</title>
     @php
-        $settingsMap = \App\Models\Setting::pluck('value', 'key')->all();
+        $settingsMap = $reportSettings ?? \App\Models\Setting::pluck('value', 'key')->all();
         $getSetting = static function (string $key, $default = null) use ($settingsMap) {
             return array_key_exists($key, $settingsMap) && $settingsMap[$key] !== null && $settingsMap[$key] !== ''
                 ? $settingsMap[$key]
@@ -314,7 +314,7 @@
             margin-right: {{ $rightOffsetMm }}mm;
         }
         body {
-            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            font-family: 'DejaVu Sans', sans-serif;
             font-size: {{ $getSetting('print_font_size', '10') }}pt;
             color: #000000;
             line-height: {{ $getSetting('print_line_height', '1.35') }};
@@ -752,7 +752,7 @@
                 
                 <td class="label">Collected At</td>
                 <td class="colon">:</td>
-                <td class="value">{{ $order->collectionCentre->name ?? 'Main Diagnostic Lab' }}</td>
+                <td class="value">{{ $showDoctorInfo ? ($order->collectionCentre->name ?? 'Main Diagnostic Lab') : '—' }}</td>
             </tr>
             <tr>
                 <td class="label">Age/Gender</td>
@@ -936,10 +936,10 @@
                             }
 
                             $nameText = (string)($res->display_name ?: ($ot->test->test_name ?? ''));
-                            $nameLines = max(1, (int)ceil(mb_strlen($nameText) / 30));
+                            $nameLines = max(1, (int)ceil(mb_strlen($nameText) / 27));
                             $interpText = $resolveInterpretation($res);
                             if ($interpText !== null && $interpText !== '') {
-                                $nameLines += max(1, (int)ceil((mb_strlen($interpText) + 16) / 30));
+                                $nameLines += max(1, (int)ceil((mb_strlen($interpText) + 16) / 27));
                             }
 
                             $prepared = \App\Services\ReferenceRangeFormatter::prepare($res, $res->normal_range ?: null);
@@ -1325,60 +1325,60 @@
         <script type="text/php">
             if (isset($pdf)) {
                 $rightMarginPt = {{ (float)$rightOffsetMm }} * 2.83465;
+                $showPageNo = {{ ($brandedFooterEnabled && $ftrShowPageNo) ? 'true' : 'false' }};
+                $showSig = {{ $sigEnabled ? 'true' : 'false' }};
+                $sigLinesArr = {!! $sigEnabled ? var_export($sigLines, true) : '[]' !!};
+                $sigImgPath = {!! $sigEnabled ? var_export($sigImgAbsPath, true) : 'NULL' !!};
+                $sigImgW = {{ $sigEnabled ? (float)$sigImgW : 0 }};
+                $sigImgH = {{ $sigEnabled ? (float)$sigImgH : 0 }};
 
-                @if($brandedFooterEnabled && $ftrShowPageNo)
-                    $pFont = $fontMetrics->getFont("Helvetica", "normal");
-                    $pSize = 8.0;
-                    $pColor = array(0.20, 0.25, 0.33);
-                    $pText = "Page {PAGE_NUM} of {PAGE_COUNT}";
-                    $pWidth = $fontMetrics->get_text_width("Page 99 of 99", $pFont, $pSize);
-                    $pX = $pdf->get_width() - $rightMarginPt - $pWidth;
-                    $pY = $pdf->get_height() - 22;
-                    $pdf->page_text($pX, $pY, $pText, $pFont, $pSize, $pColor);
-                @endif
+                $pdf->page_script(function ($pageNumber, $pageCount, $canvas, $fontMetrics) use ($rightMarginPt, $showPageNo, $showSig, $sigLinesArr, $sigImgPath, $sigImgW, $sigImgH) {
+                    if ($showPageNo) {
+                        $pFont = $fontMetrics->getFont("DejaVu Sans", "normal");
+                        $pSize = 8.0;
+                        $pColor = array(0.20, 0.25, 0.33);
+                        $pText = "Page {$pageNumber} of {$pageCount}";
+                        $pWidth = $fontMetrics->get_text_width($pText, $pFont, $pSize);
+                        $pX = $canvas->get_width() - $rightMarginPt - $pWidth;
+                        $pY = $canvas->get_height() - 22.0;
+                        $canvas->text($pX, $pY, $pText, $pFont, $pSize, $pColor);
+                    }
 
-                @if($sigEnabled)
-                    $sigLinesArr = {!! var_export($sigLines, true) !!};
-                    $sigImgPath = {!! var_export($sigImgAbsPath, true) !!};
-                    $sigImgW = {{ (float)$sigImgW }};
-                    $sigImgH = {{ (float)$sigImgH }};
+                    if (!$showSig || $pageNumber !== $pageCount) {
+                        return;
+                    }
 
-                    $pdf->page_script(function ($pageNumber, $pageCount, $canvas, $fontMetrics) use ($rightMarginPt, $sigLinesArr, $sigImgPath, $sigImgW, $sigImgH) {
-                        if ($pageNumber !== $pageCount) {
-                            return;
-                        }
-                        $lines = is_array($sigLinesArr) ? $sigLinesArr : [];
-                        $blockWidth = 140.0;
-                        $blockRight = $canvas->get_width() - $rightMarginPt;
-                        $blockLeft = $blockRight - $blockWidth;
-                        $blockCenter = $blockLeft + ($blockWidth / 2.0);
+                    $lines = is_array($sigLinesArr) ? $sigLinesArr : [];
+                    $blockWidth = 140.0;
+                    $blockRight = $canvas->get_width() - $rightMarginPt;
+                    $blockLeft = $blockRight - $blockWidth;
+                    $blockCenter = $blockLeft + ($blockWidth / 2.0);
 
-                        $totalTextH = 0.0;
-                        foreach ($lines as $ln) {
-                            $totalTextH += $ln['gap'];
-                        }
-                        // Bottom baseline aligned with QR caption (~60pt above bottom paper edge)
-                        $bottomY = $canvas->get_height() - 60.0;
-                        $ruleY = $bottomY - $totalTextH - 4.0;
+                    $totalTextH = 0.0;
+                    foreach ($lines as $ln) {
+                        $totalTextH += $ln['gap'];
+                    }
+                    // Bottom baseline aligned with QR caption (~60pt above bottom paper edge)
+                    $bottomY = $canvas->get_height() - 60.0;
+                    $ruleY = $bottomY - $totalTextH - 4.0;
 
-                        if ($sigImgPath && $sigImgW > 0 && $sigImgH > 0 && file_exists($sigImgPath)) {
-                            $imgX = $blockCenter - ($sigImgW / 2.0);
-                            $imgY = $ruleY - $sigImgH - 3.0;
-                            $canvas->image($sigImgPath, $imgX, $imgY, $sigImgW, $sigImgH);
-                        }
+                    if ($sigImgPath && $sigImgW > 0 && $sigImgH > 0 && file_exists($sigImgPath)) {
+                        $imgX = $blockCenter - ($sigImgW / 2.0);
+                        $imgY = $ruleY - $sigImgH - 3.0;
+                        $canvas->image($sigImgPath, $imgX, $imgY, $sigImgW, $sigImgH);
+                    }
 
-                        $canvas->line($blockLeft, $ruleY, $blockRight, $ruleY, array(0.20, 0.255, 0.333), 0.75);
+                    $canvas->line($blockLeft, $ruleY, $blockRight, $ruleY, array(0.20, 0.255, 0.333), 0.75);
 
-                        $currY = $ruleY + 3.0;
-                        foreach ($lines as $ln) {
-                            $f = $fontMetrics->getFont("Helvetica", !empty($ln['bold']) ? "bold" : "normal");
-                            $w = $fontMetrics->get_text_width($ln['text'], $f, $ln['size']);
-                            $tx = $blockCenter - ($w / 2.0);
-                            $canvas->text($tx, $currY, $ln['text'], $f, $ln['size'], $ln['color']);
-                            $currY += $ln['gap'];
-                        }
-                    });
-                @endif
+                    $currY = $ruleY + 3.0;
+                    foreach ($lines as $ln) {
+                        $f = $fontMetrics->getFont("DejaVu Sans", !empty($ln['bold']) ? "bold" : "normal");
+                        $w = $fontMetrics->get_text_width($ln['text'], $f, $ln['size']);
+                        $tx = $blockCenter - ($w / 2.0);
+                        $canvas->text($tx, $currY, $ln['text'], $f, $ln['size'], $ln['color']);
+                        $currY += $ln['gap'];
+                    }
+                });
             }
         </script>
     @endif

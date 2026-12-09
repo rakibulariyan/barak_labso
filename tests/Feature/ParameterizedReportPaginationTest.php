@@ -78,7 +78,7 @@ class ParameterizedReportPaginationTest extends TestCase
             $ePos = strpos($chunk, "endstream");
             $data = substr($chunk, $sPos + $offset, $ePos - ($sPos + $offset));
             $decomp = @gzuncompress($data);
-            $pages[] = $decomp !== false ? $decomp : $data;
+            $pages[] = str_replace("\x00", '', $decomp !== false ? $decomp : $data);
         }
 
         return $pages;

@@ -407,7 +407,10 @@ class SettingController extends Controller
             'pathologist' => Auth::user(),
             'comment' => 'Sample Calibration Report — Testing print margins, typography, and page layout packing.',
             'isTestPrint' => true,
-        ])->setPaper($paperSize, $orientation)->setOption('isPhpEnabled', true);
+            'reportSettings' => Setting::pluck('value', 'key')->all(),
+        ])->setPaper($paperSize, $orientation)
+          ->setOption('isPhpEnabled', true)
+          ->setOption('isFontSubsettingEnabled', true);
 
         $disposition = $request->query('download') ? 'attachment' : 'inline';
 

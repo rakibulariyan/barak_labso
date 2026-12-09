@@ -437,7 +437,7 @@ class CustomPrintReportTest extends TestCase
         $fullText = '';
         foreach ($matches[1] as $chunk) {
             $decomp = @gzuncompress($chunk);
-            $fullText .= ($decomp !== false ? $decomp : $chunk) . "\n";
+            $fullText .= str_replace("\x00", '', $decomp !== false ? $decomp : $chunk) . "\n";
         }
         return $fullText;
     }

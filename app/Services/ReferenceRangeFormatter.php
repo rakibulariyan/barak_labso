@@ -93,7 +93,7 @@ class ReferenceRangeFormatter
             $lines = self::formatInterpretationLines($interpRanges);
             $lineCount = 0;
             foreach ($lines as $ln) {
-                $lineCount += max(1, (int) ceil(mb_strlen($ln) / 36));
+                $lineCount += max(1, (int) ceil(mb_strlen($ln) / 33));
             }
             return [
                 'mode' => count($lines) === 1 ? 'plain' : 'inline_lines',

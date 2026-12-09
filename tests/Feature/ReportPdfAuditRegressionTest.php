@@ -119,6 +119,25 @@ class ReportPdfAuditRegressionTest extends TestCase
         ]);
 
         // Verify DejaVu Sans font and zero value preservation
+        // Verify report_show_doctor_info = 0 hides Referral Doctor & Centre while keeping Authorized Signatory independent
+        Setting::set('report_show_doctor_info', '0');
+        Setting::set('report_show_signature', '1');
+        Setting::set('signatory_name', 'Dr. Independent Signatory');
+        $loadedOrder2 = LabOrder::with(['patient', 'referralPartner', 'collectionCentre'])->find($order->id);
+        $loadedOrder2->setRelation('orderTests', ReportRenderingService::getEligibleOrderTests($order));
+        $htmlNoDocInfo = view('pdf.report', [
+            'order' => $loadedOrder2,
+            'report' => $report,
+            'version' => 1,
+            'pathologist' => $this->pathologistUser,
+            'comment' => null,
+            'headerStyle' => null,
+            'reportSettings' => Setting::pluck('value', 'key')->all(),
+        ])->render();
+        $this->assertStringNotContainsString('Main Diagnostic Lab', $htmlNoDocInfo);
+        $this->assertStringContainsString('Dr. Independent Signatory', $htmlNoDocInfo);
+
+        Setting::set('report_show_doctor_info', '1');
         Setting::set('report_show_ref_range', '1');
         $pdf = ReportRenderingService::renderPdf($order, $report);
         $bytes = $pdf->output();
@@ -140,6 +159,25 @@ class ReportPdfAuditRegressionTest extends TestCase
         $this->assertStringNotContainsString('>Reference Range<', $htmlNoRef);
         $this->assertStringContainsString('>0<', $htmlNoRef);
 
+        // Verify report_show_doctor_info = 0 hides Referral Doctor & Centre while keeping Authorized Signatory independent
+        Setting::set('report_show_doctor_info', '0');
+        Setting::set('report_show_signature', '1');
+        Setting::set('signatory_name', 'Dr. Independent Signatory');
+        $loadedOrder2 = LabOrder::with(['patient', 'referralPartner', 'collectionCentre'])->find($order->id);
+        $loadedOrder2->setRelation('orderTests', ReportRenderingService::getEligibleOrderTests($order));
+        $htmlNoDocInfo = view('pdf.report', [
+            'order' => $loadedOrder2,
+            'report' => $report,
+            'version' => 1,
+            'pathologist' => $this->pathologistUser,
+            'comment' => null,
+            'headerStyle' => null,
+            'reportSettings' => Setting::pluck('value', 'key')->all(),
+        ])->render();
+        $this->assertStringNotContainsString('Main Diagnostic Lab', $htmlNoDocInfo);
+        $this->assertStringContainsString('Dr. Independent Signatory', $htmlNoDocInfo);
+
+        Setting::set('report_show_doctor_info', '1');
         Setting::set('report_show_ref_range', '1');
     }
 
@@ -361,9 +399,9 @@ class ReportPdfAuditRegressionTest extends TestCase
                 foreach ($matches[1] as $rawStream) {
                     $uncompressed = @gzuncompress($rawStream);
                     if ($uncompressed !== false) {
-                        $decodedText .= $uncompressed . "\n";
+                        $decodedText .= str_replace("\x00", '', $uncompressed) . "\n";
                     } else {
-                        $decodedText .= $rawStream . "\n";
+                        $decodedText .= str_replace("\x00", '', $rawStream) . "\n";
                     }
                 }
             }
