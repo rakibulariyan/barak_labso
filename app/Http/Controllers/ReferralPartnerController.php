@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exports\PartnerHistoryExport;
 use App\Exports\ReferralPartnersExport;
+use App\Exports\ReferralSettlementsExport;
 use App\Models\DocumentSequence;
 use App\Models\LabOrder;
 use App\Models\ReferralPartner;
@@ -21,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
@@ -973,47 +975,549 @@ class ReferralPartnerController extends Controller
         return redirect()->route('partners.index')->with('success', "Referral partner '{$partnerName}' deleted successfully.");
     }
 
-    public function settlementIndex()
+    protected function buildFilteredSettlementQuery(Request $request): array
     {
-        $this->authorize('referrals.view');
-        $partners = ReferralPartner::where('is_active', true)->get();
-        $settlements = ReferralSettlement::with([
-            'partner',
+        $search = trim((string) $request->input('search', ''));
+        $partnerId = $request->input('partner_id', 'all');
+        $paymentMethod = $request->input('payment_method', 'all');
+        $status = $request->input('status', 'all');
+
+        $dateRangeInput = $request->input('date_range', DateRangeFilter::DEFAULT_PRESET);
+        $dateFromInput = $request->input('date_from');
+        $dateToInput = $request->input('date_to');
+
+        $query = ReferralSettlement::with([
+            'partner.type',
             'creator',
             'voider',
             'items.referral.labOrder.patient',
-        ])->latest()->get();
-        return view('referrals.settlements_list', compact('settlements', 'partners'));
+        ]);
+
+        $resolvedDate = DateRangeFilter::apply($query, 'created_at', $dateRangeInput, $dateFromInput, $dateToInput);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('settlement_number', 'like', "%{$search}%")
+                  ->orWhere('reference_number', 'like', "%{$search}%")
+                  ->orWhereHas('partner', function ($pq) use ($search) {
+                      $pq->where('name', 'like', "%{$search}%")
+                         ->orWhere('partner_id', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if ($partnerId && $partnerId !== 'all') {
+            $query->where('partner_id', $partnerId);
+        }
+
+        if ($paymentMethod && $paymentMethod !== 'all') {
+            $query->where('payment_method', $paymentMethod);
+        }
+
+        if ($status && $status !== 'all') {
+            $query->where('status', $status);
+        }
+
+        $allowedSorts = ['created_at', 'amount', 'settlement_number'];
+        $sortBy = in_array($request->input('sort_by'), $allowedSorts, true) ? $request->input('sort_by') : 'created_at';
+        $sortDir = $request->input('sort_dir') === 'asc' ? 'asc' : 'desc';
+
+        $filters = [
+            'search' => $search,
+            'partner_id' => $partnerId,
+            'payment_method' => $paymentMethod,
+            'status' => $status,
+            'date_range' => $resolvedDate['preset'],
+            'date_from' => $resolvedDate['date_from'],
+            'date_to' => $resolvedDate['date_to'],
+            'resolved_date' => $resolvedDate,
+        ];
+
+        return [$query, $filters, $sortBy, $sortDir];
+    }
+
+    protected function computeOutstandingDuesData(array $resolvedDate, array $filters): array
+    {
+        $utcEnd = $resolvedDate['utc_end'] ?? null;
+        $partnerFilter = ($filters['partner_id'] ?? 'all') !== 'all' ? (int) $filters['partner_id'] : null;
+        $search = trim((string) ($filters['search'] ?? ''));
+
+        $accQuery = Referral::where('settlement_status', '!=', 'cancelled');
+        if ($utcEnd) {
+            $accQuery->where('created_at', '<=', $utcEnd);
+        }
+        if ($partnerFilter) {
+            $accQuery->where('partner_id', $partnerFilter);
+        }
+        $accByPartner = $accQuery->selectRaw('partner_id, SUM(commission_amount) as total')
+            ->groupBy('partner_id')
+            ->pluck('total', 'partner_id');
+
+        $setQuery = ReferralSettlement::where('status', 'posted');
+        if ($utcEnd) {
+            $setQuery->where('created_at', '<=', $utcEnd);
+        }
+        if ($partnerFilter) {
+            $setQuery->where('partner_id', $partnerFilter);
+        }
+        $setByPartner = $setQuery->selectRaw('partner_id, SUM(amount) as total')
+            ->groupBy('partner_id')
+            ->pluck('total', 'partner_id');
+
+        $partnerIds = $accByPartner->keys()->merge($setByPartner->keys())->unique()->values();
+        if ($partnerIds->isEmpty()) {
+            return [
+                'outstandingCommission' => 0.0,
+                'partnersWithDues' => 0,
+                'partners' => collect(),
+            ];
+        }
+
+        $partnersQuery = ReferralPartner::with('type')->whereIn('id', $partnerIds);
+        if ($search !== '') {
+            $partnersQuery->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('partner_id', 'like', "%{$search}%");
+            });
+        }
+        $partners = $partnersQuery->get();
+
+        $totalOutstanding = 0.0;
+        $partnersWithDuesCount = 0;
+        $duePartners = collect();
+
+        foreach ($partners as $p) {
+            $acc = round((float) ($accByPartner[$p->id] ?? 0), 2);
+            $set = round((float) ($setByPartner[$p->id] ?? 0), 2);
+            $due = max(0.0, round($acc - $set, 2));
+            if ($due > 0.005) {
+                $p->due_metrics = [
+                    'commission_accrued' => $acc,
+                    'settled_amount' => $set,
+                    'outstanding_due' => $due,
+                ];
+                $duePartners->push($p);
+                $totalOutstanding += $due;
+                $partnersWithDuesCount++;
+            }
+        }
+
+        $duePartners = $duePartners->sortByDesc(fn($p) => $p->due_metrics['outstanding_due'])->values();
+
+        return [
+            'outstandingCommission' => round($totalOutstanding, 2),
+            'partnersWithDues' => $partnersWithDuesCount,
+            'partners' => $duePartners,
+        ];
+    }
+
+    protected function computeSettlementDashboardKpis(Builder $filteredQuery, array $resolvedDate, array $filters): array
+    {
+        $totalSettled = round((float) (clone $filteredQuery)->where('status', 'posted')->sum('amount'), 2);
+        $settlementTransactions = (int) (clone $filteredQuery)->count();
+        $duesData = $this->computeOutstandingDuesData($resolvedDate, $filters);
+
+        return [
+            'totalSettled' => $totalSettled,
+            'outstandingCommission' => $duesData['outstandingCommission'],
+            'settlementTransactions' => $settlementTransactions,
+            'partnersWithDues' => $duesData['partnersWithDues'],
+            'duePartners' => $duesData['partners'],
+        ];
+    }
+
+    protected function buildSettlementFilterSummary(array $filters): string
+    {
+        $parts = [DateRangeFilter::summaryLabel($filters['resolved_date'])];
+        if (($filters['payment_method'] ?? 'all') !== 'all') {
+            $parts[] = 'Mode: ' . ucwords(str_replace('_', ' ', $filters['payment_method']));
+        }
+        if (($filters['status'] ?? 'all') !== 'all') {
+            $parts[] = 'Status: ' . ucfirst($filters['status']);
+        }
+        if (!empty($filters['search'])) {
+            $parts[] = 'Search: "' . $filters['search'] . '"';
+        }
+        return implode(' | ', $parts);
+    }
+
+    public function settlementIndex(Request $request)
+    {
+        $this->authorize('referrals.view');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredSettlementQuery($request);
+        $kpiResult = $this->computeSettlementDashboardKpis($query, $filters['resolved_date'], $filters);
+
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [10, 15, 20, 50, 100], true)) {
+            $perPage = 15;
+        }
+
+        $settlements = $query->orderBy($sortBy, $sortDir)
+            ->orderBy('id', $sortDir)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $duePartners = $kpiResult['duePartners'];
+        $kpis = [
+            'totalSettled' => $kpiResult['totalSettled'],
+            'outstandingCommission' => $kpiResult['outstandingCommission'],
+            'settlementTransactions' => $kpiResult['settlementTransactions'],
+            'partnersWithDues' => $kpiResult['partnersWithDues'],
+        ];
+
+        if ($request->ajax() || $request->input('ajax') == 1) {
+            $html = view('referrals.partials.settlements_table', compact('settlements', 'sortBy', 'sortDir'))->render();
+            $outstandingHtml = view('referrals.partials.settlements_outstanding_table', compact('duePartners'))->render();
+
+            return response()->json([
+                'html' => $html,
+                'outstandingHtml' => $outstandingHtml,
+                'kpis' => $kpis,
+                'totalCount' => $settlements->total(),
+                'outstandingCount' => $duePartners->count(),
+            ]);
+        }
+
+        $partners = ReferralPartner::where('is_active', true)->orderBy('name')->get();
+
+        return view('referrals.settlements_list', compact(
+            'settlements',
+            'duePartners',
+            'partners',
+            'kpis',
+            'filters',
+            'perPage',
+            'sortBy',
+            'sortDir'
+        ));
+    }
+
+    public function settlementPartnerSearch(Request $request)
+    {
+        $this->authorize('referrals.manage');
+
+        $term = trim((string) $request->input('q', ''));
+        $query = ReferralPartner::with('type')->where('is_active', true);
+
+        if ($term !== '') {
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                  ->orWhere('partner_id', 'like', "%{$term}%")
+                  ->orWhere('mobile', 'like', "%{$term}%");
+            });
+        }
+
+        $partners = $query->orderBy('name')->limit(25)->get();
+
+        $results = $partners->map(function (ReferralPartner $p) {
+            $due = round((float) $p->total_outstanding_due, 2);
+            return [
+                'id' => $p->id,
+                'text' => "{$p->name} ({$p->partner_id}) — Due: ₹" . number_format($due, 2),
+                'name' => $p->name,
+                'partner_id' => $p->partner_id,
+                'type' => $p->type?->name ?? 'Partner',
+                'outstanding_due' => $due,
+            ];
+        })->values();
+
+        return response()->json(['results' => $results]);
+    }
+
+    public function settlementPartnerSummary(Request $request, $partnerId)
+    {
+        $this->authorize('referrals.manage');
+
+        $partner = ReferralPartner::with('type')->findOrFail($partnerId);
+
+        $accrued = round((float) Referral::where('partner_id', $partner->id)
+            ->where('settlement_status', '!=', 'cancelled')
+            ->sum('commission_amount'), 2);
+
+        $settled = round((float) ReferralSettlement::where('partner_id', $partner->id)
+            ->where('status', 'posted')
+            ->sum('amount'), 2);
+
+        $outstanding = max(0.0, round($accrued - $settled, 2));
+
+        $eligibleCount = Referral::where('partner_id', $partner->id)
+            ->whereIn('settlement_status', ['pending', 'partially_settled'])
+            ->count();
+
+        return response()->json([
+            'partner' => [
+                'id' => $partner->id,
+                'partner_id' => $partner->partner_id,
+                'name' => $partner->name,
+                'type' => $partner->type?->name ?? 'Partner',
+            ],
+            'accrued_commission' => $accrued,
+            'settled_amount' => $settled,
+            'outstanding_due' => $outstanding,
+            'eligible_referrals_count' => $eligibleCount,
+        ]);
+    }
+
+    public function settlementPreviewFifo(Request $request, $partnerId)
+    {
+        $this->authorize('referrals.manage');
+
+        $partner = ReferralPartner::findOrFail($partnerId);
+        $amount = round((float) $request->input('amount', 0), 2);
+        $tz = PaymentService::getTimezone();
+
+        $eligibleReferrals = Referral::with(['labOrder.patient', 'activeSettlementItems'])
+            ->where('partner_id', $partner->id)
+            ->whereIn('settlement_status', ['pending', 'partially_settled'])
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $totalPayable = 0.0;
+        $balances = [];
+        foreach ($eligibleReferrals as $ref) {
+            $unpaid = round((float) $ref->remaining_amount, 2);
+            if ($unpaid > 0) {
+                $totalPayable += $unpaid;
+                $balances[$ref->id] = $unpaid;
+            }
+        }
+        $totalPayable = round($totalPayable, 2);
+
+        $allocations = [];
+        $remainingDisbursement = $amount > 0 ? min($amount, $totalPayable) : 0.0;
+
+        foreach ($eligibleReferrals as $ref) {
+            if ($remainingDisbursement <= 0.0001) {
+                break;
+            }
+            $unpaid = $balances[$ref->id] ?? 0.0;
+            if ($unpaid <= 0.0001) {
+                continue;
+            }
+            $allocated = round(min($remainingDisbursement, $unpaid), 2);
+            $postRemaining = max(0.0, round($unpaid - $allocated, 2));
+            $remainingDisbursement = round($remainingDisbursement - $allocated, 2);
+
+            $allocations[] = [
+                'referral_id' => $ref->id,
+                'order_number' => $ref->labOrder?->order_number ?? ('REF-' . $ref->id),
+                'patient_name' => $ref->labOrder?->patient?->name ?? '—',
+                'order_date' => $ref->labOrder?->created_at?->copy()->timezone($tz)->format('d M Y') ?? '—',
+                'commission_amount' => round((float) $ref->commission_amount, 2),
+                'current_due' => $unpaid,
+                'allocated_amount' => $allocated,
+                'remaining_after' => $postRemaining,
+            ];
+        }
+
+        return response()->json([
+            'total_outstanding' => $totalPayable,
+            'proposed_amount' => $amount,
+            'exceeds_due' => $amount > $totalPayable,
+            'remaining_after_payout' => max(0.0, round($totalPayable - min($amount, $totalPayable), 2)),
+            'allocations' => $allocations,
+        ]);
+    }
+
+    public function settlementDetails(Request $request, $id)
+    {
+        $this->authorize('referrals.view');
+
+        $settlement = ReferralSettlement::with([
+            'partner.type',
+            'creator',
+            'voider',
+            'items.referral.labOrder.patient',
+        ])->findOrFail($id);
+
+        $tz = PaymentService::getTimezone();
+
+        $items = $settlement->items->map(function ($item) use ($tz) {
+            $ref = $item->referral;
+            $order = $ref?->labOrder;
+            return [
+                'order_number' => $order?->order_number ?? '—',
+                'patient_name' => $order?->patient?->name ?? '—',
+                'patient_id' => $order?->patient?->patient_id ?? '—',
+                'order_date' => $order?->created_at?->copy()->timezone($tz)->format('d M Y') ?? '—',
+                'commission_amount' => round((float) ($ref?->commission_amount ?? 0), 2),
+                'allocated_amount' => round((float) $item->allocated_amount, 2),
+                'remaining_balance' => round((float) ($ref?->remaining_amount ?? 0), 2),
+            ];
+        })->values();
+
+        return response()->json([
+            'id' => $settlement->id,
+            'settlement_number' => $settlement->settlement_number ?? ('SET-' . str_pad((string) $settlement->id, 6, '0', STR_PAD_LEFT)),
+            'status' => $settlement->status,
+            'amount' => round((float) $settlement->amount, 2),
+            'payment_method' => ucwords(str_replace('_', ' ', (string) $settlement->payment_method)),
+            'reference_number' => $settlement->reference_number ?: '—',
+            'transaction_date' => $settlement->created_at->copy()->timezone($tz)->format('d M Y, h:i A'),
+            'processed_by' => $settlement->creator?->name ?? 'System',
+            'notes' => $settlement->notes ?: '—',
+            'void_reason' => $settlement->void_reason,
+            'voided_by' => $settlement->voider?->name,
+            'voided_at' => $settlement->voided_at?->copy()->timezone($tz)->format('d M Y, h:i A'),
+            'partner' => [
+                'id' => $settlement->partner?->id,
+                'name' => $settlement->partner?->name ?? '—',
+                'partner_id' => $settlement->partner?->partner_id ?? '—',
+                'type' => $settlement->partner?->type?->name ?? 'Partner',
+            ],
+            'items' => $items,
+            'voucher_url' => route('settlements.voucher', $settlement->id),
+            'download_url' => route('settlements.voucher', [$settlement->id, 'download' => 1]),
+        ]);
+    }
+
+    public function settlementVoucherPdf(Request $request, $id)
+    {
+        $this->authorize('referrals.view');
+
+        $settlement = ReferralSettlement::with([
+            'partner.type',
+            'creator',
+            'voider',
+            'items.referral.labOrder.patient',
+        ])->findOrFail($id);
+
+        $pdf = Pdf::loadView('pdf.settlement_voucher', compact('settlement'))->setPaper('a4', 'portrait');
+        $number = $settlement->settlement_number ?? ('SET-' . str_pad((string) $settlement->id, 6, '0', STR_PAD_LEFT));
+        $filename = "Settlement-Voucher-{$number}.pdf";
+
+        if ($request->boolean('download')) {
+            return $pdf->download($filename);
+        }
+
+        return $pdf->stream($filename);
+    }
+
+    public function exportSettlementsPdf(Request $request)
+    {
+        $this->authorize('referrals.view');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredSettlementQuery($request);
+        $kpiResult = $this->computeSettlementDashboardKpis($query, $filters['resolved_date'], $filters);
+        $settlements = $query->orderBy($sortBy, $sortDir)->orderBy('id', $sortDir)->get();
+        $kpis = [
+            'totalSettled' => $kpiResult['totalSettled'],
+            'outstandingCommission' => $kpiResult['outstandingCommission'],
+            'settlementTransactions' => $kpiResult['settlementTransactions'],
+            'partnersWithDues' => $kpiResult['partnersWithDues'],
+        ];
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildSettlementFilterSummary($filters);
+
+        $pdf = Pdf::loadView('referrals.exports.settlements_pdf', compact(
+            'settlements',
+            'kpis',
+            'labName',
+            'exportDate',
+            'filterSummary'
+        ))->setPaper('a4', 'landscape');
+
+        $filename = 'Referral_Settlements_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.pdf';
+        return $pdf->download($filename);
+    }
+
+    public function exportSettlementsExcel(Request $request)
+    {
+        $this->authorize('referrals.view');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredSettlementQuery($request);
+        $kpiResult = $this->computeSettlementDashboardKpis($query, $filters['resolved_date'], $filters);
+        $settlements = $query->orderBy($sortBy, $sortDir)->orderBy('id', $sortDir)->get();
+        $kpis = [
+            'totalSettled' => $kpiResult['totalSettled'],
+            'outstandingCommission' => $kpiResult['outstandingCommission'],
+            'settlementTransactions' => $kpiResult['settlementTransactions'],
+            'partnersWithDues' => $kpiResult['partnersWithDues'],
+        ];
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildSettlementFilterSummary($filters);
+
+        $filename = 'Referral_Settlements_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.xlsx';
+        return Excel::download(
+            new ReferralSettlementsExport($settlements, $kpis, $labName, $exportDate, '₹', $filterSummary),
+            $filename
+        );
     }
 
     public function settlementStore(Request $request)
     {
         $this->authorize('referrals.manage');
 
-        $request->validate([
+        $validated = $request->validate([
             'partner_id' => 'required|exists:referral_partners,id',
             'amount' => 'required|numeric|min:0.01',
-            'payment_method' => 'required|string|max:50',
-            'reference_number' => 'nullable|string|max:100',
-            'notes' => 'nullable|string',
+            'payment_method' => 'required|in:cash,bank_transfer,UPI,cheque',
+            'reference_number' => 'required_if:payment_method,bank_transfer,UPI,cheque|nullable|string|max:100',
+            'notes' => 'nullable|string|max:500',
+            'idempotency_key' => 'nullable|string|max:100',
+        ], [
+            'reference_number.required_if' => 'Transaction reference or cheque number is required for this payment mode.',
         ]);
 
-        $partner = ReferralPartner::findOrFail($request->partner_id);
+        $partner = ReferralPartner::findOrFail($validated['partner_id']);
+        $idemKey = trim((string) ($validated['idempotency_key'] ?? ''));
+
+        if ($idemKey !== '' && !Cache::add("settlement_idem:{$partner->id}:{$idemKey}", 1, 60)) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'message' => 'Duplicate payout request detected. Please wait or refresh to verify the recorded settlement.',
+                ], 409);
+            }
+            return redirect()->route('settlements.index')->with('error', 'Duplicate payout request detected.');
+        }
 
         try {
             $settlement = \App\Services\ReferralSettlementService::settlePartner(
                 $partner,
-                (float) $request->amount,
-                $request->payment_method,
-                $request->reference_number,
-                $request->notes,
+                (float) $validated['amount'],
+                $validated['payment_method'],
+                $validated['reference_number'] ?? null,
+                $validated['notes'] ?? null,
                 Auth::id()
             );
 
+            $settlement->load(['partner', 'creator']);
+
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Referral payout settlement recorded: ' . $settlement->settlement_number,
+                    'settlement' => $settlement,
+                ], 201);
+            }
+
             return redirect()->route('settlements.index')->with('success', 'Referral payout settlement logged successfully with ID: ' . $settlement->settlement_number);
         } catch (\InvalidArgumentException $e) {
+            if ($idemKey !== '') {
+                Cache::forget("settlement_idem:{$partner->id}:{$idemKey}");
+            }
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    'errors' => ['amount' => [$e->getMessage()]],
+                ], 422);
+            }
             return redirect()->route('settlements.index')->with('error', $e->getMessage());
         } catch (\Exception $e) {
+            if ($idemKey !== '') {
+                Cache::forget("settlement_idem:{$partner->id}:{$idemKey}");
+            }
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'message' => 'Unable to process settlement: ' . $e->getMessage(),
+                ], 500);
+            }
             return redirect()->route('settlements.index')->with('error', 'Unable to process settlement: ' . $e->getMessage());
         }
     }
@@ -1035,10 +1539,23 @@ class ReferralPartnerController extends Controller
                 Auth::id()
             );
 
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Settlement #' . $settlement->settlement_number . ' has been voided successfully.',
+                ]);
+            }
+
             return redirect()->route('settlements.index')->with('success', 'Settlement #' . $settlement->settlement_number . ' has been voided successfully.');
         } catch (\InvalidArgumentException $e) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
             return redirect()->route('settlements.index')->with('error', $e->getMessage());
         } catch (\Exception $e) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['message' => 'Unable to void settlement: ' . $e->getMessage()], 500);
+            }
             return redirect()->route('settlements.index')->with('error', 'Unable to void settlement: ' . $e->getMessage());
         }
     }

@@ -103,6 +103,13 @@ Route::middleware('auth')->group(function () {
     Route::put('/partners/{id}', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerUpdate'])->name('partners.update');
     Route::delete('/partners/{id}', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerDestroy'])->name('partners.destroy');
     Route::get('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementIndex'])->name('settlements.index');
+    Route::get('/settlements/export/pdf', [\App\Http\Controllers\ReferralPartnerController::class, 'exportSettlementsPdf'])->name('settlements.export.pdf');
+    Route::get('/settlements/export/excel', [\App\Http\Controllers\ReferralPartnerController::class, 'exportSettlementsExcel'])->name('settlements.export.excel');
+    Route::get('/settlements/partners/search', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementPartnerSearch'])->name('settlements.partners.search');
+    Route::get('/settlements/partners/{partnerId}/summary', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementPartnerSummary'])->name('settlements.partners.summary');
+    Route::post('/settlements/partners/{partnerId}/preview-fifo', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementPreviewFifo'])->name('settlements.partners.preview-fifo');
+    Route::get('/settlements/{id}/details', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementDetails'])->name('settlements.details');
+    Route::get('/settlements/{id}/voucher', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementVoucherPdf'])->name('settlements.voucher');
     Route::post('/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementStore'])->name('settlements.store');
     Route::post('/settlements/{id}/void', [\App\Http\Controllers\ReferralPartnerController::class, 'settlementVoid'])->name('settlements.void');
     Route::post('/partners/quick-add', [\App\Http\Controllers\ReferralPartnerController::class, 'quickAdd'])->name('partners.quick-add');
