@@ -67,6 +67,20 @@ class User extends Authenticatable
             return false;
         }
 
+        if ($this->isCollectionCentreUser()) {
+            // CC access is account-type based, deliberately not role-configurable.
+            if (in_array($permissionSlug, ['reports.verify', 'reports.release', 'results.enter', 'results.edit', 'results.submit'], true)) {
+                return false;
+            }
+            foreach (['dashboard.view', 'portal.view'] as $exact) {
+                if ($permissionSlug === $exact) return true;
+            }
+            foreach (['patients.', 'orders.', 'billing.', 'reports.'] as $prefix) {
+                if (str_starts_with($permissionSlug, $prefix)) return true;
+            }
+            return false;
+        }
+
         // Cache-friendly checking (can be optimised later)
         foreach ($this->roles as $role) {
             foreach ($role->permissions as $permission) {

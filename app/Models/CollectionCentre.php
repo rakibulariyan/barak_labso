@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\DB;
 
 class CollectionCentre extends Model
 {
@@ -27,8 +26,10 @@ class CollectionCentre extends Model
     {
         static::creating(function (self $centre) {
             if (!$centre->code) {
-                $last = DB::table('collection_centres')->lockForUpdate()->max('id');
-                $centre->code = 'CC' . str_pad((string) (($last ?: 0) + 1), 3, '0', STR_PAD_LEFT);
+                $last = self::withTrashed()->whereNotNull('code')->lockForUpdate()->pluck('code')
+                    ->map(fn($code) => (int) preg_replace('/^CC/i', '', (string) $code))
+                    ->max() ?: 0;
+                $centre->code = 'CC' . str_pad((string) ($last + 1), 3, '0', STR_PAD_LEFT);
                 while (self::withTrashed()->where('code', $centre->code)->exists()) {
                     $last++;
                     $centre->code = 'CC' . str_pad((string) ($last + 1), 3, '0', STR_PAD_LEFT);

@@ -258,7 +258,9 @@ class LabOrderController extends Controller
         $patients = Patient::where('is_active', true)->get();
         $tests = Test::where('is_active', true)->get();
         $partners = ReferralPartner::where('is_active', true)->get();
-        $centres = \App\Models\CollectionCentre::where('is_active', true)->orderBy('name')->get();
+        $centres = \App\Models\CollectionCentre::where('is_active', true)
+            ->when(\App\Services\CollectionCentreAccess::isCcUser(), fn($q) => $q->whereKey(\App\Services\CollectionCentreAccess::id()))
+            ->orderBy('name')->get();
         $partnerTypes = \App\Models\ReferralPartnerType::where('is_active', true)->get();
 
         return view('orders.create', compact('patients', 'tests', 'partners', 'centres', 'partnerTypes', 'patient'));
@@ -429,7 +431,9 @@ class LabOrderController extends Controller
         $departments = \App\Models\TestDepartment::where('is_active', true)->orderBy('name')->get();
         $sampleTypes = Test::whereNotNull('sample_type')->where('sample_type', '!=', '')->distinct()->pluck('sample_type')->sort()->values();
         $partners = ReferralPartner::where('is_active', true)->with('type')->orderBy('name')->get();
-        $centres = \App\Models\CollectionCentre::where('is_active', true)->orderBy('name')->get();
+        $centres = \App\Models\CollectionCentre::where('is_active', true)
+            ->when(\App\Services\CollectionCentreAccess::isCcUser(), fn($q) => $q->whereKey(\App\Services\CollectionCentreAccess::id()))
+            ->orderBy('name')->get();
         $partnerTypes = \App\Models\ReferralPartnerType::where('is_active', true)->get();
 
         return view('orders.edit', compact('order', 'tests', 'departments', 'sampleTypes', 'partners', 'centres', 'partnerTypes'));

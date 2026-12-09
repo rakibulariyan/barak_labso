@@ -23,7 +23,9 @@ class RegistrationController extends Controller
         $this->authorize('orders.create');
 
         $partners = ReferralPartner::where('is_active', true)->with('type')->orderBy('name')->get();
-        $centres = \App\Models\CollectionCentre::where('is_active', true)->orderBy('name')->get();
+        $centres = \App\Models\CollectionCentre::where('is_active', true)
+            ->when(\App\Services\CollectionCentreAccess::isCcUser(), fn($q) => $q->whereKey(\App\Services\CollectionCentreAccess::id()))
+            ->orderBy('name')->get();
         $partnerTypes = \App\Models\ReferralPartnerType::where('is_active', true)->get();
         return view('registration.create', compact('partners', 'centres', 'partnerTypes'));
     }

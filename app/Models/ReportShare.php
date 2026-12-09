@@ -7,6 +7,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ReportShare extends Model
 {
+    protected static function booted(): void
+    {
+        static::addGlobalScope('collection_centre_access', function ($query) {
+            if (\App\Services\CollectionCentreAccess::isCcUser()) {
+                $query->whereHas('labOrder', fn($orders) => $orders->where('collection_centre_id', \App\Services\CollectionCentreAccess::id()));
+            }
+        });
+    }
     public const CHANNEL_WHATSAPP = 'whatsapp';
     public const CHANNEL_WHATSAPP_API = 'whatsapp_api';
     public const CHANNEL_EMAIL = 'email';

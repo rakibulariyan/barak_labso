@@ -100,14 +100,15 @@
                         <!-- Sample Collected At -->
                         <div class="col-md-4 mb-3">
                             <label class="font-weight-bold small text-uppercase text-muted">Sample Collected At <span class="text-danger">*</span></label>
-                            <select name="collection_centre_id" id="collection_centre_id" class="form-control select2 track-change" required>
+                            <select name="collection_centre_id" id="collection_centre_id" class="form-control select2 track-change" required @disabled(auth()->user()->isCollectionCentreUser())>
                                 <option value="">Select Collection Centre</option>
                                 @foreach($centres as $centre)
                                     <option value="{{ $centre->id }}" {{ (old('collection_centre_id', $order->collection_centre_id) == $centre->id) ? 'selected' : '' }}>
-                                        {{ $centre->name }}
+                                        {{ $centre->display_name }}
                                     </option>
                                 @endforeach
                             </select>
+                            @if(auth()->user()->isCollectionCentreUser())<input type="hidden" name="collection_centre_id" value="{{ auth()->user()->collection_centre_id }}"><small class="text-muted"><i class="fas fa-lock"></i> Assigned centre is locked.</small>@endif
                         </div>
 
                         <!-- Test Registered On -->
