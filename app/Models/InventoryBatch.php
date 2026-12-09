@@ -42,4 +42,14 @@ class InventoryBatch extends Model
     {
         return $this->hasMany(StockConsumption::class);
     }
+
+    /**
+     * Batches that can be issued today.  A batch is still retained after expiry
+     * for audit/history purposes, but it must never contribute to usable stock.
+     */
+    public function scopeUsable($query)
+    {
+        return $query->where('quantity', '>', 0)
+            ->whereDate('expiry_date', '>=', today());
+    }
 }

@@ -46,7 +46,7 @@ class InventoryItem extends Model
             return (int) $this->attributes['available_stock'];
         }
 
-        return (int) $this->batches()->sum('quantity');
+        return (int) $this->batches()->usable()->sum('quantity');
     }
 
     // Alias for current stock
@@ -72,5 +72,28 @@ class InventoryItem extends Model
     public function getLowStockAttribute(): bool
     {
         return $this->is_low_stock;
+    }
+
+    /** A display-safe health state for the Items Master. */
+    public function getStockHealthAttribute(): array
+    {
+        $stock = $this->stock;
+        $minimum = $this->minimum_stock;
+        $maximum = $this->maximum_stock;
+
+        if ($stock === 0) {
+            return ['key' => 'out_of_stock', 'label' => 'Out of Stock'];
+        }
+        if ($minimum === null || $maximum === null || (int) $minimum < 0 || (int) $maximum < 0 || ((int) $maximum > 0 && (int) $maximum < (int) $minimum)) {
+            return ['key' => 'configuration_needed', 'label' => 'Check thresholds'];
+        }
+        if ((int) $minimum > 0 && $stock <= (int) $minimum) {
+            return ['key' => 'low_stock', 'label' => 'Low Stock'];
+        }
+        if ((int) $maximum > 0 && $stock > (int) $maximum) {
+            return ['key' => 'overstock', 'label' => 'Overstock'];
+        }
+
+        return ['key' => 'in_stock', 'label' => 'In Stock'];
     }
 }

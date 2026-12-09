@@ -65,7 +65,7 @@ class InventoryController extends Controller
     /** The inventory_batches quantity is the established available-stock ledger. */
     protected function stockExpression(): string
     {
-        return '(SELECT COALESCE(SUM(inventory_batches.quantity), 0) FROM inventory_batches WHERE inventory_batches.inventory_item_id = inventory_items.id)';
+        return '(SELECT COALESCE(SUM(inventory_batches.quantity), 0) FROM inventory_batches WHERE inventory_batches.inventory_item_id = inventory_items.id AND inventory_batches.quantity > 0 AND inventory_batches.expiry_date >= CURRENT_DATE)';
     }
 
     protected function filteredItemQuery(Request $request): array
@@ -208,10 +208,10 @@ class InventoryController extends Controller
     public function itemDetails($id)
     {
         $this->authorize('inventory.view');
-        $item = InventoryItem::with(['category', 'batches' => fn ($q) => $q->where('quantity', '>', 0)->orderBy('expiry_date')])
+        $item = InventoryItem::with(['category', 'batches' => fn ($q) => $q->usable()->orderBy('expiry_date')])
             ->withCount(['purchaseItems', 'consumptions'])->findOrFail($id);
         $stock = $item->stock;
-        $health = $this->stockHealth($stock, $item->minimum_stock, $item->maximum_stock);
+        $health = $item->stock_health;
 
         return response()->json([
             'item_code' => $item->item_code, 'name' => $item->name,
@@ -245,21 +245,6 @@ class InventoryController extends Controller
         [$query] = $this->filteredItemQuery($request);
 
         return Excel::download(new InventoryItemsExport($query->get()), 'Inventory_Items_'.Carbon::now()->format('Ymd_His').'.xlsx');
-    }
-
-    protected function stockHealth(int $stock, int $minimum, int $maximum): array
-    {
-        if ($stock === 0) {
-            return ['key' => 'out_of_stock', 'label' => 'Out of Stock'];
-        }
-        if ($minimum > 0 && $stock <= $minimum) {
-            return ['key' => 'low_stock', 'label' => 'Low Stock'];
-        }
-        if ($maximum > 0 && $stock > $maximum) {
-            return ['key' => 'overstock', 'label' => 'Overstock'];
-        }
-
-        return ['key' => 'in_stock', 'label' => 'In Stock'];
     }
 
     public function itemDestroy(Request $request, $id)
@@ -315,7 +300,7 @@ class InventoryController extends Controller
     public function stockIndex()
     {
         $this->authorize('inventory.view');
-        $batches = InventoryBatch::with(['inventoryItem', 'supplier'])->where('quantity', '>', 0)->get();
+        $batches = InventoryBatch::with(['inventoryItem', 'supplier'])->usable()->get();
 
         $lowStock = InventoryItem::where('is_active', true)->get()->filter->is_low_stock;
 
@@ -335,7 +320,9 @@ class InventoryController extends Controller
         if (! in_array($perPage, [15, 25, 50, 100])) {
             $perPage = 15;
         }
-        $purchases = Purchase::with(['supplier', 'creator'])->latest()->paginate($perPage)->withQueryString();
+        $purchases = Purchase::with(['supplier', 'creator'])->when($request->integer('item'), function ($query, $itemId) {
+            $query->whereHas('items', fn ($items) => $items->where('inventory_item_id', $itemId));
+        })->latest()->paginate($perPage)->withQueryString();
         $suppliers = Supplier::where('is_active', true)->get();
         $items = InventoryItem::where('is_active', true)->get();
 
@@ -413,11 +400,13 @@ class InventoryController extends Controller
         return redirect()->route('inventory.purchases.index')->with('success', 'Purchase order and stock received successfully.');
     }
 
-    public function consumptionIndex()
+    public function consumptionIndex(Request $request)
     {
         $this->authorize('inventory.consume');
-        $consumptions = StockConsumption::with(['inventoryItem', 'batch', 'department', 'consumer'])->latest()->get();
-        $batches = InventoryBatch::with('inventoryItem')->where('quantity', '>', 0)->get();
+        $consumptions = StockConsumption::with(['inventoryItem', 'batch', 'department', 'consumer'])
+            ->when($request->integer('item'), fn ($query, $itemId) => $query->where('inventory_item_id', $itemId))
+            ->latest()->get();
+        $batches = InventoryBatch::with('inventoryItem')->usable()->get();
         $departments = Department::where('is_active', true)->get();
 
         return view('inventory.consumptions_list', compact('consumptions', 'batches', 'departments'));
