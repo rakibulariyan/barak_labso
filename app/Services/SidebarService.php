@@ -63,7 +63,10 @@ class SidebarService
                             }
                         }
 
-                        $isCurrentChildActive = $child->route_name && request()->routeIs($child->route_name . '*');
+                        $isCurrentChildActive = $child->route_name && (
+                            request()->routeIs($child->route_name . '*')
+                            || ($child->route_name === 'inventory.suppliers.index' && request()->routeIs('inventory.suppliers.*'))
+                        );
                         if ($isCurrentChildActive) {
                             $childIsActive = true;
                             $hasActiveDescendant = true;

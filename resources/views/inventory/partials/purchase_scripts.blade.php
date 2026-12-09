@@ -7,9 +7,17 @@ $(document).ready(function() {
     $('.select2-supplier').select2({
         theme: 'bootstrap4',
         dropdownParent: $('#purchasesModal'),
-        placeholder: 'Search or select supplier...',
+        placeholder: 'Search or select active supplier...',
         allowClear: true,
-        width: '100%'
+        width: '100%',
+        ajax: {
+            url: '{{ route("inventory.suppliers.search") }}',
+            dataType: 'json',
+            delay: 250,
+            data: function(params) { return { q: params.term || '' }; },
+            processResults: function(data) { return { results: data.results || [] }; },
+            cache: true
+        }
     });
 
     function initItemSelect2($el) {

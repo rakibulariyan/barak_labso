@@ -550,7 +550,7 @@ class InventoryController extends Controller
         $this->authorize('inventory.purchase');
 
         $validated = $request->validate([
-            'supplier_id' => 'required|exists:suppliers,id',
+            'supplier_id' => ['required', \Illuminate\Validation\Rule::exists('suppliers', 'id')->where('is_active', true)],
             'invoice_number' => 'nullable|string|max:100',
             'purchase_date' => 'required|date',
             'idempotency_key' => 'nullable|string|max:100',
@@ -735,19 +735,20 @@ class InventoryController extends Controller
     {
         $this->authorize('inventory.purchase');
 
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'mobile' => 'nullable|string|max:15',
+            'supplier_category' => 'nullable|string|max:120',
+            'gstin' => 'nullable|string|max:20',
         ]);
 
-        $supplier = Supplier::create([
-            'name' => trim($request->input('name')),
-            'is_active' => true,
-        ]);
+        $supplier = SupplierController::registerSupplierRecord($validated);
 
         return response()->json([
             'success' => true,
             'id' => $supplier->id,
             'name' => $supplier->name,
+            'supplier_code' => $supplier->supplier_code,
         ]);
     }
 }

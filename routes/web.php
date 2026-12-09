@@ -137,6 +137,18 @@ Route::middleware('auth')->group(function () {
     Route::get('/inventory/purchases/{id}/details', [\App\Http\Controllers\InventoryController::class, 'purchaseDetails'])->name('inventory.purchases.details');
     Route::get('/inventory/purchases/{id}/pdf', [\App\Http\Controllers\InventoryController::class, 'purchasePrintPdf'])->name('inventory.purchases.pdf');
     Route::post('/inventory/purchases', [\App\Http\Controllers\InventoryController::class, 'purchaseStore'])->name('inventory.purchases.store');
+    Route::get('/inventory/suppliers', [\App\Http\Controllers\SupplierController::class, 'index'])->name('inventory.suppliers.index');
+    Route::get('/inventory/suppliers/search', [\App\Http\Controllers\SupplierController::class, 'search'])->name('inventory.suppliers.search');
+    Route::get('/inventory/suppliers/export/pdf', [\App\Http\Controllers\SupplierController::class, 'exportPdf'])->name('inventory.suppliers.export.pdf');
+    Route::get('/inventory/suppliers/export/excel', [\App\Http\Controllers\SupplierController::class, 'exportExcel'])->name('inventory.suppliers.export.excel');
+    Route::post('/inventory/suppliers', [\App\Http\Controllers\SupplierController::class, 'store'])->name('inventory.suppliers.store');
+    Route::get('/inventory/suppliers/{id}/details', [\App\Http\Controllers\SupplierController::class, 'details'])->name('inventory.suppliers.details');
+    Route::get('/inventory/suppliers/{id}/history', [\App\Http\Controllers\SupplierController::class, 'history'])->name('inventory.suppliers.history');
+    Route::get('/inventory/suppliers/{id}/history/export/pdf', [\App\Http\Controllers\SupplierController::class, 'historyExportPdf'])->name('inventory.suppliers.history.export.pdf');
+    Route::get('/inventory/suppliers/{id}/history/export/excel', [\App\Http\Controllers\SupplierController::class, 'historyExportExcel'])->name('inventory.suppliers.history.export.excel');
+    Route::put('/inventory/suppliers/{id}', [\App\Http\Controllers\SupplierController::class, 'update'])->name('inventory.suppliers.update');
+    Route::post('/inventory/suppliers/{id}/toggle-status', [\App\Http\Controllers\SupplierController::class, 'toggleStatus'])->name('inventory.suppliers.toggle-status');
+    Route::delete('/inventory/suppliers/{id}', [\App\Http\Controllers\SupplierController::class, 'destroy'])->name('inventory.suppliers.destroy');
     Route::post('/inventory/suppliers/quick-add', [\App\Http\Controllers\InventoryController::class, 'quickAddSupplier'])->name('inventory.suppliers.quick-add');
     Route::get('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionIndex'])->name('inventory.consumptions.index');
     Route::post('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionStore'])->name('inventory.consumptions.store');

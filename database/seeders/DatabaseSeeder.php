@@ -308,9 +308,10 @@ class DatabaseSeeder extends Seeder
             ],
             'inventory' => [
                 ['label' => 'Items Master', 'route_name' => 'inventory.items.index', 'icon' => 'fas fa-box-open', 'permission_slug' => 'inventory.view', 'sort_order' => 1],
-                ['label' => 'Stock Status', 'route_name' => 'inventory.stock.index', 'icon' => 'fas fa-warehouse', 'permission_slug' => 'inventory.view', 'sort_order' => 2],
+                ['label' => 'Suppliers', 'route_name' => 'inventory.suppliers.index', 'icon' => 'fas fa-truck', 'permission_slug' => 'inventory.view', 'sort_order' => 2],
                 ['label' => 'Purchase Orders', 'route_name' => 'inventory.purchases.index', 'icon' => 'fas fa-truck-loading', 'permission_slug' => 'inventory.purchase', 'sort_order' => 3],
                 ['label' => 'Consumptions', 'route_name' => 'inventory.consumptions.index', 'icon' => 'fas fa-dolly-flatbed', 'permission_slug' => 'inventory.consume', 'sort_order' => 4],
+                ['label' => 'Stock Status', 'route_name' => 'inventory.stock.index', 'icon' => 'fas fa-warehouse', 'permission_slug' => 'inventory.view', 'sort_order' => 5],
             ],
             'expenses' => [
                 ['label' => 'New Expense', 'route_name' => 'expenses.create', 'icon' => 'fas fa-plus-circle', 'permission_slug' => 'expenses.create', 'sort_order' => 1],

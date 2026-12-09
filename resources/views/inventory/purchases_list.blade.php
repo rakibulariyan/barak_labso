@@ -469,6 +469,14 @@
     });
 
     initTooltips();
+
+    @if(request()->integer('record_supplier'))
+        var preselectSupplierId = {{ (int) request()->integer('record_supplier') }};
+        if (window.jQuery && $('#supplier_id').length) {
+            $('#supplier_id').val(String(preselectSupplierId)).trigger('change');
+            $('#purchasesModal').modal('show');
+        }
+    @endif
 })();
 </script>
 @endpush
