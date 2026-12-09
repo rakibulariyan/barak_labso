@@ -2,43 +2,259 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\PatientsExport;
 use App\Models\DocumentSequence;
+use App\Models\LabOrder;
 use App\Models\Patient;
+use App\Models\Setting;
+use App\Services\PaymentService;
+use App\Support\DateRangeFilter;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Yajra\DataTables\Facades\DataTables;
+use Maatwebsite\Excel\Facades\Excel;
 
 class PatientController extends Controller
 {
+    protected function buildFilteredPatientQuery(Request $request): array
+    {
+        $search = trim((string) $request->input('search', ''));
+        $dateRangeInput = $request->input('date_range', DateRangeFilter::DEFAULT_PRESET);
+        $dateFromInput = $request->input('date_from');
+        $dateToInput = $request->input('date_to');
+        $gender = $request->input('gender', 'all');
+        $ageGroup = $request->input('age_group', 'all');
+        $city = trim((string) $request->input('city', 'all'));
+
+        $sortBy = $request->input('sort_by', 'created_at');
+        if (!in_array($sortBy, ['patient_id', 'name', 'age', 'city', 'last_visit_at', 'created_at'], true)) {
+            $sortBy = 'created_at';
+        }
+        $sortDir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $baseQuery = Patient::query();
+
+        if ($search !== '') {
+            $baseQuery->where(function (Builder $q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('patient_id', 'like', "%{$search}%")
+                    ->orWhere('mobile', 'like', "%{$search}%");
+            });
+        }
+
+        if ($gender && $gender !== 'all' && in_array($gender, ['male', 'female', 'other'], true)) {
+            $baseQuery->where('gender', $gender);
+        } else {
+            $gender = 'all';
+        }
+
+        if ($ageGroup && $ageGroup !== 'all' && in_array($ageGroup, ['child', 'teen', 'adult', 'senior'], true)) {
+            match ($ageGroup) {
+                'child' => $baseQuery->where('age', '<=', 12),
+                'teen' => $baseQuery->whereBetween('age', [13, 19]),
+                'adult' => $baseQuery->whereBetween('age', [20, 59]),
+                'senior' => $baseQuery->where('age', '>=', 60),
+            };
+        } else {
+            $ageGroup = 'all';
+        }
+
+        if ($city !== '' && $city !== 'all') {
+            $baseQuery->where('city', $city);
+        } else {
+            $city = 'all';
+        }
+
+        $resolvedDate = DateRangeFilter::resolve($dateRangeInput, $dateFromInput, $dateToInput);
+        $dateFilteredQuery = (clone $baseQuery)
+            ->filterDateRange($resolvedDate['preset'], $dateFromInput, $dateToInput);
+
+        $tableQuery = (clone $dateFilteredQuery)
+            ->withCount([
+                'labOrders',
+                'invoices',
+                'labOrders as valid_visits_count' => fn(Builder $q) => $q->where('status', '!=', 'cancelled'),
+            ])
+            ->withMax(
+                ['labOrders as last_visit_at' => fn(Builder $q) => $q->where('status', '!=', 'cancelled')],
+                'created_at'
+            );
+
+        $filters = [
+            'search' => $search,
+            'date_range' => $resolvedDate['preset'],
+            'date_from' => $resolvedDate['date_from'],
+            'date_to' => $resolvedDate['date_to'],
+            'resolved_date' => $resolvedDate,
+            'gender' => $gender,
+            'age_group' => $ageGroup,
+            'city' => $city,
+        ];
+
+        return [$baseQuery, $dateFilteredQuery, $tableQuery, $filters, $sortBy, $sortDir];
+    }
+
+    protected function applyPatientSorting(Builder $query, string $sortBy, string $sortDir): Builder
+    {
+        if ($sortBy === 'last_visit_at') {
+            return $query->orderByRaw('last_visit_at IS NULL ASC')->orderBy('last_visit_at', $sortDir);
+        }
+
+        return $query->orderBy('patients.' . $sortBy, $sortDir);
+    }
+
+    protected function computePatientKpis(Builder $baseQuery, Builder $dateFilteredQuery, array $resolvedDate): array
+    {
+        $totalPatients = (clone $dateFilteredQuery)->count();
+        $newPatients = $totalPatients;
+
+        $utcStart = $resolvedDate['utc_start'] ?? null;
+        $utcEnd = $resolvedDate['utc_end'] ?? null;
+
+        // Returning patients: matching patients with >= 2 valid visits, and (when date-bounded) at least 1 valid visit in range
+        $returningQuery = (clone $baseQuery)
+            ->whereHas('labOrders', fn(Builder $q) => $q->where('status', '!=', 'cancelled'), '>=', 2);
+
+        if ($utcStart || $utcEnd) {
+            $returningQuery->whereHas('labOrders', function (Builder $q) use ($utcStart, $utcEnd) {
+                $q->where('status', '!=', 'cancelled');
+                if ($utcStart && $utcEnd) {
+                    $q->whereBetween('created_at', [$utcStart, $utcEnd]);
+                } elseif ($utcStart) {
+                    $q->where('created_at', '>=', $utcStart);
+                } elseif ($utcEnd) {
+                    $q->where('created_at', '<=', $utcEnd);
+                }
+            });
+        }
+        $returningPatients = $returningQuery->count();
+
+        // Total Visits: valid (non-cancelled) lab orders for matching patients within selected period
+        $visitsQuery = LabOrder::where('status', '!=', 'cancelled')
+            ->whereIn('patient_id', (clone $baseQuery)->select('patients.id'));
+
+        if ($utcStart && $utcEnd) {
+            $visitsQuery->whereBetween('created_at', [$utcStart, $utcEnd]);
+        } elseif ($utcStart) {
+            $visitsQuery->where('created_at', '>=', $utcStart);
+        } elseif ($utcEnd) {
+            $visitsQuery->where('created_at', '<=', $utcEnd);
+        }
+        $totalVisits = $visitsQuery->count();
+
+        return [
+            'totalPatients' => $totalPatients,
+            'newPatients' => $newPatients,
+            'returningPatients' => $returningPatients,
+            'totalVisits' => $totalVisits,
+        ];
+    }
+
+    protected function buildPatientFilterSummary(array $filters): ?string
+    {
+        $parts = [];
+        if (!empty($filters['resolved_date'])) {
+            $parts[] = DateRangeFilter::summaryLabel($filters['resolved_date']);
+        }
+        if (($filters['gender'] ?? 'all') !== 'all') {
+            $parts[] = 'Gender: ' . ucfirst($filters['gender']);
+        }
+        if (($filters['age_group'] ?? 'all') !== 'all') {
+            $parts[] = 'Age: ' . ucfirst($filters['age_group']);
+        }
+        if (($filters['city'] ?? 'all') !== 'all') {
+            $parts[] = 'City: ' . $filters['city'];
+        }
+        if (!empty($filters['search'])) {
+            $parts[] = 'Search: "' . $filters['search'] . '"';
+        }
+
+        return empty($parts) ? null : implode(' | ', $parts);
+    }
+
     public function index(Request $request)
     {
         $this->authorize('patients.view');
 
-        if ($request->ajax()) {
-            $patients = Patient::query();
-            
-            return DataTables::of($patients)
-                ->editColumn('age', function ($row) {
-                    return $row->age_display;
-                })
-                ->addColumn('action', function ($row) {
-                    $user = auth()->user();
-                    $isAdmin = $user && $user->hasRole('admin');
-                    $actions = '<a href="' . route('patients.show', $row->id) . '" class="btn btn-xs btn-info" title="View Patient History"><i class="fas fa-eye"></i> History</a>';
-
-                    if ($user && ($user->hasPermission('patients.edit') || $isAdmin)) {
-                        $actions .= ' <a href="' . route('patients.edit', $row->id) . '" class="btn btn-xs btn-primary ml-1" title="Edit Patient Info"><i class="fas fa-edit"></i> Edit</a>';
-                    }
-
-                    if ($user && ($user->hasPermission('patients.delete') || $isAdmin)) {
-                        $actions .= ' <button type="button" class="btn btn-xs btn-outline-danger btn-delete-single-patient ml-1" data-id="' . $row->id . '" data-patient-id="' . $row->patient_id . '" data-name="' . e($row->name) . '" title="Delete Patient"><i class="fas fa-trash-alt"></i></button>';
-                    }
-
-                    return $actions;
-                })
-                ->make(true);
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 15;
         }
 
-        return view('patients.index');
+        [$baseQuery, $dateFilteredQuery, $tableQuery, $filters, $sortBy, $sortDir] = $this->buildFilteredPatientQuery($request);
+        $kpis = $this->computePatientKpis($baseQuery, $dateFilteredQuery, $filters['resolved_date']);
+
+        $patients = $this->applyPatientSorting($tableQuery, $sortBy, $sortDir)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        if ($request->ajax() || $request->input('ajax') == 1) {
+            $html = view('patients.partials.patients_table', compact('patients', 'sortBy', 'sortDir'))->render();
+            return response()->json([
+                'html' => $html,
+                'kpis' => $kpis,
+                'totalCount' => $patients->total(),
+            ]);
+        }
+
+        $cities = Patient::whereNotNull('city')
+            ->where('city', '!=', '')
+            ->distinct()
+            ->orderBy('city')
+            ->pluck('city');
+
+        return view('patients.index', compact(
+            'patients',
+            'kpis',
+            'filters',
+            'perPage',
+            'sortBy',
+            'sortDir',
+            'cities'
+        ));
+    }
+
+    public function exportPdf(Request $request)
+    {
+        $this->authorize('patients.view');
+
+        [$baseQuery, $dateFilteredQuery, $tableQuery, $filters, $sortBy, $sortDir] = $this->buildFilteredPatientQuery($request);
+        $kpis = $this->computePatientKpis($baseQuery, $dateFilteredQuery, $filters['resolved_date']);
+        $patients = $this->applyPatientSorting($tableQuery, $sortBy, $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildPatientFilterSummary($filters);
+
+        $pdf = Pdf::loadView('patients.exports.patients_pdf', compact(
+            'patients',
+            'kpis',
+            'labName',
+            'exportDate',
+            'filterSummary'
+        ))->setPaper('a4', 'landscape');
+
+        $filename = 'Patients_Directory_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.pdf';
+        return $pdf->download($filename);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $this->authorize('patients.view');
+
+        [$baseQuery, $dateFilteredQuery, $tableQuery, $filters, $sortBy, $sortDir] = $this->buildFilteredPatientQuery($request);
+        $patients = $this->applyPatientSorting($tableQuery, $sortBy, $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildPatientFilterSummary($filters);
+
+        $filename = 'Patients_Directory_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.xlsx';
+        return Excel::download(
+            new PatientsExport($patients, $labName, $exportDate, $filterSummary),
+            $filename
+        );
     }
 
     public function create()

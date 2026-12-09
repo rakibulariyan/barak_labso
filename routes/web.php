@@ -24,6 +24,8 @@ Route::middleware('auth')->group(function () {
 
     // --- Dynamic Sidebar Route Placeholders ---
     // Patients
+    Route::get('/patients/export/pdf', [\App\Http\Controllers\PatientController::class, 'exportPdf'])->name('patients.export.pdf');
+    Route::get('/patients/export/excel', [\App\Http\Controllers\PatientController::class, 'exportExcel'])->name('patients.export.excel');
     Route::post('/patients/bulk-delete', [\App\Http\Controllers\PatientController::class, 'bulkDelete'])->name('patients.bulk-delete');
     Route::get('/patients/search-ajax', [\App\Http\Controllers\PatientController::class, 'searchAjax'])->name('patients.search-ajax');
     Route::resource('patients', \App\Http\Controllers\PatientController::class);
@@ -35,6 +37,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/tests/search', [\App\Http\Controllers\RegistrationController::class, 'searchTests'])->name('tests.search');
 
     // Lab Orders
+    Route::get('/orders/export/pdf', [\App\Http\Controllers\LabOrderController::class, 'exportPdf'])->name('orders.export.pdf');
+    Route::get('/orders/export/excel', [\App\Http\Controllers\LabOrderController::class, 'exportExcel'])->name('orders.export.excel');
     Route::post('/orders/bulk-delete', [\App\Http\Controllers\LabOrderController::class, 'bulkDelete'])->name('orders.bulk-delete');
     Route::get('/orders/{id}/cancellation-info', [\App\Http\Controllers\LabOrderController::class, 'cancellationInfo'])->name('orders.cancellation-info');
     Route::post('/orders/{id}/cancel', [\App\Http\Controllers\LabOrderController::class, 'cancel'])->name('orders.cancel');
@@ -64,6 +68,8 @@ Route::middleware('auth')->group(function () {
 
     // Billing & Finance
     Route::get('/invoices', [\App\Http\Controllers\BillingController::class, 'invoiceIndex'])->name('invoices.index');
+    Route::get('/invoices/export/pdf', [\App\Http\Controllers\BillingController::class, 'exportPdf'])->name('invoices.export.pdf');
+    Route::get('/invoices/export/excel', [\App\Http\Controllers\BillingController::class, 'exportExcel'])->name('invoices.export.excel');
     Route::post('/invoices/{id}/pay', [\App\Http\Controllers\BillingController::class, 'collectPayment'])->name('invoices.pay');
     Route::post('/invoices/{id}/refund', [\App\Http\Controllers\BillingController::class, 'refund'])->name('invoices.refund');
     Route::post('/invoices/{id}/discount', [\App\Http\Controllers\BillingController::class, 'applyDiscount'])->name('invoices.discount');

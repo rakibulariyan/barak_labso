@@ -203,7 +203,7 @@ class RegistrationController extends Controller
                 'discount_type' => $discountType,
                 'tax_amount' => 0,
                 'total' => $netAmount,
-                'payment_status' => 'pending',
+                'payment_status' => $netAmount <= 0 ? 'paid' : 'pending',
                 'amount_paid' => 0,
                 'amount_due' => $netAmount,
                 'created_by' => auth()->id(),

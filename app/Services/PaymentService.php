@@ -142,21 +142,21 @@ class PaymentService
      */
     public static function reconcileInvoice(Invoice $invoice): Invoice
     {
-        $totalCompletedPayments = (float) Payment::where('invoice_id', $invoice->id)
+        $totalCompletedPayments = round((float) Payment::where('invoice_id', $invoice->id)
             ->where('status', 'completed')
-            ->sum('amount');
+            ->sum('amount'), 2);
 
-        $totalRefunds = (float) Refund::where('invoice_id', $invoice->id)
-            ->sum('amount');
+        $totalRefunds = round((float) Refund::where('invoice_id', $invoice->id)
+            ->sum('amount'), 2);
 
-        $netPaid = max(0, $totalCompletedPayments - $totalRefunds);
-        $total = (float) $invoice->total;
-        $netDue = max(0, $total - $netPaid);
+        $netPaid = max(0.0, round($totalCompletedPayments - $totalRefunds, 2));
+        $total = max(0.0, round((float) $invoice->total, 2));
+        $netDue = max(0.0, round($total - $netPaid, 2));
 
         $status = 'pending';
-        if ($netDue <= 0 && ($netPaid > 0 || $total == 0)) {
+        if ($netDue <= 0.0 && ($netPaid > 0.0 || $total <= 0.0)) {
             $status = 'paid';
-        } elseif ($netPaid > 0) {
+        } elseif ($netPaid > 0.0) {
             $status = 'partial';
         }
 

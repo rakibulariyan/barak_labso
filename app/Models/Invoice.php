@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasDateRangeScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Invoice extends Model
 {
+    use HasDateRangeScope;
     protected $fillable = [
         'invoice_number',
         'lab_order_id',
@@ -83,24 +85,24 @@ class Invoice extends Model
 
     public function getCalculatedPaidAmountAttribute(): float
     {
-        $paid = (float) $this->completedPayments()->sum('amount');
-        $refunded = (float) $this->refunds()->sum('amount');
-        return max(0, $paid - $refunded);
+        $paid = round((float) $this->completedPayments()->sum('amount'), 2);
+        $refunded = round((float) $this->refunds()->sum('amount'), 2);
+        return max(0.0, round($paid - $refunded, 2));
     }
 
     public function getCalculatedDueAmountAttribute(): float
     {
-        return max(0, (float)$this->total - $this->calculated_paid_amount);
+        return max(0.0, round((float) $this->total - $this->calculated_paid_amount, 2));
     }
 
     public function getCalculatedStatusAttribute(): string
     {
         $paid = $this->calculated_paid_amount;
-        $total = (float)$this->total;
+        $total = max(0.0, round((float) $this->total, 2));
 
-        if ($this->calculated_due_amount <= 0 && ($paid > 0 || $total == 0)) {
+        if ($this->calculated_due_amount <= 0.0 && ($paid > 0.0 || $total <= 0.0)) {
             return 'paid';
-        } elseif ($paid > 0) {
+        } elseif ($paid > 0.0) {
             return 'partial';
         }
         return 'pending';

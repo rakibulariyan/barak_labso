@@ -2,27 +2,190 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\InvoicesExport;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Refund;
+use App\Models\Setting;
+use App\Services\PaymentService;
+use App\Support\DateRangeFilter;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Maatwebsite\Excel\Facades\Excel;
 
 class BillingController extends Controller
 {
+    protected function buildFilteredInvoiceQuery(Request $request): array
+    {
+        $search = trim((string) $request->input('search', ''));
+        $dateRangeInput = $request->input('date_range', DateRangeFilter::DEFAULT_PRESET);
+        $dateFromInput = $request->input('date_from');
+        $dateToInput = $request->input('date_to');
+        $paymentStatus = $request->input('payment_status', 'all');
+        $paymentMethod = $request->input('payment_method', 'all');
+
+        $resolvedDate = DateRangeFilter::resolve($dateRangeInput, $dateFromInput, $dateToInput);
+        $query = Invoice::with(['patient', 'labOrder', 'completedPayments'])
+            ->filterDateRange($resolvedDate['preset'], $dateFromInput, $dateToInput);
+
+        if ($paymentStatus && $paymentStatus !== 'all' && in_array($paymentStatus, ['paid', 'partial', 'pending'], true)) {
+            $query->where('payment_status', $paymentStatus);
+        } else {
+            $paymentStatus = 'all';
+        }
+
+        if ($paymentMethod && $paymentMethod !== 'all') {
+            if ($paymentMethod === 'cash') {
+                $query->whereHas('completedPayments', function (Builder $q) {
+                    $q->whereRaw('LOWER(payment_method) = ?', ['cash']);
+                });
+            } elseif ($paymentMethod === 'online') {
+                $query->whereHas('completedPayments', function (Builder $q) {
+                    $q->whereRaw('LOWER(payment_method) != ?', ['cash']);
+                });
+            } else {
+                $paymentMethod = 'all';
+            }
+        } else {
+            $paymentMethod = 'all';
+        }
+
+        if ($search !== '') {
+            $query->where(function (Builder $q) use ($search) {
+                $q->where('invoice_number', 'like', "%{$search}%")
+                    ->orWhereHas('patient', function (Builder $patQ) use ($search) {
+                        $patQ->where('name', 'like', "%{$search}%")
+                            ->orWhere('patient_id', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('labOrder', function (Builder $ordQ) use ($search) {
+                        $ordQ->where('order_number', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $filters = [
+            'search' => $search,
+            'date_range' => $resolvedDate['preset'],
+            'date_from' => $resolvedDate['date_from'],
+            'date_to' => $resolvedDate['date_to'],
+            'resolved_date' => $resolvedDate,
+            'payment_status' => $paymentStatus,
+            'payment_method' => $paymentMethod,
+        ];
+
+        return [$query, $filters];
+    }
+
+    protected function buildFilterSummary(array $filters): ?string
+    {
+        $parts = [];
+        if (!empty($filters['resolved_date'])) {
+            $parts[] = DateRangeFilter::summaryLabel($filters['resolved_date']);
+        }
+        if (($filters['payment_status'] ?? 'all') !== 'all') {
+            $parts[] = 'Status: ' . ucfirst($filters['payment_status']);
+        }
+        if (($filters['payment_method'] ?? 'all') !== 'all') {
+            $parts[] = 'Method: ' . ucfirst($filters['payment_method']);
+        }
+        if (!empty($filters['search'])) {
+            $parts[] = 'Search: "' . $filters['search'] . '"';
+        }
+
+        return empty($parts) ? null : implode(' | ', $parts);
+    }
+
     public function invoiceIndex(Request $request)
     {
         $this->authorize('billing.view');
 
-        $perPage = (int)$request->input('per_page', 15);
-        if (!in_array($perPage, [15, 25, 50, 100])) {
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
             $perPage = 15;
         }
 
-        $invoices = Invoice::with(['patient', 'labOrder'])->latest()->paginate($perPage)->withQueryString();
-        return view('billing.invoices_list', compact('invoices'));
+        [$query, $filters] = $this->buildFilteredInvoiceQuery($request);
+
+        $kpis = [
+            'totalInvoices' => (clone $query)->count(),
+            'totalBilled' => round((float) (clone $query)->sum('total'), 2),
+            'totalReceived' => round((float) (clone $query)->sum('amount_paid'), 2),
+            'outstandingBalance' => round((float) (clone $query)->sum('amount_due'), 2),
+        ];
+
+        $invoices = $query->latest()->paginate($perPage)->withQueryString();
+
+        if ($request->ajax() || $request->input('ajax') == 1) {
+            $html = view('billing.partials.invoices_table', compact('invoices'))->render();
+            return response()->json([
+                'html' => $html,
+                'kpis' => [
+                    'totalInvoices' => $kpis['totalInvoices'],
+                    'totalInvoicesFormatted' => number_format($kpis['totalInvoices']),
+                    'totalBilled' => $kpis['totalBilled'],
+                    'totalBilledFormatted' => number_format($kpis['totalBilled'], 2),
+                    'totalReceived' => $kpis['totalReceived'],
+                    'totalReceivedFormatted' => number_format($kpis['totalReceived'], 2),
+                    'outstandingBalance' => $kpis['outstandingBalance'],
+                    'outstandingBalanceFormatted' => number_format($kpis['outstandingBalance'], 2),
+                ],
+                'totalCount' => $invoices->total(),
+            ]);
+        }
+
+        return view('billing.invoices_list', compact('invoices', 'kpis', 'filters', 'perPage'));
+    }
+
+    public function exportPdf(Request $request)
+    {
+        $this->authorize('billing.view');
+
+        [$query, $filters] = $this->buildFilteredInvoiceQuery($request);
+        $invoices = $query->latest()->get();
+
+        $kpis = [
+            'totalInvoices' => $invoices->count(),
+            'totalBilled' => round((float) $invoices->sum('total'), 2),
+            'totalReceived' => round((float) $invoices->sum('amount_paid'), 2),
+            'outstandingBalance' => round((float) $invoices->sum('amount_due'), 2),
+        ];
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildFilterSummary($filters);
+
+        $pdf = Pdf::loadView('billing.exports.invoices_pdf', compact(
+            'invoices',
+            'kpis',
+            'labName',
+            'exportDate',
+            'filterSummary'
+        ))->setPaper('a4', 'landscape');
+
+        $filename = 'Invoices_Directory_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.pdf';
+        return $pdf->download($filename);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $this->authorize('billing.view');
+
+        [$query, $filters] = $this->buildFilteredInvoiceQuery($request);
+        $invoices = $query->latest()->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildFilterSummary($filters);
+
+        $filename = 'Invoices_Directory_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.xlsx';
+        return Excel::download(
+            new InvoicesExport($invoices, $labName, $exportDate, '₹', $filterSummary),
+            $filename
+        );
     }
 
     public function paymentsIndex(Request $request)
@@ -64,7 +227,7 @@ class BillingController extends Controller
 
         $invoice = Invoice::findOrFail($id);
 
-        if ($request->amount > $invoice->amount_due) {
+        if (round((float) $request->amount, 2) > round((float) $invoice->amount_due, 2)) {
             return redirect()->back()->with('error', 'Received amount cannot exceed outstanding balance.');
         }
 

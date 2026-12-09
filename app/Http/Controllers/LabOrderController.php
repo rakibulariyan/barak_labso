@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\OrdersExport;
 use App\Models\DocumentSequence;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -10,92 +11,238 @@ use App\Models\OrderTest;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\ReferralPartner;
+use App\Models\Setting;
 use App\Models\Test;
 use App\Models\Result;
+use App\Models\User;
+use App\Services\PaymentService;
+use App\Support\DateRangeFilter;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Yajra\DataTables\Facades\DataTables;
+use Maatwebsite\Excel\Facades\Excel;
 
 class LabOrderController extends Controller
 {
+    protected function buildFilteredOrderQuery(Request $request): array
+    {
+        $search = trim((string) $request->input('search', ''));
+        $dateRangeInput = $request->input('date_range', DateRangeFilter::DEFAULT_PRESET);
+        $dateFromInput = $request->input('date_from');
+        $dateToInput = $request->input('date_to');
+        $status = $request->input('status', 'all');
+        $paymentStatus = $request->input('payment_status', 'all');
+        $referralPartnerId = $request->input('referral_partner_id', 'all');
+        $createdBy = $request->input('created_by', 'all');
+
+        $sortBy = $request->input('sort_by', 'created_at');
+        if (!in_array($sortBy, ['order_number', 'patient_name', 'net_amount', 'status', 'created_at'], true)) {
+            $sortBy = 'created_at';
+        }
+        $sortDir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $resolvedDate = DateRangeFilter::resolve($dateRangeInput, $dateFromInput, $dateToInput);
+        $query = LabOrder::with(['patient', 'referralPartner', 'creator', 'invoice', 'orderTests'])
+            ->filterDateRange($resolvedDate['preset'], $dateFromInput, $dateToInput);
+
+        if ($status && $status !== 'all' && in_array($status, ['pending', 'processing', 'resulted', 'verified', 'released', 'cancelled'], true)) {
+            $query->where('lab_orders.status', $status);
+        } else {
+            $status = 'all';
+        }
+
+        if ($paymentStatus && $paymentStatus !== 'all' && in_array($paymentStatus, ['paid', 'partial', 'pending'], true)) {
+            $query->whereHas('invoice', function (Builder $q) use ($paymentStatus) {
+                $q->where('payment_status', $paymentStatus);
+            });
+        } else {
+            $paymentStatus = 'all';
+        }
+
+        if ($referralPartnerId === 'direct') {
+            $query->whereNull('lab_orders.referral_partner_id');
+        } elseif ($referralPartnerId !== 'all' && is_numeric($referralPartnerId)) {
+            $query->where('lab_orders.referral_partner_id', (int) $referralPartnerId);
+        } else {
+            $referralPartnerId = 'all';
+        }
+
+        if ($createdBy !== 'all' && is_numeric($createdBy)) {
+            $query->where('lab_orders.created_by', (int) $createdBy);
+        } else {
+            $createdBy = 'all';
+        }
+
+        if ($search !== '') {
+            $query->where(function (Builder $q) use ($search) {
+                $q->where('lab_orders.order_number', 'like', "%{$search}%")
+                    ->orWhereHas('patient', function (Builder $patQ) use ($search) {
+                        $patQ->where('name', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%")
+                            ->orWhere('patient_id', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $filters = [
+            'search' => $search,
+            'date_range' => $resolvedDate['preset'],
+            'date_from' => $resolvedDate['date_from'],
+            'date_to' => $resolvedDate['date_to'],
+            'resolved_date' => $resolvedDate,
+            'status' => $status,
+            'payment_status' => $paymentStatus,
+            'referral_partner_id' => $referralPartnerId,
+            'created_by' => $createdBy,
+        ];
+
+        return [$query, $filters, $sortBy, $sortDir];
+    }
+
+    protected function applyOrderSorting(Builder $query, string $sortBy, string $sortDir): Builder
+    {
+        if ($sortBy === 'patient_name') {
+            return $query->orderBy(
+                Patient::select('name')->whereColumn('patients.id', 'lab_orders.patient_id')->limit(1),
+                $sortDir
+            );
+        }
+
+        return $query->orderBy('lab_orders.' . $sortBy, $sortDir);
+    }
+
+    protected function computeOrderKpis(Builder $query): array
+    {
+        $counts = (clone $query)
+            ->selectRaw('lab_orders.status, COUNT(*) as cnt')
+            ->groupBy('lab_orders.status')
+            ->pluck('cnt', 'status');
+
+        $registered = (int) ($counts['pending'] ?? 0);
+        $processing = (int) ($counts['processing'] ?? 0);
+        $pendingVerification = (int) ($counts['resulted'] ?? 0);
+        $verified = (int) ($counts['verified'] ?? 0);
+        $released = (int) ($counts['released'] ?? 0);
+        $cancelled = (int) ($counts['cancelled'] ?? 0);
+
+        return [
+            'totalRequests' => $registered + $processing + $pendingVerification + $verified + $released + $cancelled,
+            'registered' => $registered,
+            'processing' => $processing,
+            'pendingVerification' => $pendingVerification,
+            'released' => $released,
+            'cancelled' => $cancelled,
+        ];
+    }
+
+    protected function buildOrderFilterSummary(array $filters): ?string
+    {
+        $parts = [];
+        if (!empty($filters['resolved_date'])) {
+            $parts[] = DateRangeFilter::summaryLabel($filters['resolved_date']);
+        }
+        if (($filters['status'] ?? 'all') !== 'all') {
+            $statusMap = ['pending' => 'Registered', 'resulted' => 'Pending Verification'];
+            $parts[] = 'Status: ' . ($statusMap[$filters['status']] ?? ucfirst($filters['status']));
+        }
+        if (($filters['payment_status'] ?? 'all') !== 'all') {
+            $parts[] = 'Payment: ' . ucfirst($filters['payment_status']);
+        }
+        if (($filters['referral_partner_id'] ?? 'all') !== 'all') {
+            $parts[] = $filters['referral_partner_id'] === 'direct' ? 'Referral: Direct' : 'Referral ID: ' . $filters['referral_partner_id'];
+        }
+        if (($filters['created_by'] ?? 'all') !== 'all') {
+            $parts[] = 'Registered By ID: ' . $filters['created_by'];
+        }
+        if (!empty($filters['search'])) {
+            $parts[] = 'Search: "' . $filters['search'] . '"';
+        }
+
+        return empty($parts) ? null : implode(' | ', $parts);
+    }
+
     public function index(Request $request)
     {
         $this->authorize('orders.view');
 
-        if ($request->ajax()) {
-            $orders = LabOrder::with(['patient', 'referralPartner', 'creator', 'invoice', 'orderTests.test']);
-            
-            return DataTables::of($orders)
-                ->addColumn('action', function ($row) {
-                    $user = auth()->user();
-                    $isAdmin = $user->hasRole('admin');
-                    $actions = '';
-
-                    // 1. Details [Always available]
-                    $actions .= '<a href="' . route('orders.show', $row->id) . '" class="btn btn-xs btn-info mr-1" title="View Details"><i class="fas fa-eye"></i> Details</a>';
-
-                    // 2. Edit Request [Only if not released and not fully cancelled]
-                    if (!in_array($row->status, ['released', 'cancelled']) && ($user->hasPermission('orders.edit') || $isAdmin)) {
-                        $actions .= '<a href="' . route('orders.edit', $row->id) . '" class="btn btn-xs btn-outline-primary mr-1" title="Edit Request"><i class="fas fa-edit"></i> Edit</a>';
-                    }
-                    
-                    // 3. Receipt / Statement [Available if invoice exists and user has billing permission]
-                    if ($row->invoice && ($user->hasPermission('billing.view') || $isAdmin)) {
-                        $isPaid = ($row->invoice->amount_paid > 0);
-                        $title = $isPaid ? 'Print Money Receipt' : 'Print Statement';
-                        $label = $isPaid ? 'Receipt' : 'Statement';
-                        $icon = $isPaid ? 'fa-receipt' : 'fa-file-invoice';
-                        $btnClass = $isPaid ? 'btn-success' : 'btn-outline-secondary';
-                        $actions .= '<a href="' . route('invoices.patientcopy', $row->invoice->id) . '" class="btn btn-xs ' . $btnClass . ' mr-1" title="' . $title . '" target="_blank"><i class="fas ' . $icon . '"></i> ' . $label . '</a>';
-                    }
-
-                    // 4. Lab Copy [Only for non-cancelled orders with active tests]
-                    if ($row->status !== 'cancelled' && $row->invoice && ($user->hasPermission('billing.view') || $isAdmin)) {
-                        $hasActiveTests = $row->orderTests->where('result_status', '!=', 'cancelled')->isNotEmpty();
-                        if ($hasActiveTests) {
-                            $actions .= '<a href="' . route('invoices.labcopy', $row->invoice->id) . '" class="btn btn-xs btn-warning mr-1" title="Print Lab Copy" target="_blank"><i class="fas fa-vial"></i> Lab Copy</a>';
-                        }
-                    }
-
-                    // 5. Results / Report [Status-aware intelligent routing]
-                    if (in_array($row->status, ['released', 'verified'])) {
-                        // Released or Verified: View diagnostic report PDF
-                        if ($user->hasPermission('reports.view') || $isAdmin) {
-                            $actions .= '<a href="' . route('reports.pdf', $row->id) . '" target="_blank" class="btn btn-xs btn-success mr-1" title="View Diagnostic Report"><i class="fas fa-file-medical"></i> Report</a>';
-                        }
-                    } elseif ($row->status !== 'cancelled') {
-                        // Active / In-progress: Result Entry or Verification Review
-                        $activeTests = $row->orderTests->where('result_status', '!=', 'cancelled');
-                        if ($activeTests->isNotEmpty()) {
-                            $hasSubmitted = $activeTests->where('result_status', 'submitted')->isNotEmpty();
-                            if ($hasSubmitted && ($user->hasPermission('reports.verify') || $isAdmin)) {
-                                $actions .= '<a href="' . route('reports.review', $row->id) . '" class="btn btn-xs btn-warning mr-1" title="Verification Review"><i class="fas fa-check-double"></i> Review</a>';
-                            } elseif ($user->hasPermission('results.enter') || $isAdmin) {
-                                $actions .= '<a href="' . route('results.edit', $row->id) . '" class="btn btn-xs btn-primary mr-1" title="Result Entry"><i class="fas fa-keyboard"></i> Results</a>';
-                            }
-                        }
-                    }
-                    // For cancelled requests: NEVER generate Results or Report URL
-
-                    // 6. Cancel Test(s) [Only if not released and not fully cancelled, and has cancellable tests]
-                    if (!in_array($row->status, ['released', 'cancelled']) && ($user->hasPermission('orders.cancel') || $isAdmin)) {
-                        $hasCancellableTests = $row->orderTests->whereNotIn('result_status', ['cancelled', 'verified'])->isNotEmpty();
-                        if ($hasCancellableTests) {
-                            $actions .= '<button type="button" class="btn btn-xs btn-danger btn-cancel-order mr-1" data-id="' . $row->id . '" title="Cancel Test(s)"><i class="fas fa-times"></i> Cancel</button>';
-                        }
-                    }
-
-                    // 7. Delete Test Request [Only if not released and user has orders.delete permission]
-                    if ($row->status !== 'released' && ($user->hasPermission('orders.delete') || $isAdmin)) {
-                        $actions .= '<button type="button" class="btn btn-xs btn-outline-danger btn-delete-single-order mr-1" data-id="' . $row->id . '" data-order-number="' . $row->order_number . '" title="Delete Test Request"><i class="fas fa-trash-alt"></i></button>';
-                    }
-
-                    return $actions;
-                })
-                ->make(true);
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 15;
         }
 
-        return view('orders.index');
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredOrderQuery($request);
+        $kpis = $this->computeOrderKpis($query);
+
+        $orders = $this->applyOrderSorting($query, $sortBy, $sortDir)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        if ($request->ajax() || $request->input('ajax') == 1) {
+            $html = view('orders.partials.orders_table', compact('orders', 'sortBy', 'sortDir'))->render();
+            return response()->json([
+                'html' => $html,
+                'kpis' => $kpis,
+                'totalCount' => $orders->total(),
+            ]);
+        }
+
+        $referralPartners = ReferralPartner::where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $registeredByUsers = User::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+
+        return view('orders.index', compact(
+            'orders',
+            'kpis',
+            'filters',
+            'perPage',
+            'sortBy',
+            'sortDir',
+            'referralPartners',
+            'registeredByUsers'
+        ));
+    }
+
+    public function exportPdf(Request $request)
+    {
+        $this->authorize('orders.view');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredOrderQuery($request);
+        $kpis = $this->computeOrderKpis($query);
+        $orders = $this->applyOrderSorting($query, $sortBy, $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildOrderFilterSummary($filters);
+
+        $pdf = Pdf::loadView('orders.exports.orders_pdf', compact(
+            'orders',
+            'kpis',
+            'labName',
+            'exportDate',
+            'filterSummary'
+        ))->setPaper('a4', 'landscape');
+
+        $filename = 'Test_Requests_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.pdf';
+        return $pdf->download($filename);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $this->authorize('orders.view');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredOrderQuery($request);
+        $orders = $this->applyOrderSorting($query, $sortBy, $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildOrderFilterSummary($filters);
+
+        $filename = 'Test_Requests_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.xlsx';
+        return Excel::download(
+            new OrdersExport($orders, $labName, $exportDate, '₹', $filterSummary),
+            $filename
+        );
     }
 
     public function create(Request $request)
@@ -199,7 +346,7 @@ class LabOrderController extends Controller
                 'discount_type' => $discountType,
                 'tax_amount' => 0,
                 'total' => $netAmount,
-                'payment_status' => 'pending',
+                'payment_status' => $netAmount <= 0 ? 'paid' : 'pending',
                 'amount_paid' => 0,
                 'amount_due' => $netAmount,
                 'created_by' => auth()->id(),
@@ -605,16 +752,16 @@ class LabOrderController extends Controller
             $isAllCancelled = $activeOrderTests->isEmpty();
 
             // 3. Recalculate billing totals
-            $newTotalAmount = (float) $activeOrderTests->sum('price');
-            $discountAmount = (float) $order->discount_amount;
+            $newTotalAmount = round((float) $activeOrderTests->sum('price'), 2);
+            $discountAmount = round((float) $order->discount_amount, 2);
             if ($order->discount_type === 'percentage') {
-                $initialTotal = (float) $allOrderTests->sum('price');
-                $percent = $initialTotal > 0 ? (($order->discount_amount / $initialTotal) * 100) : 0;
-                $discountAmount = ($newTotalAmount * $percent) / 100;
+                $initialTotal = round((float) $allOrderTests->sum('price'), 2);
+                $percent = $initialTotal > 0 ? (($discountAmount / $initialTotal) * 100) : 0;
+                $discountAmount = round(($newTotalAmount * $percent) / 100, 2);
             } else {
                 $discountAmount = min($discountAmount, $newTotalAmount);
             }
-            $newNetAmount = max(0, $newTotalAmount - $discountAmount);
+            $newNetAmount = max(0.0, round($newTotalAmount - $discountAmount, 2));
 
             // 4. Update Lab Order
             $orderUpdatePayload = [
