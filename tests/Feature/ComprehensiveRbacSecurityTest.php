@@ -273,4 +273,10 @@ class ComprehensiveRbacSecurityTest extends TestCase
         $this->assertNotContains('collection-centres.index', $flatRoutes);
         $this->assertNotContains('collection-centres.users.index', $flatRoutes);
     }
+
+    public function test_database_seeder_is_idempotent_on_existing_database(): void
+    {
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $this->assertTrue(Role::where('slug', 'admin')->exists());
+    }
 }
