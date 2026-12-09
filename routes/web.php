@@ -27,6 +27,7 @@ Route::get('/verify/employee/{token}', [\App\Http\Controllers\EmployeeIdCardCont
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/data', [DashboardController::class, 'data'])->name('dashboard.data');
 
     // --- Dynamic Sidebar Route Placeholders ---
     // Patients
