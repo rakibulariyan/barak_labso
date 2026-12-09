@@ -40,6 +40,12 @@ class InventoryItem extends Model
     // Get current aggregate stock across all batches
     public function getStockAttribute(): int
     {
+        // Directory queries pre-aggregate this value. Keep the relationship sum as
+        // the fallback so all existing inventory workflows retain their source of truth.
+        if (array_key_exists('available_stock', $this->attributes)) {
+            return (int) $this->attributes['available_stock'];
+        }
+
         return (int) $this->batches()->sum('quantity');
     }
 
@@ -55,11 +61,11 @@ class InventoryItem extends Model
      */
     public function getIsLowStockAttribute(): bool
     {
-        if ($this->minimum_stock === null || (int)$this->minimum_stock <= 0) {
+        if ($this->minimum_stock === null || (int) $this->minimum_stock <= 0) {
             return false;
         }
 
-        return $this->stock <= (int)$this->minimum_stock;
+        return $this->stock <= (int) $this->minimum_stock;
     }
 
     // Backward-compatibility alias
