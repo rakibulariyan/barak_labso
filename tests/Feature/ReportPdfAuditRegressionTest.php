@@ -112,6 +112,7 @@ class ReportPdfAuditRegressionTest extends TestCase
         $report = Report::create([
             'lab_order_id' => $order->id,
             'version' => 1,
+            'status' => 'released',
             'is_final' => true,
             'verified_by' => $this->pathologistUser->id,
             'verified_at' => now(),
@@ -219,6 +220,7 @@ class ReportPdfAuditRegressionTest extends TestCase
         $report = Report::create([
             'lab_order_id' => $order->id,
             'version' => 1,
+            'status' => 'released',
             'is_final' => true,
             'verified_by' => $this->pathologistUser->id,
             'verified_at' => now(),
@@ -234,5 +236,147 @@ class ReportPdfAuditRegressionTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdfOutput);
         // Should be well under 30 queries even for 50+ tests (no per-row N+1 ReferenceRange/Setting queries)
         $this->assertLessThan(35, count($queries), 'Unexpected N+1 queries detected: ' . count($queries));
+    }
+
+    public function test_without_header_mode_completely_suppresses_footer_and_disclaimer_while_preserving_qr_and_signature(): void
+    {
+        $patient = Patient::create([
+            'patient_id' => 'P-AUD7-' . uniqid(),
+            'name' => 'AUD-07 Print Mode Patient',
+            'gender' => 'male',
+            'age' => 38,
+            'registered_by' => $this->adminUser->id,
+            'phone' => '9876543219',
+        ]);
+
+        $order = LabOrder::create([
+            'order_number' => 'ORD-AUD7-' . uniqid(),
+            'patient_id' => $patient->id,
+            'status' => 'released',
+            'payment_status' => 'paid',
+            'total_amount' => 500,
+            'paid_amount' => 500,
+            'created_by' => $this->adminUser->id,
+        ]);
+
+        for ($i = 1; $i <= 35; $i++) {
+            $t = Test::create([
+                'test_name' => "AUD-07 MultiPage Test #{$i}",
+                'test_code' => 'A7_' . $i . '_' . uniqid(),
+                'test_department_id' => $this->deptBio->id,
+                'test_type' => 'single',
+                'result_type' => 'numeric',
+                'unit' => 'mg/dL',
+                'price' => 100,
+                'is_active' => true,
+            ]);
+            $ot = OrderTest::create([
+                'lab_order_id' => $order->id,
+                'test_id' => $t->id,
+                'price' => 100,
+                'status' => 'completed',
+                'result_status' => 'verified',
+            ]);
+            Result::create([
+                'order_test_id' => $ot->id,
+                'value' => (string) (50 + $i),
+                'unit' => 'mg/dL',
+                'flag' => 'normal',
+            ]);
+        }
+
+        $report = Report::create([
+            'lab_order_id' => $order->id,
+            'version' => 1,
+            'status' => 'released',
+            'is_final' => true,
+            'verified_by' => $this->pathologistUser->id,
+            'verified_at' => now(),
+        ]);
+
+        // Enable all footer, disclaimer, contact, QR, and signature settings
+        Setting::set('report_footer_enabled', '1');
+        Setting::set('report_footer_show_disclaimer', '1');
+        Setting::set('report_footer_show_contact', '1');
+        Setting::set('report_footer_show_accent_line', '1');
+        Setting::set('report_footer_show_page_number', '1');
+        Setting::set('report_footer', 'This is an electronically verified laboratory report. Clinical correlation is advised.');
+        Setting::set('report_show_qr_code', '1');
+        Setting::set('report_online_access_enabled', '1');
+        Setting::set('report_show_signature', '1');
+        Setting::set('signatory_name', 'Dr. Audit Pathologist');
+
+        $loadedOrder = LabOrder::with(['patient', 'referralPartner', 'collectionCentre'])->find($order->id);
+        $loadedOrder->setRelation('orderTests', ReportRenderingService::getEligibleOrderTests($order));
+
+        // 1. without_header mode MUST suppress entire footer & disclaimer, while keeping QR + Signature
+        $htmlWithoutHeader = view('pdf.report', [
+            'order' => $loadedOrder,
+            'report' => $report,
+            'version' => 1,
+            'pathologist' => $this->pathologistUser,
+            'comment' => null,
+            'headerStyle' => 'without_header',
+        ])->render();
+
+        $this->assertStringNotContainsString('<footer class="page-footer">', $htmlWithoutHeader);
+        $this->assertStringNotContainsString('This is an electronically verified laboratory report. Clinical correlation is advised.', $htmlWithoutHeader);
+        $this->assertStringContainsString('Scan for Report', $htmlWithoutHeader);
+        $this->assertStringContainsString('Dr. Audit Pathologist', $htmlWithoutHeader);
+
+        // 2. with_header and letterhead_report modes MUST render footer & disclaimer when enabled
+        foreach (['with_header', 'letterhead_report'] as $mode) {
+            $htmlMode = view('pdf.report', [
+                'order' => $loadedOrder,
+                'report' => $report,
+                'version' => 1,
+                'pathologist' => $this->pathologistUser,
+                'comment' => null,
+                'headerStyle' => $mode,
+            ])->render();
+            $this->assertStringContainsString('<footer class="page-footer">', $htmlMode, "Missing footer in {$mode}");
+            $this->assertStringContainsString('This is an electronically verified laboratory report. Clinical correlation is advised.', $htmlMode, "Missing disclaimer in {$mode}");
+        }
+
+        // 3. Disabling disclaimer in letterhead_report hides disclaimer text
+        Setting::set('report_footer_show_disclaimer', '0');
+        $htmlNoDisclaimer = view('pdf.report', [
+            'order' => $loadedOrder,
+            'report' => $report,
+            'version' => 1,
+            'pathologist' => $this->pathologistUser,
+            'comment' => null,
+            'headerStyle' => 'letterhead_report',
+        ])->render();
+        $this->assertStringNotContainsString('This is an electronically verified laboratory report. Clinical correlation is advised.', $htmlNoDisclaimer);
+        Setting::set('report_footer_show_disclaimer', '1');
+
+        // 4. Generate actual multi-page PDFs across all 3 print modes and inspect decompressed PDF text streams
+        foreach (['without_header', 'with_header', 'letterhead_report'] as $mode) {
+            $pdfBytes = ReportRenderingService::renderPdf($order, $report, null, $mode)->output();
+            $this->assertStringStartsWith('%PDF-', $pdfBytes, "Invalid PDF in {$mode}");
+
+            $decodedText = '';
+            if (preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdfBytes, $matches)) {
+                foreach ($matches[1] as $rawStream) {
+                    $uncompressed = @gzuncompress($rawStream);
+                    if ($uncompressed !== false) {
+                        $decodedText .= $uncompressed . "\n";
+                    } else {
+                        $decodedText .= $rawStream . "\n";
+                    }
+                }
+            }
+
+            if ($mode === 'without_header') {
+                $this->assertStringNotContainsString('electronically verified laboratory report', $decodedText);
+                $this->assertStringContainsString('Scan for Report', $decodedText);
+                $this->assertStringContainsString('Dr. Audit Pathologist', $decodedText);
+            } else {
+                $this->assertStringContainsString('electronically verified laboratory report', $decodedText);
+                $this->assertStringContainsString('Page 1 of 2', $decodedText);
+                $this->assertStringContainsString('Page 2 of 2', $decodedText);
+            }
+        }
     }
 }

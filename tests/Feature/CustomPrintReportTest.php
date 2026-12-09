@@ -500,9 +500,9 @@ class CustomPrintReportTest extends TestCase
         $this->assertStringContainsString('Dr. Authorized Signatory', $textAll, 'Print All must include pathologist signature');
         $this->assertStringContainsString('Dr. Authorized Signatory', $textCustom, 'Custom Print must include pathologist signature');
 
-        // C. Both must render the legal footer
-        $this->assertStringContainsString('Sample Legal Disclaimer Footer', $textAll);
-        $this->assertStringContainsString('Sample Legal Disclaimer Footer', $textCustom);
+        // C. Both must suppress the digital footer & disclaimer in without_header mode (AUD-07)
+        $this->assertStringNotContainsString('Sample Legal Disclaimer Footer', $textAll);
+        $this->assertStringNotContainsString('Sample Legal Disclaimer Footer', $textCustom);
 
         // D. Both must render END OF REPORT text
         $this->assertStringContainsString('*** END OF REPORT ***', $textAll);

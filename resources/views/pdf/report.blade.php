@@ -799,7 +799,7 @@
         ]);
         $footerContactLine = implode('  |  ', $footerContactParts);
     @endphp
-    @if($footerEnabled)
+    @if($brandedFooterEnabled)
         <footer class="page-footer">
             @if($useCustomFooter)
                 @php $customFtrSrc = $resolveArtworkSrc($customFooterImage); @endphp
