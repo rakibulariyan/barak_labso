@@ -46,6 +46,37 @@ class User extends Authenticatable
         return $table = $this->hasOne(Employee::class);
     }
 
+    /** @var array<string>|null */
+    protected ?array $cachedRoleSlugs = null;
+
+    /** @var array<string>|null */
+    protected ?array $cachedPermissionSlugs = null;
+
+    /**
+     * Clear in-memory RBAC caches on this User instance.
+     */
+    public function flushRbacCache(): void
+    {
+        $this->cachedRoleSlugs = null;
+        $this->cachedPermissionSlugs = null;
+        $this->unsetRelation('roles');
+    }
+
+    /**
+     * Get memoized role slugs for this user.
+     *
+     * @return array<string>
+     */
+    protected function getCachedRoleSlugs(): array
+    {
+        if ($this->cachedRoleSlugs === null) {
+            $this->loadMissing('roles');
+            $this->cachedRoleSlugs = $this->roles->pluck('slug')->filter()->values()->all();
+        }
+
+        return $this->cachedRoleSlugs;
+    }
+
     // Check if user has a specific permission
     public function hasPermission(string $permissionSlug): bool
     {
@@ -54,16 +85,22 @@ class User extends Authenticatable
             return false;
         }
 
-        // Cache-friendly checking (can be optimised later)
-        foreach ($this->roles as $role) {
-            foreach ($role->permissions as $permission) {
-                if ($permission->slug === $permissionSlug) {
-                    return true;
-                }
-            }
+        if ($this->hasRole('admin')) {
+            return true;
         }
 
-        return false;
+        if ($this->cachedPermissionSlugs === null) {
+            $this->loadMissing('roles.permissions');
+            $slugs = [];
+            foreach ($this->roles as $role) {
+                foreach ($role->permissions as $permission) {
+                    $slugs[$permission->slug] = true;
+                }
+            }
+            $this->cachedPermissionSlugs = array_keys($slugs);
+        }
+
+        return in_array($permissionSlug, $this->cachedPermissionSlugs, true);
     }
 
     // Check if user has any of these permissions
@@ -80,6 +117,6 @@ class User extends Authenticatable
     // Check if user has a role
     public function hasRole(string $roleSlug): bool
     {
-        return $this->roles()->where('slug', $roleSlug)->exists();
+        return in_array($roleSlug, $this->getCachedRoleSlugs(), true);
     }
 }

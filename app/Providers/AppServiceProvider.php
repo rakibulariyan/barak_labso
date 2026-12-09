@@ -58,20 +58,8 @@ class AppServiceProvider extends ServiceProvider
                     return true;
                 }
             }
-        });
 
-        // Register permissions as individual Gates for backward compatibility
-        try {
-            if (Schema::hasTable('permissions')) {
-                $permissions = Permission::with('roles')->get();
-                foreach ($permissions as $permission) {
-                    \Illuminate\Support\Facades\Gate::define($permission->slug, function ($user) use ($permission) {
-                        return $user->hasPermission($permission->slug);
-                    });
-                }
-            }
-        } catch (\Exception $e) {
-            // Avoid failing during migrations
-        }
+            return false;
+        });
     }
 }

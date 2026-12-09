@@ -99,6 +99,11 @@ class EmployeeController extends Controller
             'generated_password' => 'nullable|string|min:6',
         ]);
 
+        $targetRole = Role::findOrFail($request->role_id);
+        if ($targetRole->slug === 'admin' && !Auth::user()?->hasRole('admin')) {
+            abort(403, 'Only administrators can assign the Administrator role.');
+        }
+
         $isRandom = $request->password_mode === 'random';
         if ($isRandom) {
             $plainPassword = $request->filled('generated_password')
@@ -211,6 +216,11 @@ class EmployeeController extends Controller
         $employee = Employee::with('user')->findOrFail($id);
         $user = $employee->user;
 
+        $targetRole = Role::findOrFail($request->role_id);
+        if ($targetRole->slug === 'admin' && !Auth::user()?->hasRole('admin')) {
+            abort(403, 'Only administrators can assign the Administrator role.');
+        }
+
         $isRandom = $request->password_mode === 'random';
         if ($isRandom) {
             $plainPassword = $request->filled('generated_password')
@@ -319,6 +329,28 @@ class EmployeeController extends Controller
             'photo' => 'nullable|image|max:2048',
         ]);
 
+        $targetRole = Role::findOrFail($request->role_id);
+        $actor = Auth::user();
+        $targetIsAdmin = $user->hasRole('admin');
+
+        if (($targetIsAdmin || $targetRole->slug === 'admin') && !$actor?->hasRole('admin')) {
+            abort(403, 'Only administrators can modify Administrator accounts or assign the Administrator role.');
+        }
+
+        if ($user->id === $actor?->id && !$user->roles->contains('id', $targetRole->id)) {
+            abort(403, 'You cannot modify your own role assignment.');
+        }
+
+        if ($targetIsAdmin && $user->status === 'active' && ($targetRole->slug !== 'admin' || $request->status !== 'active')) {
+            $otherActiveAdmins = User::where('id', '!=', $user->id)
+                ->where('status', 'active')
+                ->whereHas('roles', fn($q) => $q->where('slug', 'admin'))
+                ->count();
+            if ($otherActiveAdmins === 0) {
+                return redirect()->back()->withInput()->with('error', 'Cannot demote or deactivate the last active Administrator account.');
+            }
+        }
+
         DB::transaction(function () use ($request, $employee, $user) {
             // Update User details
             $user->update([
@@ -329,6 +361,11 @@ class EmployeeController extends Controller
 
             // Sync role
             $user->roles()->sync($request->role_id);
+            $user->flushRbacCache();
+
+            if ($request->status !== 'active' && \Illuminate\Support\Facades\Schema::hasTable('sessions')) {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
 
             // Handle Photo upload
             $photoPath = $employee->photo;
@@ -469,7 +506,24 @@ class EmployeeController extends Controller
         $oldStatus = $user->status;
         $newStatus = $request->status;
 
+        if ($user->hasRole('admin') && !Auth::user()?->hasRole('admin')) {
+            abort(403, 'Only administrators can change the status of an Administrator account.');
+        }
+
+        if ($user->hasRole('admin') && $oldStatus === 'active' && $newStatus !== 'active') {
+            $otherActiveAdmins = User::where('id', '!=', $user->id)
+                ->where('status', 'active')
+                ->whereHas('roles', fn($q) => $q->where('slug', 'admin'))
+                ->count();
+            if ($otherActiveAdmins === 0) {
+                return redirect()->route('employees.show', $employee->id)->with('error', 'Cannot deactivate the last active Administrator account.');
+            }
+        }
+
         $user->update(['status' => $newStatus]);
+        if ($newStatus !== 'active' && \Illuminate\Support\Facades\Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
 
         if (function_exists('activity')) {
             activity('employee')
@@ -497,8 +551,26 @@ class EmployeeController extends Controller
             return redirect()->route('employees.index')->with('error', 'You cannot delete your own employee or user account.');
         }
 
+        if ($user && $user->hasRole('admin')) {
+            if (!Auth::user()?->hasRole('admin')) {
+                abort(403, 'Only administrators can delete an Administrator account.');
+            }
+            if ($user->status === 'active') {
+                $otherActiveAdmins = User::where('id', '!=', $user->id)
+                    ->where('status', 'active')
+                    ->whereHas('roles', fn($q) => $q->where('slug', 'admin'))
+                    ->count();
+                if ($otherActiveAdmins === 0) {
+                    return redirect()->route('employees.index')->with('error', 'Cannot delete the last active Administrator account.');
+                }
+            }
+        }
+
         if ($user) {
             $user->update(['status' => 'inactive']);
+            if (\Illuminate\Support\Facades\Schema::hasTable('sessions')) {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
         }
         $employee->delete(); // Soft delete
 

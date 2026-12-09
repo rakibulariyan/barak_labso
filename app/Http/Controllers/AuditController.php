@@ -141,7 +141,9 @@ class AuditController extends Controller
 
     public function destroy($id)
     {
-        $this->authorize('audit.view');
+        if (!auth()->user()?->hasRole('admin')) {
+            abort(403, 'Only administrators can delete audit log records.');
+        }
 
         $log = Activity::findOrFail($id);
         $desc = $log->description;
@@ -152,7 +154,9 @@ class AuditController extends Controller
 
     public function bulkDestroy(Request $request)
     {
-        $this->authorize('audit.view');
+        if (!auth()->user()?->hasRole('admin')) {
+            abort(403, 'Only administrators can delete audit log records.');
+        }
 
         $request->validate([
             'ids' => 'required|array|min:1',

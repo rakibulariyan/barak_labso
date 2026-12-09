@@ -122,7 +122,7 @@
                 <i class="fas fa-calendar-check mr-2 text-success"></i> Daily Log for {{ date('d-M-Y', strtotime($date)) }}
             </h5>
             <div>
-                @can('employees.attendance.mark')
+                @can('employees.attendance.manage')
                     <a href="{{ route('attendance.settings') }}" class="btn btn-outline-info btn-xs px-2 py-1 font-weight-bold mr-2">
                         <i class="fas fa-cog mr-1"></i> Settings
                     </a>

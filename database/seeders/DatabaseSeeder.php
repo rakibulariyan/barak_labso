@@ -40,34 +40,26 @@ class DatabaseSeeder extends Seeder
 
     private function seedRbac(): void
     {
-        // 1. Create Roles
-        $adminRole = Role::create([
-            'name' => 'Administrator',
-            'slug' => 'admin',
-            'description' => 'Full administrative access',
-            'is_system' => true
-        ]);
+        // 1. Create Roles (idempotent)
+        $adminRole = Role::firstOrCreate(
+            ['slug' => 'admin'],
+            ['name' => 'Administrator', 'description' => 'Full administrative access', 'is_system' => true]
+        );
 
-        $receptionistRole = Role::create([
-            'name' => 'Receptionist',
-            'slug' => 'receptionist',
-            'description' => 'Patient registration, billing, and lab orders',
-            'is_system' => true
-        ]);
+        $receptionistRole = Role::firstOrCreate(
+            ['slug' => 'receptionist'],
+            ['name' => 'Receptionist', 'description' => 'Patient registration, billing, and lab orders', 'is_system' => true]
+        );
 
-        $technicianRole = Role::create([
-            'name' => 'Technician',
-            'slug' => 'technician',
-            'description' => 'Result entry and inventory management',
-            'is_system' => true
-        ]);
+        $technicianRole = Role::firstOrCreate(
+            ['slug' => 'technician'],
+            ['name' => 'Technician', 'description' => 'Result entry and inventory management', 'is_system' => true]
+        );
 
-        $pathologistRole = Role::create([
-            'name' => 'Pathologist',
-            'slug' => 'pathologist',
-            'description' => 'Result verification and report release',
-            'is_system' => true
-        ]);
+        $pathologistRole = Role::firstOrCreate(
+            ['slug' => 'pathologist'],
+            ['name' => 'Pathologist', 'description' => 'Result verification and report release', 'is_system' => true]
+        );
 
         // 2. Permission Groups & Permissions
         $groups = [
@@ -215,41 +207,45 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // 3. Assign Permissions to Roles
-        // Admin gets all permissions
+        // 3. Assign Permissions to Roles (non-destructive on re-run)
+        // Admin gets all permissions without detaching
         $allPermissions = Permission::all();
-        $adminRole->permissions()->sync($allPermissions->pluck('id'));
+        $adminRole->permissions()->syncWithoutDetaching($allPermissions->pluck('id'));
 
-        // Receptionist permissions
-        $receptionistPerms = Permission::whereIn('slug', [
-            'dashboard.view',
-            'patients.view', 'patients.create', 'patients.edit',
-            'orders.view', 'orders.create', 'orders.edit', 'orders.cancel',
-            'billing.view', 'billing.create', 'billing.edit',
-            'portal.view',
-            'employees.leave.apply', 'employees.leave.view'
-        ])->get();
-        $receptionistRole->permissions()->sync($receptionistPerms->pluck('id'));
+        // Seed default permissions only for newly created system roles (never overwrite customized permissions)
+        if ($receptionistRole->wasRecentlyCreated) {
+            $receptionistPerms = Permission::whereIn('slug', [
+                'dashboard.view',
+                'patients.view', 'patients.create', 'patients.edit',
+                'orders.view', 'orders.create', 'orders.edit', 'orders.cancel',
+                'billing.view', 'billing.create', 'billing.edit',
+                'portal.view',
+                'employees.leave.apply', 'employees.leave.view'
+            ])->get();
+            $receptionistRole->permissions()->syncWithoutDetaching($receptionistPerms->pluck('id'));
+        }
 
-        // Technician permissions
-        $technicianPerms = Permission::whereIn('slug', [
-            'dashboard.view',
-            'results.view', 'results.enter', 'results.submit',
-            'inventory.view', 'inventory.consume',
-            'portal.view',
-            'employees.leave.apply', 'employees.leave.view'
-        ])->get();
-        $technicianRole->permissions()->sync($technicianPerms->pluck('id'));
+        if ($technicianRole->wasRecentlyCreated) {
+            $technicianPerms = Permission::whereIn('slug', [
+                'dashboard.view',
+                'results.view', 'results.enter', 'results.submit',
+                'inventory.view', 'inventory.consume',
+                'portal.view',
+                'employees.leave.apply', 'employees.leave.view'
+            ])->get();
+            $technicianRole->permissions()->syncWithoutDetaching($technicianPerms->pluck('id'));
+        }
 
-        // Pathologist permissions
-        $pathologistPerms = Permission::whereIn('slug', [
-            'dashboard.view',
-            'results.view',
-            'reports.view', 'reports.verify', 'reports.release', 'reports.download',
-            'portal.view',
-            'employees.leave.apply', 'employees.leave.view'
-        ])->get();
-        $pathologistRole->permissions()->sync($pathologistPerms->pluck('id'));
+        if ($pathologistRole->wasRecentlyCreated) {
+            $pathologistPerms = Permission::whereIn('slug', [
+                'dashboard.view',
+                'results.view',
+                'reports.view', 'reports.verify', 'reports.release', 'reports.download',
+                'portal.view',
+                'employees.leave.apply', 'employees.leave.view'
+            ])->get();
+            $pathologistRole->permissions()->syncWithoutDetaching($pathologistPerms->pluck('id'));
+        }
 
         // 4. Dynamic Modules & Menu Items (13 Top-Level Functional Areas)
         $modulesConfig = [

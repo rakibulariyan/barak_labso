@@ -80,9 +80,6 @@ class EmployeeIdCardController extends Controller
 
         if ($employee) {
             $card = $employee->activeIdCard;
-            if (!$card) {
-                $card = EmployeeIdCardService::generateOrReplaceCard($employee->id, null, null, Auth::id());
-            }
         } else {
             // Fallback if $id was passed as the EmployeeIdCard record ID directly
             $card = EmployeeIdCard::with([
@@ -98,12 +95,16 @@ class EmployeeIdCardController extends Controller
             abort(404, 'Employee not found for this ID card.');
         }
 
-        // 2. Authorization check: Admin with employees.view or employee downloading their own card
+        // 2. Authorization check BEFORE any card generation/mutation
         if (!Auth::user()->can('employees.view')) {
             $authEmployee = Auth::user()->employee;
             if (!$authEmployee || $authEmployee->id !== $employee->id) {
                 abort(403, 'Unauthorized access to ID Card.');
             }
+        }
+
+        if (!$card) {
+            $card = EmployeeIdCardService::generateOrReplaceCard($employee->id, null, null, Auth::id());
         }
 
         // Ensure relations are loaded
