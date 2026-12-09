@@ -11,7 +11,28 @@ use Illuminate\Validation\Rule;
 class CollectionCentreUserController extends Controller
 {
     private function manage(): void { abort_unless(auth()->user()->hasPermission('collection_centres.manage'), 403); }
-    public function index() { $this->manage(); return view('collection_centres.users', ['users' => User::with('collectionCentre')->where('account_type', 'collection_centre')->latest()->paginate(15), 'centres' => CollectionCentre::where('is_active', true)->orderBy('name')->get()]); }
+    public function index(Request $request)
+    {
+        $this->manage();
+        $perPage = in_array((int) $request->input('per_page', 15), [10, 15, 25, 50], true) ? (int) $request->input('per_page', 15) : 15;
+        $query = User::with('collectionCentre')->where('account_type', 'collection_centre');
+        if ($request->filled('q')) {
+            $term = trim($request->input('q'));
+            $query->where(fn($q) => $q->where('name', 'like', "%{$term}%")->orWhere('employee_id', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%")->orWhere('mobile', 'like', "%{$term}%"));
+        }
+        if ($request->filled('status') && in_array($request->status, ['active', 'inactive'], true)) $query->where('status', $request->status);
+        if ($request->filled('collection_centre_id')) $query->where('collection_centre_id', $request->integer('collection_centre_id'));
+        $users = $query->latest()->paginate($perPage)->withQueryString();
+        return view('collection_centres.users', [
+            'users' => $users,
+            'centres' => CollectionCentre::where('is_active', true)->orderBy('name')->get(),
+            'totalUsers' => User::where('account_type', 'collection_centre')->count(),
+            'activeUsers' => User::where('account_type', 'collection_centre')->where('status', 'active')->count(),
+            'inactiveUsers' => User::where('account_type', 'collection_centre')->where('status', '!=', 'active')->count(),
+            'assignedCentres' => User::where('account_type', 'collection_centre')->whereNotNull('collection_centre_id')->distinct('collection_centre_id')->count('collection_centre_id'),
+            'perPage' => $perPage,
+        ]);
+    }
     public function store(Request $request)
     {
         $this->manage();
@@ -24,6 +45,7 @@ class CollectionCentreUserController extends Controller
     {
         $this->manage(); abort_unless($user->isCollectionCentreUser(), 404);
         $data = $request->validate(['name' => 'required|string|max:255', 'email' => ['nullable','email',Rule::unique('users','email')->ignore($user->id)], 'mobile' => 'nullable|string|max:30', 'collection_centre_id' => 'required|exists:collection_centres,id', 'status' => 'required|in:active,inactive', 'password' => 'nullable|string|min:8|confirmed']);
+        abort_unless(CollectionCentre::whereKey($data['collection_centre_id'])->where('is_active', true)->exists(), 422, 'The selected centre is inactive.');
         if ($data['password'] ?? null) $data['password'] = Hash::make($data['password']); else unset($data['password']);
         $user->update($data); return back()->with('success', 'Collection centre user updated.');
     }

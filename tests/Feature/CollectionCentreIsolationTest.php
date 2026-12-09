@@ -71,4 +71,19 @@ class CollectionCentreIsolationTest extends TestCase
 
         $response->assertOk()->assertSee('Collection Centre Dashboard')->assertSee('Dashboard Audit Centre');
     }
+
+    public function test_cc_users_screen_filters_and_paginates_server_side(): void
+    {
+        $permission = Permission::firstOrCreate(['slug' => 'collection_centres.manage'], ['name' => 'Manage collection centres']);
+        $role = Role::firstOrCreate(['slug' => 'cc-users-test'], ['name' => 'CC users test']);
+        $role->permissions()->syncWithoutDetaching([$permission->id]);
+        $admin = User::factory()->create(['status' => 'active']);
+        $admin->roles()->attach($role->id);
+        $centre = CollectionCentre::create(['name' => 'Users Audit Centre', 'is_active' => true]);
+        User::factory()->count(2)->create(['account_type' => 'collection_centre', 'collection_centre_id' => $centre->id, 'status' => 'active']);
+
+        $response = $this->actingAs($admin)->get(route('collection-centres.users.index', ['collection_centre_id' => $centre->id, 'per_page' => 10]));
+
+        $response->assertOk()->assertSee('2 matching accounts')->assertSee('Rows per page')->assertSee('Users Audit Centre');
+    }
 }
