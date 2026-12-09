@@ -146,6 +146,69 @@ class Result extends Model
         $gender = strtolower(trim($gender ?: 'all'));
         $age = ($age !== null && $age !== '') ? (int)$age : null;
 
+        // Fast path: filter eager-loaded referenceRanges in memory to avoid N+1 queries
+        $loadedRanges = null;
+        if ($this->test_parameter_id && $this->relationLoaded('parameter') && $this->parameter) {
+            if ($this->parameter->parameter_test_id) {
+                if ($this->parameter->relationLoaded('parameterTest') && $this->parameter->parameterTest?->relationLoaded('referenceRanges')) {
+                    $loadedRanges = $this->parameter->parameterTest->referenceRanges;
+                }
+            } elseif ($this->parameter->relationLoaded('referenceRanges')) {
+                $loadedRanges = $this->parameter->referenceRanges;
+            }
+        } elseif (!$this->test_parameter_id && $this->relationLoaded('orderTest') && $this->orderTest?->relationLoaded('test') && $this->orderTest->test?->relationLoaded('referenceRanges')) {
+            $loadedRanges = $this->orderTest->test->referenceRanges;
+        }
+
+        if ($loadedRanges !== null) {
+            return $loadedRanges
+                ->filter(function ($r) use ($gender, $age) {
+                    $rg = strtolower(trim($r->gender ?: 'all'));
+                    if ($gender !== 'all') {
+                        if ($rg !== $gender && $rg !== 'all') {
+                            return false;
+                        }
+                    } elseif ($rg !== 'all') {
+                        return false;
+                    }
+
+                    if ($age !== null) {
+                        if ($r->age_min !== null && $age < (int) $r->age_min) {
+                            return false;
+                        }
+                        if ($r->age_max !== null && $age > (int) $r->age_max) {
+                            return false;
+                        }
+                    } elseif ($r->age_min !== null || $r->age_max !== null) {
+                        return false;
+                    }
+
+                    return true;
+                })
+                ->sort(function ($a, $b) use ($gender) {
+                    $gA = strtolower(trim($a->gender ?: 'all')) === $gender ? 2 : 1;
+                    $gB = strtolower(trim($b->gender ?: 'all')) === $gender ? 2 : 1;
+                    if ($gA !== $gB) {
+                        return $gB <=> $gA;
+                    }
+
+                    $aA = ($a->age_min !== null && $a->age_max !== null) ? 3 : (($a->age_min !== null || $a->age_max !== null) ? 2 : 1);
+                    $aB = ($b->age_min !== null && $b->age_max !== null) ? 3 : (($b->age_min !== null || $b->age_max !== null) ? 2 : 1);
+                    if ($aA !== $aB) {
+                        return $aB <=> $aA;
+                    }
+
+                    $spanA = ($a->age_min !== null && $a->age_max !== null) ? ((int) $a->age_max - (int) $a->age_min) : 9999;
+                    $spanB = ($b->age_min !== null && $b->age_max !== null) ? ((int) $b->age_max - (int) $b->age_min) : 9999;
+                    if ($spanA !== $spanB) {
+                        return $spanA <=> $spanB;
+                    }
+
+                    return ($a->id ?? 0) <=> ($b->id ?? 0);
+                })
+                ->first();
+        }
+
         $query = ReferenceRange::query();
 
         if ($this->test_parameter_id) {

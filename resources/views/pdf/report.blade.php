@@ -5,7 +5,14 @@
     <meta charset="utf-8">
     <title>Pathology Report - {{ $order->order_number }}</title>
     @php
-        $rawHeaderStyle = $headerStyle ?? request('header_style') ?? \App\Models\Setting::get('report_header_style', 'letterhead_report');
+        $settingsMap = \App\Models\Setting::pluck('value', 'key')->all();
+        $getSetting = static function (string $key, $default = null) use ($settingsMap) {
+            return array_key_exists($key, $settingsMap) && $settingsMap[$key] !== null && $settingsMap[$key] !== ''
+                ? $settingsMap[$key]
+                : $default;
+        };
+
+        $rawHeaderStyle = $headerStyle ?? request('header_style') ?? $getSetting('report_header_style', 'letterhead_report');
         if (in_array($rawHeaderStyle, ['without_header', 'letterhead', 'none'], true)) {
             $effectiveHeaderStyle = 'without_header';
         } elseif (in_array($rawHeaderStyle, ['with_header', 'standard'], true)) {
@@ -14,61 +21,62 @@
             $effectiveHeaderStyle = 'letterhead_report';
         }
 
-        $showPatientInfo = \App\Models\Setting::get('report_show_patient_info', '1') == '1';
-        $showDoctorInfo = \App\Models\Setting::get('report_show_doctor_info', '1') == '1';
-        $boldAbnormalSetting = \App\Models\Setting::get('report_bold_abnormal', '1') == '1';
+        $showPatientInfo = $getSetting('report_show_patient_info', '1') == '1';
+        $showDoctorInfo = $getSetting('report_show_doctor_info', '1') == '1';
+        $showRefRange = $getSetting('report_show_ref_range', '1') == '1';
+        $boldAbnormalSetting = $getSetting('report_bold_abnormal', '1') == '1';
 
         // Header & Footer visibility
-        $headerEnabled = ($effectiveHeaderStyle !== 'without_header') && (\App\Models\Setting::get('report_header_enabled', '1') == '1');
-        $footerEnabled = \App\Models\Setting::get('report_footer_enabled', '1') == '1';
+        $headerEnabled = ($effectiveHeaderStyle !== 'without_header') && ($getSetting('report_header_enabled', '1') == '1');
+        $footerEnabled = $getSetting('report_footer_enabled', '1') == '1';
         $brandedFooterEnabled = ($effectiveHeaderStyle !== 'without_header') && $footerEnabled;
 
-        $hdrShowLogo = \App\Models\Setting::get('report_header_show_logo', '1') == '1';
-        $hdrShowName = \App\Models\Setting::get('report_header_show_name', '1') == '1';
-        $hdrShowTagline = \App\Models\Setting::get('report_header_show_tagline', '1') == '1';
-        $hdrShowAddress = \App\Models\Setting::get('report_header_show_address', '1') == '1';
-        $hdrShowPhone = \App\Models\Setting::get('report_header_show_phone', '1') == '1';
-        $hdrShowEmail = \App\Models\Setting::get('report_header_show_email', '1') == '1';
-        $hdrShowWebsite = \App\Models\Setting::get('report_header_show_website', '1') == '1';
-        $hdrShowRegNo = \App\Models\Setting::get('report_header_show_reg_number', '1') == '1';
-        $hdrShowAccent = \App\Models\Setting::get('report_header_show_accent_line', '1') == '1';
-        $hdrShowDivider = \App\Models\Setting::get('report_header_show_vertical_divider', '1') == '1';
+        $hdrShowLogo = $getSetting('report_header_show_logo', '1') == '1';
+        $hdrShowName = $getSetting('report_header_show_name', '1') == '1';
+        $hdrShowTagline = $getSetting('report_header_show_tagline', '1') == '1';
+        $hdrShowAddress = $getSetting('report_header_show_address', '1') == '1';
+        $hdrShowPhone = $getSetting('report_header_show_phone', '1') == '1';
+        $hdrShowEmail = $getSetting('report_header_show_email', '1') == '1';
+        $hdrShowWebsite = $getSetting('report_header_show_website', '1') == '1';
+        $hdrShowRegNo = $getSetting('report_header_show_reg_number', '1') == '1';
+        $hdrShowAccent = $getSetting('report_header_show_accent_line', '1') == '1';
+        $hdrShowDivider = $getSetting('report_header_show_vertical_divider', '1') == '1';
 
-        $ftrShowContact = \App\Models\Setting::get('report_footer_show_contact', '0') == '1';
-        $ftrShowDisclaimer = \App\Models\Setting::get('report_footer_show_disclaimer', '1') == '1';
-        $ftrShowAccent = \App\Models\Setting::get('report_footer_show_accent_line', '1') == '1';
-        $ftrShowPageNo = \App\Models\Setting::get('report_footer_show_page_number', '1') == '1';
-        $ftrShowEndOfReport = \App\Models\Setting::get('report_footer_show_end_of_report', '1') == '1';
+        $ftrShowContact = $getSetting('report_footer_show_contact', '0') == '1';
+        $ftrShowDisclaimer = $getSetting('report_footer_show_disclaimer', '1') == '1';
+        $ftrShowAccent = $getSetting('report_footer_show_accent_line', '1') == '1';
+        $ftrShowPageNo = $getSetting('report_footer_show_page_number', '1') == '1';
+        $ftrShowEndOfReport = $getSetting('report_footer_show_end_of_report', '1') == '1';
 
         // Appearance & Template
-        $selectedTemplate = \App\Models\Setting::get('report_letterhead_template', 'corporate_medical');
-        $headerAccentColor = \App\Models\Setting::get('report_header_accent_color', '#0f4c81') ?: '#0f4c81';
+        $selectedTemplate = $getSetting('report_letterhead_template', 'corporate_medical');
+        $headerAccentColor = $getSetting('report_header_accent_color', '#0f4c81') ?: '#0f4c81';
         $headerBgColor = $selectedTemplate === 'minimal_medical'
             ? '#ffffff'
-            : (\App\Models\Setting::get('report_header_bg_color', '#ffffff') ?: '#ffffff');
-        $headerTextColor = \App\Models\Setting::get('report_header_text_color', '#0f172a') ?: '#0f172a';
-        $footerAccentColor = \App\Models\Setting::get('report_footer_accent_color', '#0f4c81') ?: '#0f4c81';
+            : ($getSetting('report_header_bg_color', '#ffffff') ?: '#ffffff');
+        $headerTextColor = $getSetting('report_header_text_color', '#0f172a') ?: '#0f172a';
+        $footerAccentColor = $getSetting('report_footer_accent_color', '#0f4c81') ?: '#0f4c81';
         $footerBgColor = $selectedTemplate === 'minimal_medical'
             ? '#ffffff'
-            : (\App\Models\Setting::get('report_footer_bg_color', '#ffffff') ?: '#ffffff');
-        $footerTextColor = \App\Models\Setting::get('report_footer_text_color', '#334155') ?: '#334155';
-        $logoSizeMm = max(12, min(28, (float) \App\Models\Setting::get('report_logo_size', 21)));
-        $configuredHeaderHeightMm = max(25, min(60, (float) \App\Models\Setting::get('report_header_height', 34)));
-        $configuredFooterHeightMm = max(8, min(30, (float) \App\Models\Setting::get('report_footer_height', 12)));
+            : ($getSetting('report_footer_bg_color', '#ffffff') ?: '#ffffff');
+        $footerTextColor = $getSetting('report_footer_text_color', '#334155') ?: '#334155';
+        $logoSizeMm = max(12, min(28, (float) $getSetting('report_logo_size', 21)));
+        $configuredHeaderHeightMm = max(25, min(60, (float) $getSetting('report_header_height', 34)));
+        $configuredFooterHeightMm = max(8, min(30, (float) $getSetting('report_footer_height', 12)));
 
         // Custom Header & Footer Artwork
-        $customHeaderImage = \App\Models\Setting::get('report_custom_header_image');
-        $customFooterImage = \App\Models\Setting::get('report_custom_footer_image');
-        $customHeaderHeightMm = max(15, min(70, (float) \App\Models\Setting::get('report_custom_header_height', 40)));
-        $customFooterHeightMm = max(10, min(45, (float) \App\Models\Setting::get('report_custom_footer_height', 20)));
+        $customHeaderImage = $getSetting('report_custom_header_image');
+        $customFooterImage = $getSetting('report_custom_footer_image');
+        $customHeaderHeightMm = max(15, min(70, (float) $getSetting('report_custom_header_height', 40)));
+        $customFooterHeightMm = max(10, min(45, (float) $getSetting('report_custom_footer_height', 20)));
         $useCustomHeader = $headerEnabled
             && $effectiveHeaderStyle === 'letterhead_report'
-            && \App\Models\Setting::get('report_custom_header_enabled', '0') === '1'
+            && $getSetting('report_custom_header_enabled', '0') === '1'
             && !empty($customHeaderImage)
             && (\Illuminate\Support\Facades\Storage::disk('public')->exists($customHeaderImage) || file_exists(public_path('storage/' . $customHeaderImage)));
         $useCustomFooter = $brandedFooterEnabled
             && $effectiveHeaderStyle === 'letterhead_report'
-            && \App\Models\Setting::get('report_custom_footer_enabled', '0') === '1'
+            && $getSetting('report_custom_footer_enabled', '0') === '1'
             && !empty($customFooterImage)
             && (\Illuminate\Support\Facades\Storage::disk('public')->exists($customFooterImage) || file_exists(public_path('storage/' . $customFooterImage)));
 
@@ -91,7 +99,7 @@
 
         // QR & Signature
         $qrUrl = null;
-        if (\App\Models\Setting::get('report_show_qr_code', '1') == '1' && \App\Models\Setting::get('report_online_access_enabled', '1') == '1') {
+        if ($getSetting('report_show_qr_code', '1') == '1' && $getSetting('report_online_access_enabled', '1') == '1') {
             if (!empty($isTestPrint)) {
                 $qrUrl = route('reports.index');
             } else {
@@ -99,34 +107,34 @@
             }
         }
         $qrEnabled = !empty($qrUrl);
-        $qrSizeMm = max(15, min(45, (float) \App\Models\Setting::get('report_qr_size', 21)));
-        $qrCaption = \App\Models\Setting::get('report_qr_caption', 'Scan for Report') ?: 'Scan for Report';
-        $qrCaptionPos = \App\Models\Setting::get('report_qr_caption_position', 'below');
-        $qrPlacement = \App\Models\Setting::get('report_qr_placement', 'bottom_left');
-        $qrPages = \App\Models\Setting::get('report_qr_pages', 'final_only');
+        $qrSizeMm = max(15, min(45, (float) $getSetting('report_qr_size', 21)));
+        $qrCaption = $getSetting('report_qr_caption', 'Scan for Report') ?: 'Scan for Report';
+        $qrCaptionPos = $getSetting('report_qr_caption_position', 'below');
+        $qrPlacement = $getSetting('report_qr_placement', 'bottom_left');
+        $qrPages = $getSetting('report_qr_pages', 'final_only');
 
         // Independent Doctor Info & Signature Image resolution
-        $doctorBlockEnabled = \App\Models\Setting::get('report_show_signature', '1') == '1';
+        $doctorBlockEnabled = $getSetting('report_show_signature', '1') == '1';
         $sigImageEnabled = $doctorBlockEnabled
-            && (\App\Models\Setting::get('report_sig_show_image', '1') == '1')
-            && (\App\Models\Setting::get('report_signature_enabled', '1') == '1');
-        $sigShowName = \App\Models\Setting::get('report_sig_show_name', '1') == '1';
-        $sigShowQual = \App\Models\Setting::get('report_sig_show_qualification', '1') == '1';
-        $sigShowDesig = \App\Models\Setting::get('report_sig_show_designation', '1') == '1';
-        $sigShowRegNo = \App\Models\Setting::get('report_sig_show_reg_number', '1') == '1';
-        $sigShowLabel = \App\Models\Setting::get('report_sig_show_label', '1') == '1';
+            && ($getSetting('report_sig_show_image', '1') == '1')
+            && ($getSetting('report_signature_enabled', '1') == '1');
+        $sigShowName = $getSetting('report_sig_show_name', '1') == '1';
+        $sigShowQual = $getSetting('report_sig_show_qualification', '1') == '1';
+        $sigShowDesig = $getSetting('report_sig_show_designation', '1') == '1';
+        $sigShowRegNo = $getSetting('report_sig_show_reg_number', '1') == '1';
+        $sigShowLabel = $getSetting('report_sig_show_label', '1') == '1';
 
-        $sigPath = \App\Models\Setting::get('signatory_signature');
-        $sigName = trim((string) \App\Models\Setting::get('signatory_name', ''));
+        $sigPath = $getSetting('signatory_signature');
+        $sigName = trim((string) $getSetting('signatory_name', ''));
         if ($sigName === '' && isset($pathologist) && !empty($pathologist->name)) {
             $sigName = trim((string) $pathologist->name);
         }
-        $sigQual = trim((string) \App\Models\Setting::get('signatory_qualification', ''));
-        $sigDesig = trim((string) \App\Models\Setting::get('signatory_designation', ''));
+        $sigQual = trim((string) $getSetting('signatory_qualification', ''));
+        $sigDesig = trim((string) $getSetting('signatory_designation', ''));
         if ($sigDesig === '' && isset($pathologist) && !empty($pathologist->designation)) {
             $sigDesig = trim((string) $pathologist->designation);
         }
-        $sigReg = trim((string) \App\Models\Setting::get('signatory_reg_number', ''));
+        $sigReg = trim((string) $getSetting('signatory_reg_number', ''));
 
         $hasDoctorText = ($sigShowName && $sigName !== '')
             || ($sigShowQual && $sigQual !== '')
@@ -135,22 +143,22 @@
         $sigEnabled = $doctorBlockEnabled && ($hasDoctorText || ($sigImageEnabled && !empty($sigPath)));
 
         // Dynamic Lab Branding
-        $labName = \App\Models\Setting::get('lab_name') ?: \App\Models\Setting::get('site_title') ?: 'Laboratory';
-        $labTagline = \App\Models\Setting::get('report_tagline') ?: \App\Models\Setting::get('lab_tagline', '');
+        $labName = $getSetting('lab_name') ?: $getSetting('site_title') ?: 'Laboratory';
+        $labTagline = $getSetting('report_tagline') ?: $getSetting('lab_tagline', '');
         $labAddressParts = array_filter([
-            \App\Models\Setting::get('lab_address', ''),
-            \App\Models\Setting::get('lab_city', ''),
-            \App\Models\Setting::get('lab_state', ''),
+            $getSetting('lab_address', ''),
+            $getSetting('lab_city', ''),
+            $getSetting('lab_state', ''),
         ]);
         $labAddressLine = implode(', ', $labAddressParts);
-        if (\App\Models\Setting::get('lab_pincode')) {
-            $labAddressLine .= ($labAddressLine ? ' - ' : '') . \App\Models\Setting::get('lab_pincode');
+        if ($getSetting('lab_pincode')) {
+            $labAddressLine .= ($labAddressLine ? ' - ' : '') . $getSetting('lab_pincode');
         }
-        $labPhone = \App\Models\Setting::get('lab_phone', '');
-        $labEmail = \App\Models\Setting::get('lab_email', '');
-        $labWebsite = \App\Models\Setting::get('lab_website', '');
-        $labRegNo = \App\Models\Setting::get('lab_reg_number', '');
-        $repLogo = \App\Models\Setting::get('report_logo') ?: \App\Models\Setting::get('lab_logo');
+        $labPhone = $getSetting('lab_phone', '');
+        $labEmail = $getSetting('lab_email', '');
+        $labWebsite = $getSetting('lab_website', '');
+        $labRegNo = $getSetting('lab_reg_number', '');
+        $repLogo = $getSetting('report_logo') ?: $getSetting('lab_logo');
 
         $patient = $order->patient;
         $gender = $patient ? ($patient->gender ?: 'all') : 'all';
@@ -211,7 +219,7 @@
             return $boldAbnormalSetting && (!empty($res->is_abnormal) || in_array($res->flag ?? 'normal', ['low', 'high', 'critical_low', 'critical_high']));
         };
 
-        $showInterpretation = \App\Models\Setting::get('report_show_interpretation', '1') == '1';
+        $showInterpretation = $getSetting('report_show_interpretation', '1') == '1';
         $resolveInterpretation = function($res) use ($showInterpretation, $gender, $age) {
             if (!$showInterpretation) {
                 return null;
@@ -238,10 +246,10 @@
             return !empty($res->interpretation) ? $res->interpretation : null;
         };
 
-        $configuredTopOffset = (float)\App\Models\Setting::get('print_top_offset', 45);
-        $configuredBottomOffset = (float)\App\Models\Setting::get('print_bottom_offset', 30);
-        $leftOffsetMm = (float)\App\Models\Setting::get('print_left_offset', 11);
-        $rightOffsetMm = (float)\App\Models\Setting::get('print_right_offset', 11);
+        $configuredTopOffset = (float)$getSetting('print_top_offset', 45);
+        $configuredBottomOffset = (float)$getSetting('print_bottom_offset', 30);
+        $leftOffsetMm = (float)$getSetting('print_left_offset', 11);
+        $rightOffsetMm = (float)$getSetting('print_right_offset', 11);
 
         // Permanent reserved QR & Doctor Signature zone height (never reclaimed when disabled)
         $reservedQrSigZoneMm = 28;
@@ -299,7 +307,7 @@
     @endphp
     <style>
         @page {
-            size: {{ strtolower(\App\Models\Setting::get('print_paper_size', 'A4')) }} {{ \App\Models\Setting::get('print_orientation', 'portrait') }};
+            size: {{ strtolower($getSetting('print_paper_size', 'A4')) }} {{ $getSetting('print_orientation', 'portrait') }};
             margin-top: {{ $pageMarginTopMm }}mm;
             margin-bottom: {{ $bottomOffsetMm }}mm;
             margin-left: {{ $leftOffsetMm }}mm;
@@ -307,9 +315,9 @@
         }
         body {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            font-size: {{ \App\Models\Setting::get('print_font_size', '10') }}pt;
+            font-size: {{ $getSetting('print_font_size', '10') }}pt;
             color: #000000;
-            line-height: {{ \App\Models\Setting::get('print_line_height', '1.35') }};
+            line-height: {{ $getSetting('print_line_height', '1.35') }};
             margin: 0;
             padding: 0;
         }
@@ -406,6 +414,8 @@
             vertical-align: top;
             font-size: 10.5px;
             color: #000000;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
         .section-header-row td {
             background-color: #f7f7f7;
@@ -508,7 +518,7 @@
             font-size: 8.2pt;
             color: #334155;
         }
-        @if(\App\Models\Setting::get('report_watermark'))
+        @if($getSetting('report_watermark'))
         .watermark {
             position: fixed;
             top: 35%;
@@ -526,9 +536,9 @@
     </style>
 </head>
 <body>
-    @if(\App\Models\Setting::get('report_watermark') && file_exists(public_path('storage/' . \App\Models\Setting::get('report_watermark'))))
+    @if($getSetting('report_watermark') && file_exists(public_path('storage/' . $getSetting('report_watermark'))))
     <div class="watermark">
-        <img src="{{ public_path('storage/' . \App\Models\Setting::get('report_watermark')) }}" alt="Watermark">
+        <img src="{{ public_path('storage/' . $getSetting('report_watermark')) }}" alt="Watermark">
     </div>
     @endif
 
@@ -765,7 +775,7 @@
             <tr>
                 <td class="label">Referred By</td>
                 <td class="colon">:</td>
-                <td class="value">{{ $order->referralPartner->name ?? 'Self' }}</td>
+                <td class="value">{{ $showDoctorInfo ? ($order->referralPartner->name ?? 'Self') : '—' }}</td>
                 
                 <td class="label">Sample Type</td>
                 <td class="colon">:</td>
@@ -781,7 +791,7 @@
 
     <!-- Branded Footer (repeats on every page when enabled) -->
     @php
-        $reportFooterText = \App\Models\Setting::get('report_footer') ?: 'This is an electronically verified laboratory report. Clinical correlation is advised.';
+        $reportFooterText = $getSetting('report_footer') ?: 'This is an electronically verified laboratory report. Clinical correlation is advised.';
         $footerContactParts = array_filter([
             !empty($labPhone) ? 'Tel: ' . $labPhone : null,
             !empty($labEmail) ? $labEmail : null,
@@ -909,7 +919,16 @@
                     if ($ot->results->isEmpty()) {
                         $contentPt += $cellPadPt + $linePt;
                     } else {
-                        foreach ($ot->results as $res) {
+                        $sortedOtResults = $ot->results->sortBy(function ($r) {
+                            $secOrder = 999999;
+                            $paramOrder = 999999;
+                            if ($r->parameter) {
+                                $secOrder = $r->parameter->reportSection ? (int) $r->parameter->reportSection->display_order : 999998;
+                                $paramOrder = (int) $r->parameter->sort_order;
+                            }
+                            return $secOrder * 100000 + $paramOrder;
+                        });
+                        foreach ($sortedOtResults as $res) {
                             $sec = $res->display_section ?? '';
                             if (!$isSingleGroup && $sec !== '' && !isset($seenSections[$sec])) {
                                 $seenSections[$sec] = true;
@@ -923,14 +942,11 @@
                                 $nameLines += max(1, (int)ceil((mb_strlen($interpText) + 16) / 30));
                             }
 
-                            $prepared = \App\Services\ReferenceRangeFormatter::prepare($res, $res->normal_range ?? null);
+                            $prepared = \App\Services\ReferenceRangeFormatter::prepare($res, $res->normal_range ?: null);
                             $rangeLines = $prepared['line_count'];
 
                             $rowLines = max($nameLines, $rangeLines);
                             $rowPt = $cellPadPt + ($rowLines * $linePt);
-                            if ($prepared['mode'] === 'inline_groups' && count($prepared['groups']) > 1) {
-                                $rowPt += (count($prepared['groups']) - 1) * 2.5;
-                            }
                             $contentPt += $rowPt;
                         }
                     }
@@ -1034,10 +1050,12 @@
                 <table class="results-table">
                     <thead>
                         <tr>
-                            <th style="width: 33%;">Test Name</th>
+                            <th style="width: {{ $showRefRange ? '33%' : '73%' }};">Test Name</th>
                             <th style="width: 14%;">Result</th>
                             <th style="width: 13%;">Unit</th>
-                            <th style="width: 40%;">Reference Range</th>
+                            @if($showRefRange)
+                                <th style="width: 40%;">Reference Range</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody>
@@ -1056,9 +1074,11 @@
                                     </td>
                                     <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px; vertical-align: top;">{{ $res->value }}</td>
                                     <td style="color: #000000; vertical-align: top;">{{ $res->display_unit ?: ($ot->test->unit ?: '-') }}</td>
-                                    <td style="color: #000000; vertical-align: top;">
-                                        @include('pdf.partials.inline_reference_range', ['res' => $res, 'fallbackRange' => $res->normal_range ?? 'N/A'])
-                                    </td>
+                                    @if($showRefRange)
+                                        <td style="color: #000000; vertical-align: top;">
+                                            @include('pdf.partials.inline_reference_range', ['res' => $res, 'fallbackRange' => ($res->normal_range !== null && $res->normal_range !== '') ? $res->normal_range : '—'])
+                                        </td>
+                                    @endif
                                 </tr>
                             @endforeach
                         @endforeach
@@ -1203,16 +1223,18 @@
                         @else
                             <thead>
                                 <tr>
-                                    <th style="width: 33%;">Parameter / Test Name</th>
+                                    <th style="width: {{ $showRefRange ? '33%' : '73%' }};">Parameter / Test Name</th>
                                     <th style="width: 14%;">Result</th>
                                     <th style="width: 13%;">Unit</th>
-                                    <th style="width: 40%;">Reference Range</th>
+                                    @if($showRefRange)
+                                        <th style="width: 40%;">Reference Range</th>
+                                    @endif
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($groupedResults as $secName => $results)
                                     @if($secName)
-                                        <tr class="section-header-row"><td colspan="4">{{ $secName }}</td></tr>
+                                        <tr class="section-header-row"><td colspan="{{ $showRefRange ? 4 : 3 }}">{{ $secName }}</td></tr>
                                     @endif
                                     @foreach($results as $res)
                                         @php
@@ -1228,9 +1250,11 @@
                                             </td>
                                             <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px; vertical-align: top;">{{ $res->value }}</td>
                                             <td style="color: #000000; vertical-align: top;">{{ $res->display_unit ?: '-' }}</td>
-                                            <td style="color: #000000; vertical-align: top;">
-                                                @include('pdf.partials.inline_reference_range', ['res' => $res, 'fallbackRange' => $res->normal_range ?? 'N/A'])
-                                            </td>
+                                            @if($showRefRange)
+                                                <td style="color: #000000; vertical-align: top;">
+                                                    @include('pdf.partials.inline_reference_range', ['res' => $res, 'fallbackRange' => ($res->normal_range !== null && $res->normal_range !== '') ? $res->normal_range : '—'])
+                                                </td>
+                                            @endif
                                         </tr>
                                     @endforeach
                                 @endforeach
@@ -1307,7 +1331,7 @@
                     $pSize = 8.0;
                     $pColor = array(0.20, 0.25, 0.33);
                     $pText = "Page {PAGE_NUM} of {PAGE_COUNT}";
-                    $pWidth = $fontMetrics->get_text_width("Page 9 of 9", $pFont, $pSize);
+                    $pWidth = $fontMetrics->get_text_width("Page 99 of 99", $pFont, $pSize);
                     $pX = $pdf->get_width() - $rightMarginPt - $pWidth;
                     $pY = $pdf->get_height() - 22;
                     $pdf->page_text($pX, $pY, $pText, $pFont, $pSize, $pColor);

@@ -39,7 +39,14 @@ class ReportRenderingService
                 'results.parameter.parameterTest.referenceRanges',
                 'results.matrixColumn',
             ])
+            ->orderBy('id')
             ->get();
+
+        foreach ($eligibleOrderTests as $ot) {
+            foreach ($ot->results as $res) {
+                $res->setRelation('orderTest', $ot);
+            }
+        }
 
         if ($selectedTestIds === null) {
             return $eligibleOrderTests;
@@ -96,17 +103,15 @@ class ReportRenderingService
             'referralPartner',
             'secondaryReferralPartner',
             'collectionCentre',
-            'orderTests.test.testDepartment',
-            'orderTests.test.reportSections',
-            'orderTests.test.matrixColumns',
-            'orderTests.test.referenceRanges',
-            'orderTests.results.parameter.reportSection',
-            'orderTests.results.parameter.referenceRanges',
-            'orderTests.results.parameter.parameterTest.referenceRanges',
-            'orderTests.results.matrixColumn',
         ])->findOrFail($order->id);
 
         $orderTestsToRender = $eligibleOrderTests ?? self::getEligibleOrderTests($order);
+        foreach ($orderTestsToRender as $ot) {
+            $ot->setRelation('labOrder', $orderWithDetails);
+            foreach ($ot->results as $res) {
+                $res->setRelation('orderTest', $ot);
+            }
+        }
         $orderWithDetails->setRelation('orderTests', $orderTestsToRender);
 
         $pathologist = $report->verifier ?: Auth::user();
