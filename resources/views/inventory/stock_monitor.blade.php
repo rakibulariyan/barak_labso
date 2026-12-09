@@ -2,26 +2,44 @@
 @section('title', 'Stock Status')
 @section('page-title', 'Stock Status')
 @section('content')
-<p class="text-muted small">Monitor current usable stock, replenishment needs and batch expiry.</p>
-<div class="d-flex justify-content-end mb-2"><a href="{{ request()->fullUrlWithQuery(['export'=>'pdf']) }}" class="btn btn-sm btn-outline-primary mr-2 stock-export" data-format="pdf">Export PDF</a><a href="{{ request()->fullUrlWithQuery(['export'=>'excel']) }}" class="btn btn-sm btn-outline-primary stock-export" data-format="excel">Export Excel</a></div>
-<form id="stockFilters" class="card card-body py-3">
-<div class="form-row"><div class="col-md-8"><label for="stockSearch">Search inventory</label><input id="stockSearch" name="search" class="form-control" value="{{ $search }}" placeholder="Item name, code, batch or supplier"></div>
-<div class="col-md-3"><label for="stockCategory">Inventory category</label><select id="stockCategory" name="category" class="custom-select"><option value="">All categories</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected(request('category') == $category->id)>{{ $category->name }}</option>@endforeach</select></div>
-<div class="col-md-1 align-self-end"><button type="button" id="stockReset" class="btn btn-light">Reset</button></div></div>
+<div class="lis-directory">
+<div class="d-flex justify-content-between align-items-center flex-wrap mb-3" style="gap: 8px;">
+    <p class="text-muted small mb-0">Monitor current usable stock, replenishment needs, valuation, and batch expiry.</p>
+    <div class="dropdown">
+        <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle font-weight-semibold" id="stockExportDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+            <i class="fas fa-download mr-1" aria-hidden="true"></i> Export
+        </button>
+        <div class="dropdown-menu dropdown-menu-right lis-dropdown-menu shadow-sm border" aria-labelledby="stockExportDropdown">
+            <a href="{{ request()->fullUrlWithQuery(['export'=>'pdf']) }}" class="dropdown-item stock-export" data-format="pdf">
+                <i class="fas fa-file-pdf text-danger mr-2" aria-hidden="true"></i> Export as PDF
+            </a>
+            <a href="{{ request()->fullUrlWithQuery(['export'=>'excel']) }}" class="dropdown-item stock-export" data-format="excel">
+                <i class="fas fa-file-excel text-success mr-2" aria-hidden="true"></i> Export as Excel
+            </a>
+        </div>
+    </div>
+</div>
+<form id="stockFilters" class="card lis-filter-card mb-3">
+<div class="card-body py-2 px-3">
+<div class="form-row"><div class="col-md-8"><label for="stockSearch" class="lis-filter-label">Search inventory</label><input id="stockSearch" name="search" class="form-control form-control-sm" value="{{ $search }}" placeholder="Item name, code, batch or supplier"></div>
+<div class="col-md-3"><label for="stockCategory" class="lis-filter-label">Inventory category</label><select id="stockCategory" name="category" class="custom-select custom-select-sm"><option value="">All categories</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected(request('category') == $category->id)>{{ $category->name }}</option>@endforeach</select></div>
+<div class="col-md-1 align-self-end"><button type="button" id="stockReset" class="btn btn-outline-secondary btn-sm w-100">Reset</button></div></div>
 <input type="hidden" name="tab" value="{{ $tab }}"><input type="hidden" name="per_page" value="{{ $records->perPage() }}">
-<button type="button" class="btn btn-light d-md-none mt-2" data-toggle="collapse" data-target="#stockAdvanced" aria-expanded="false" aria-controls="stockAdvanced">More filters</button>
+<button type="button" class="btn btn-light btn-sm d-md-none mt-2" data-toggle="collapse" data-target="#stockAdvanced" aria-expanded="false" aria-controls="stockAdvanced">More filters</button>
 <div id="stockAdvanced" class="collapse d-md-block">
 <div class="form-row mt-2">
-<div class="col-md-3"><label for="stockItem">Item</label><select id="stockItem" name="item" class="custom-select"><option value="">All items</option>@foreach($itemOptions as $option)<option value="{{ $option->id }}" @selected(request('item') == $option->id)>{{ $option->item_code }} · {{ $option->name }}</option>@endforeach</select></div>
-<div class="col-md-3"><label for="stockSupplier">Batch supplier</label><select id="stockSupplier" name="supplier" class="custom-select"><option value="">All suppliers</option>@foreach($suppliers as $option)<option value="{{ $option->id }}" @selected(request('supplier') == $option->id)>{{ $option->name }}</option>@endforeach</select></div>
-<div class="col-md-3"><label for="stockExpiry">Batch expiry</label><select id="stockExpiry" name="expiry" class="custom-select"><option value="">Any expiry</option>@foreach(['30'=>'Within 30 days','60'=>'Within 60 days','90'=>'Within 90 days','6months'=>'Within 6 months','expired'=>'Expired'] as $value=>$label)<option value="{{ $value }}" @selected(request('expiry') == $value)>{{ $label }}</option>@endforeach</select></div>
-<div class="col-md-3"><label for="stockStatus">Batch status</label><select id="stockStatus" name="stock_status" class="custom-select"><option value="">All remaining physical stock</option><option value="usable" @selected(request('stock_status') === 'usable')>Usable</option><option value="critical" @selected(request('stock_status') === 'critical')>Critical expiry</option></select></div>
+<div class="col-md-3"><label for="stockItem" class="lis-filter-label">Item</label><select id="stockItem" name="item" class="custom-select custom-select-sm"><option value="">All items</option>@foreach($itemOptions as $option)<option value="{{ $option->id }}" @selected(request('item') == $option->id)>{{ $option->item_code }} · {{ $option->name }}</option>@endforeach</select></div>
+<div class="col-md-3"><label for="stockSupplier" class="lis-filter-label">Batch supplier</label><select id="stockSupplier" name="supplier" class="custom-select custom-select-sm"><option value="">All suppliers</option>@foreach($suppliers as $option)<option value="{{ $option->id }}" @selected(request('supplier') == $option->id)>{{ $option->name }}</option>@endforeach</select></div>
+<div class="col-md-3"><label for="stockExpiry" class="lis-filter-label">Batch expiry</label><select id="stockExpiry" name="expiry" class="custom-select custom-select-sm"><option value="">Any expiry</option>@foreach(['30'=>'Within 30 days','60'=>'Within 60 days','90'=>'Within 90 days','6months'=>'Within 6 months','expired'=>'Expired'] as $value=>$label)<option value="{{ $value }}" @selected(request('expiry') == $value)>{{ $label }}</option>@endforeach</select></div>
+<div class="col-md-3"><label for="stockStatus" class="lis-filter-label">Batch status</label><select id="stockStatus" name="stock_status" class="custom-select custom-select-sm"><option value="">All remaining physical stock</option><option value="usable" @selected(request('stock_status') === 'usable')>Usable</option><option value="critical" @selected(request('stock_status') === 'critical')>Critical expiry</option></select></div>
 </div>
 <small class="text-muted d-block mt-2">Supplier, expiry and batch status apply to batch views and valuation. Low Stock and Out of Stock use complete item balances, filtered by item, category and item name/code search.</small>
-<div class="form-row mt-2"><div class="col-md-3"><label for="stockSort">Sort records</label><select id="stockSort" name="sort" class="custom-select">@foreach(['id'=>'Record order','name'=>'Item name','item_code'=>'Item code','available_stock'=>'Usable stock (items)','batch_number'=>'Batch number','expiry_date'=>'Expiry date','quantity'=>'Batch quantity','cost'=>'Unit cost'] as $value=>$label)<option value="{{ $value }}" @selected(request('sort','id') === $value)>{{ $label }}</option>@endforeach</select></div><div class="col-md-2"><label for="stockDirection">Direction</label><select id="stockDirection" name="direction" class="custom-select"><option value="asc">Ascending</option><option value="desc" @selected(request('direction') === 'desc')>Descending</option></select></div></div>
+<div class="form-row mt-2"><div class="col-md-3"><label for="stockSort" class="lis-filter-label">Sort records</label><select id="stockSort" name="sort" class="custom-select custom-select-sm">@foreach(['id'=>'Record order','name'=>'Item name','item_code'=>'Item code','available_stock'=>'Usable stock (items)','batch_number'=>'Batch number','expiry_date'=>'Expiry date','quantity'=>'Batch quantity','cost'=>'Unit cost'] as $value=>$label)<option value="{{ $value }}" @selected(request('sort','id') === $value)>{{ $label }}</option>@endforeach</select></div><div class="col-md-2"><label for="stockDirection" class="lis-filter-label">Direction</label><select id="stockDirection" name="direction" class="custom-select custom-select-sm"><option value="asc">Ascending</option><option value="desc" @selected(request('direction') === 'desc')>Descending</option></select></div></div>
+</div>
 </div>
 </form>
 <div id="stockResults" class="ajax-table-wrapper" aria-live="polite">@include('inventory.partials.stock_monitor')</div>
+</div>
 <div class="modal fade" id="batchDetails" tabindex="-1" aria-labelledby="batchDetailsTitle" aria-hidden="true"><div class="modal-dialog stock-drawer"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="batchDetailsTitle">Stock batch details</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close batch details"><span aria-hidden="true">&times;</span></button></div><div class="modal-body" id="batchDetailsBody"></div></div></div></div>
 @include('inventory.partials.purchases_modal')
 @include('inventory.partials.consumptions_modal')
