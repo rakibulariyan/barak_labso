@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exports\CollectionsExport;
 use App\Exports\InvoicesExport;
+use App\Exports\RefundsExport;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Refund;
@@ -326,11 +327,235 @@ class BillingController extends Controller
         );
     }
 
-    public function refundsIndex()
+    protected function buildFilteredRefundQuery(Request $request): array
+    {
+        $search = trim((string) $request->input('search', ''));
+        $dateRangeInput = $request->input('date_range', DateRangeFilter::DEFAULT_PRESET);
+        $dateFromInput = $request->input('date_from');
+        $dateToInput = $request->input('date_to');
+        $refundMode = strtolower(trim((string) $request->input('refund_mode', 'all')));
+        if (!in_array($refundMode, ['all', 'cash', 'online'], true)) {
+            $refundMode = 'all';
+        }
+        $refundType = strtolower(trim((string) $request->input('refund_type', 'all')));
+        if (!in_array($refundType, ['all', 'full', 'partial'], true)) {
+            $refundType = 'all';
+        }
+        $processedBy = $request->input('processed_by', 'all');
+        if ($processedBy !== 'all' && !is_numeric($processedBy)) {
+            $processedBy = 'all';
+        }
+
+        $sortBy = $request->input('sort_by', 'created_at');
+        if (!in_array($sortBy, ['id', 'created_at', 'amount', 'payment_method'], true)) {
+            $sortBy = 'created_at';
+        }
+        $sortDir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $resolvedDate = DateRangeFilter::resolve($dateRangeInput, $dateFromInput, $dateToInput);
+        $query = Refund::with([
+            'invoice.patient',
+            'invoice.labOrder',
+            'invoice.completedPayments.receiver',
+            'processor',
+        ])->filterDateRange($resolvedDate['preset'], $dateFromInput, $dateToInput, 'refunds.created_at');
+
+        if ($refundMode === 'cash') {
+            $query->whereRaw('LOWER(payment_method) = ?', ['cash']);
+        } elseif ($refundMode === 'online') {
+            $query->whereRaw('LOWER(payment_method) != ?', ['cash']);
+        }
+
+        if ($refundType === 'full') {
+            $query->whereRaw("refunds.amount >= COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = refunds.invoice_id AND p.status = 'completed'), 0)")
+                ->whereRaw("COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = refunds.invoice_id AND p.status = 'completed'), 0) > 0");
+        } elseif ($refundType === 'partial') {
+            $query->whereRaw("refunds.amount < COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = refunds.invoice_id AND p.status = 'completed'), 0)");
+        }
+
+        if ($processedBy !== 'all') {
+            $query->where('processed_by', (int) $processedBy);
+        }
+
+        if ($search !== '') {
+            $query->where(function (Builder $q) use ($search) {
+                $q->where('reference_number', 'like', "%{$search}%")
+                    ->orWhereHas('invoice', function (Builder $invQ) use ($search) {
+                        $invQ->where('invoice_number', 'like', "%{$search}%")
+                            ->orWhereHas('patient', function (Builder $patQ) use ($search) {
+                                $patQ->where('name', 'like', "%{$search}%")
+                                    ->orWhere('patient_id', 'like', "%{$search}%");
+                            });
+                    });
+
+                if (preg_match('/^(?:REF-)?0*(\d+)$/i', $search, $m)) {
+                    $q->orWhere('refunds.id', (int) $m[1]);
+                }
+            });
+        }
+
+        $filters = [
+            'search' => $search,
+            'date_range' => $resolvedDate['preset'],
+            'date_from' => $resolvedDate['date_from'],
+            'date_to' => $resolvedDate['date_to'],
+            'resolved_date' => $resolvedDate,
+            'refund_mode' => $refundMode,
+            'refund_type' => $refundType,
+            'processed_by' => $processedBy,
+        ];
+
+        return [$query, $filters, $sortBy, $sortDir];
+    }
+
+    protected function computeRefundKpis(Builder $query): array
+    {
+        $rows = (clone $query)->get(['id', 'amount', 'payment_method']);
+        $totalRefunded = round((float) $rows->sum('amount'), 2);
+        $refundTransactions = $rows->count();
+        $cashRefunds = round((float) $rows->filter(fn($r) => strtolower((string) $r->payment_method) === 'cash')->sum('amount'), 2);
+        $onlineRefunds = round((float) $rows->filter(fn($r) => strtolower((string) $r->payment_method) !== 'cash')->sum('amount'), 2);
+
+        return [
+            'totalRefunded' => $totalRefunded,
+            'refundTransactions' => $refundTransactions,
+            'cashRefunds' => $cashRefunds,
+            'onlineRefunds' => $onlineRefunds,
+        ];
+    }
+
+    protected function buildRefundFilterSummary(array $filters): ?string
+    {
+        $parts = [];
+        if (!empty($filters['resolved_date'])) {
+            $parts[] = DateRangeFilter::summaryLabel($filters['resolved_date']);
+        }
+        if (($filters['refund_mode'] ?? 'all') !== 'all') {
+            $parts[] = 'Mode: ' . ucfirst($filters['refund_mode']);
+        }
+        if (($filters['refund_type'] ?? 'all') !== 'all') {
+            $parts[] = 'Type: ' . ucfirst($filters['refund_type']);
+        }
+        if (($filters['processed_by'] ?? 'all') !== 'all') {
+            $parts[] = 'Processed By ID: ' . $filters['processed_by'];
+        }
+        if (!empty($filters['search'])) {
+            $parts[] = 'Search: "' . $filters['search'] . '"';
+        }
+
+        return empty($parts) ? null : implode(' | ', $parts);
+    }
+
+    public function refundsIndex(Request $request)
     {
         $this->authorize('billing.refund');
-        $refunds = Refund::with(['invoice.patient', 'processor'])->latest()->get();
-        return view('billing.refunds_list', compact('refunds'));
+
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 15;
+        }
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredRefundQuery($request);
+        $kpis = $this->computeRefundKpis($query);
+
+        $refunds = $query->orderBy('refunds.' . $sortBy, $sortDir)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        if ($request->ajax() || $request->input('ajax') == 1) {
+            $html = view('billing.partials.refunds_table', compact('refunds', 'sortBy', 'sortDir'))->render();
+            return response()->json([
+                'html' => $html,
+                'kpis' => [
+                    'totalRefunded' => $kpis['totalRefunded'],
+                    'totalRefundedFormatted' => number_format($kpis['totalRefunded'], 2),
+                    'refundTransactions' => $kpis['refundTransactions'],
+                    'refundTransactionsFormatted' => number_format($kpis['refundTransactions']),
+                    'cashRefunds' => $kpis['cashRefunds'],
+                    'cashRefundsFormatted' => number_format($kpis['cashRefunds'], 2),
+                    'onlineRefunds' => $kpis['onlineRefunds'],
+                    'onlineRefundsFormatted' => number_format($kpis['onlineRefunds'], 2),
+                ],
+                'totalCount' => $refunds->total(),
+            ]);
+        }
+
+        $staffUsers = User::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+
+        return view('billing.refunds_list', compact(
+            'refunds',
+            'kpis',
+            'filters',
+            'perPage',
+            'sortBy',
+            'sortDir',
+            'staffUsers'
+        ));
+    }
+
+    public function exportRefundsPdf(Request $request)
+    {
+        $this->authorize('billing.refund');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredRefundQuery($request);
+        $kpis = $this->computeRefundKpis($query);
+        $refunds = $query->orderBy('refunds.' . $sortBy, $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildRefundFilterSummary($filters);
+
+        $pdf = Pdf::loadView('billing.exports.refunds_pdf', compact(
+            'refunds',
+            'kpis',
+            'labName',
+            'exportDate',
+            'filterSummary'
+        ))->setPaper('a4', 'landscape');
+
+        $filename = 'Refunds_Report_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.pdf';
+        return $pdf->download($filename);
+    }
+
+    public function exportRefundsExcel(Request $request)
+    {
+        $this->authorize('billing.refund');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredRefundQuery($request);
+        $kpis = $this->computeRefundKpis($query);
+        $refunds = $query->orderBy('refunds.' . $sortBy, $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildRefundFilterSummary($filters);
+
+        $filename = 'Refunds_Report_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.xlsx';
+        return Excel::download(
+            new RefundsExport($refunds, $kpis, $labName, $exportDate, '₹', $filterSummary),
+            $filename
+        );
+    }
+
+    public function refundReceipt(Request $request, $id)
+    {
+        $this->authorize('billing.refund');
+
+        $refund = Refund::with([
+            'invoice.patient',
+            'invoice.labOrder',
+            'invoice.completedPayments',
+            'processor',
+        ])->findOrFail($id);
+
+        $pdf = Pdf::loadView('pdf.refund_receipt', compact('refund'))
+            ->setPaper('a4', 'portrait');
+
+        $filename = 'Refund_Receipt_' . $refund->refund_code . '.pdf';
+        if ($request->query('action') === 'download' || $request->query('download') == 1) {
+            return $pdf->download($filename);
+        }
+
+        return $pdf->stream($filename);
     }
 
     // Collect additional payment for partial/pending invoices

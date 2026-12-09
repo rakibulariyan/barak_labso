@@ -117,7 +117,7 @@ class PaymentService
 
             // Check total currently paid
             $currentNetPaid = self::getNetPaidAmount($lockedInvoice);
-            if ($amount > $currentNetPaid) {
+            if (round($amount, 2) > round($currentNetPaid, 2)) {
                 throw new InvalidArgumentException('Refund amount (₹' . number_format($amount, 2) . ') cannot exceed total payments received (₹' . number_format($currentNetPaid, 2) . ').');
             }
 

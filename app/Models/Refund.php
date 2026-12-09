@@ -28,4 +28,18 @@ class Refund extends Model
     {
         return $this->belongsTo(User::class, 'processed_by');
     }
+
+    public function getRefundCodeAttribute(): string
+    {
+        return 'REF-' . str_pad((string) $this->id, 5, '0', STR_PAD_LEFT);
+    }
+
+    public function getRefundTypeAttribute(): string
+    {
+        $completedPaid = round((float) ($this->invoice?->completedPayments?->sum('amount') ?? 0), 2);
+        if ($completedPaid > 0 && round((float) $this->amount, 2) >= $completedPaid) {
+            return 'full';
+        }
+        return 'partial';
+    }
 }

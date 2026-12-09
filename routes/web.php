@@ -82,6 +82,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/payments/export/pdf', [\App\Http\Controllers\BillingController::class, 'exportPaymentsPdf'])->name('payments.export.pdf');
     Route::get('/payments/export/excel', [\App\Http\Controllers\BillingController::class, 'exportPaymentsExcel'])->name('payments.export.excel');
     Route::get('/refunds', [\App\Http\Controllers\BillingController::class, 'refundsIndex'])->name('refunds.index');
+    Route::get('/refunds/export/pdf', [\App\Http\Controllers\BillingController::class, 'exportRefundsPdf'])->name('refunds.export.pdf');
+    Route::get('/refunds/export/excel', [\App\Http\Controllers\BillingController::class, 'exportRefundsExcel'])->name('refunds.export.excel');
+    Route::get('/refunds/{id}/receipt', [\App\Http\Controllers\BillingController::class, 'refundReceipt'])->name('refunds.receipt');
 
     // Referral Partners
     Route::get('/partners', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerIndex'])->name('partners.index');
