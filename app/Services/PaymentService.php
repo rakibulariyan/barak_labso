@@ -6,7 +6,9 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\Setting;
+use App\Support\DateRangeFilter;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -199,165 +201,202 @@ class PaymentService
     }
 
     /**
-     * Get aggregated collection dashboard metrics and filtered transactions log.
+     * Get aggregated collection dashboard metrics, chart series, and filtered transactions log.
      */
     public static function getCollectionData(array $filters = []): array
     {
         $tz = self::getTimezone();
-        $now = Carbon::now($tz);
+        $dateRangeInput = $filters['date_range'] ?? DateRangeFilter::DEFAULT_PRESET;
+        $dateFromInput = $filters['date_from'] ?? null;
+        $dateToInput = $filters['date_to'] ?? null;
 
-        $dateRange = $filters['date_range'] ?? 'today';
-        $localStart = null;
-        $localEnd = null;
+        $resolvedDate = DateRangeFilter::resolve($dateRangeInput, $dateFromInput, $dateToInput);
+        $utcStart = $resolvedDate['utc_start'];
+        $utcEnd = $resolvedDate['utc_end'];
 
-        switch ($dateRange) {
-            case 'today':
-                $localStart = $now->copy()->startOfDay();
-                $localEnd = $now->copy()->endOfDay();
-                break;
-            case 'yesterday':
-                $localStart = $now->copy()->subDay()->startOfDay();
-                $localEnd = $now->copy()->subDay()->endOfDay();
-                break;
-            case 'this_week':
-                $localStart = $now->copy()->startOfWeek();
-                $localEnd = $now->copy()->endOfWeek();
-                break;
-            case 'this_month':
-                $localStart = $now->copy()->startOfMonth();
-                $localEnd = $now->copy()->endOfMonth();
-                break;
-            case 'last_month':
-                $localStart = $now->copy()->subMonth()->startOfMonth();
-                $localEnd = $now->copy()->subMonth()->endOfMonth();
-                break;
-            case 'custom':
-                if (!empty($filters['date_from'])) {
-                    $localStart = Carbon::parse($filters['date_from'], $tz)->startOfDay();
-                }
-                if (!empty($filters['date_to'])) {
-                    $localEnd = Carbon::parse($filters['date_to'], $tz)->endOfDay();
-                }
-                break;
+        $method = strtolower(trim((string) ($filters['payment_method'] ?? 'all')));
+        if (!in_array($method, ['all', 'cash', 'online'], true)) {
+            $method = 'all';
         }
 
-        $utcStart = $localStart ? $localStart->copy()->utc() : null;
-        $utcEnd = $localEnd ? $localEnd->copy()->utc() : null;
-        $startDateStr = $localStart ? $localStart->toDateString() : null;
-        $endDateStr = $localEnd ? $localEnd->toDateString() : null;
-
-        // 1. Payment Query
-        $paymentQuery = Payment::with(['invoice.patient', 'invoice.labOrder', 'receiver'])
-            ->completed();
-
-        if ($startDateStr && $endDateStr) {
-            $paymentQuery->where(function ($q) use ($startDateStr, $endDateStr, $utcStart, $utcEnd) {
-                $q->whereBetween('payment_date', [$startDateStr, $endDateStr])
-                  ->orWhereBetween('created_at', [$utcStart, $utcEnd]);
-            });
+        // Support both legacy 'payment_status' and explicit 'transaction_status'
+        $txStatus = strtolower(trim((string) ($filters['transaction_status'] ?? 'all')));
+        if (!in_array($txStatus, ['all', 'completed', 'pending', 'failed', 'cancelled', 'refunded'], true)) {
+            $txStatus = 'all';
+        }
+        $invoiceStatus = strtolower(trim((string) ($filters['payment_status'] ?? 'all')));
+        if (!in_array($invoiceStatus, ['all', 'paid', 'partial', 'pending'], true)) {
+            $invoiceStatus = 'all';
         }
 
-        // 2. Refund Query
-        $refundQuery = Refund::query();
-        if ($startDateStr && $endDateStr) {
-            $refundQuery->where(function ($q) use ($startDateStr, $endDateStr, $utcStart, $utcEnd) {
-                $q->whereBetween('refund_date', [$startDateStr, $endDateStr])
-                  ->orWhereBetween('created_at', [$utcStart, $utcEnd]);
-            });
+        $collectedBy = $filters['collected_by'] ?? 'all';
+        if ($collectedBy !== 'all' && !is_numeric($collectedBy)) {
+            $collectedBy = 'all';
         }
 
-        // Method Filter
-        $method = $filters['payment_method'] ?? 'all';
-        if ($method && $method !== 'all') {
-            if ($method === 'cash') {
-                $paymentQuery->whereRaw('LOWER(payment_method) = ?', ['cash']);
-                $refundQuery->whereRaw('LOWER(payment_method) = ?', ['cash']);
-            } elseif ($method === 'online') {
-                $paymentQuery->whereRaw('LOWER(payment_method) != ?', ['cash']);
-                $refundQuery->whereRaw('LOWER(payment_method) != ?', ['cash']);
-            } else {
-                $paymentQuery->whereRaw('LOWER(payment_method) = ?', [strtolower($method)]);
-                $refundQuery->whereRaw('LOWER(payment_method) = ?', [strtolower($method)]);
-            }
+        $search = trim((string) ($filters['search'] ?? ''));
+
+        // Base Payment Query (for table display)
+        $paymentQuery = Payment::with(['invoice.patient', 'invoice.labOrder', 'invoice.payments.receiver', 'receiver'])
+            ->filterDateRange($resolvedDate['preset'], $dateFromInput, $dateToInput, 'payments.created_at');
+
+        // Base Refund Query (mirrors date, method, collected_by, and search filters for exact reconciliation)
+        $refundQuery = Refund::query()
+            ->filterDateRange($resolvedDate['preset'], $dateFromInput, $dateToInput, 'refunds.created_at');
+
+        if ($method === 'cash') {
+            $paymentQuery->whereRaw('LOWER(payment_method) = ?', ['cash']);
+            $refundQuery->whereRaw('LOWER(payment_method) = ?', ['cash']);
+        } elseif ($method === 'online') {
+            $paymentQuery->whereRaw('LOWER(payment_method) != ?', ['cash']);
+            $refundQuery->whereRaw('LOWER(payment_method) != ?', ['cash']);
         }
 
-        // Status Filter (Invoice Payment Status)
-        $status = $filters['payment_status'] ?? 'all';
-        if ($status && $status !== 'all') {
-            $paymentQuery->whereHas('invoice', function ($q) use ($status) {
-                $q->where('payment_status', $status);
-            });
+        if ($invoiceStatus !== 'all') {
+            $paymentQuery->whereHas('invoice', fn(Builder $q) => $q->where('payment_status', $invoiceStatus));
+            $refundQuery->whereHas('invoice', fn(Builder $q) => $q->where('payment_status', $invoiceStatus));
         }
 
-        // Search Filter
-        $search = $filters['search'] ?? null;
-        if ($search) {
-            $paymentQuery->where(function ($q) use ($search) {
+        if ($collectedBy !== 'all') {
+            $paymentQuery->where('received_by', (int) $collectedBy);
+            $refundQuery->where('processed_by', (int) $collectedBy);
+        }
+
+        if ($search !== '') {
+            $applySearch = function (Builder $q) use ($search) {
                 $q->where('reference_number', 'like', "%{$search}%")
-                  ->orWhereHas('invoice', function ($invQ) use ($search) {
-                      $invQ->where('invoice_number', 'like', "%{$search}%")
-                           ->orWhereHas('patient', function ($patQ) use ($search) {
-                               $patQ->where('name', 'like', "%{$search}%")
+                    ->orWhereHas('invoice', function (Builder $invQ) use ($search) {
+                        $invQ->where('invoice_number', 'like', "%{$search}%")
+                            ->orWhereHas('patient', function (Builder $patQ) use ($search) {
+                                $patQ->where('name', 'like', "%{$search}%")
                                     ->orWhere('patient_id', 'like', "%{$search}%");
-                           })
-                           ->orWhereHas('labOrder', function ($ordQ) use ($search) {
-                               $ordQ->where('order_number', 'like', "%{$search}%");
-                           });
-                  });
-            });
+                            })
+                            ->orWhereHas('labOrder', function (Builder $ordQ) use ($search) {
+                                $ordQ->where('order_number', 'like', "%{$search}%");
+                            });
+                    });
+            };
+            $paymentQuery->where($applySearch);
+            $refundQuery->where($applySearch);
         }
 
-        $payments = $paymentQuery->latest()->get();
-        $refunds = $refundQuery->get();
+        // Authoritative Completed Payments for Financial KPIs & Charts (never count failed/pending/voided/reversed)
+        $kpiCompletedPayments = (clone $paymentQuery)->where('status', 'completed')->get(['id', 'amount', 'payment_method', 'created_at', 'payment_date']);
+        $refunds = $refundQuery->get(['id', 'amount', 'payment_method', 'created_at', 'refund_date']);
 
-        // Financial KPIs Calculation
-        $cashPaymentsSum = (float) $payments->filter(fn($p) => strtolower($p->payment_method) === 'cash')->sum('amount');
-        $cashRefundsSum = (float) $refunds->filter(fn($r) => strtolower($r->payment_method) === 'cash')->sum('amount');
-        $cashCollection = max(0, $cashPaymentsSum - $cashRefundsSum);
+        $cashCollection = round((float) $kpiCompletedPayments->filter(fn($p) => strtolower((string) $p->payment_method) === 'cash')->sum('amount'), 2);
+        $onlineCollection = round((float) $kpiCompletedPayments->filter(fn($p) => strtolower((string) $p->payment_method) !== 'cash')->sum('amount'), 2);
+        $grossCollection = round($cashCollection + $onlineCollection, 2);
+        $totalRefunds = round((float) $refunds->sum('amount'), 2);
+        $netCollection = max(0.0, round($grossCollection - $totalRefunds, 2));
 
-        $onlinePaymentsSum = (float) $payments->filter(fn($p) => strtolower($p->payment_method) !== 'cash')->sum('amount');
-        $onlineRefundsSum = (float) $refunds->filter(fn($r) => strtolower($r->payment_method) !== 'cash')->sum('amount');
-        $onlineCollection = max(0, $onlinePaymentsSum - $onlineRefundsSum);
-
-        $totalCollection = $cashCollection + $onlineCollection;
-
-        // Pending Balance of Invoices
-        $invoiceQuery = Invoice::query();
-        if ($startDateStr && $endDateStr) {
-            $invoiceQuery->where(function ($q) use ($startDateStr, $endDateStr, $utcStart, $utcEnd) {
-                $q->whereBetween(DB::raw('DATE(created_at)'), [$startDateStr, $endDateStr])
-                  ->orWhereBetween('created_at', [$utcStart, $utcEnd]);
-            });
+        // Build Collection Trend Chart (Daily buckets in Lab Timezone)
+        $dailyBuckets = [];
+        foreach ($kpiCompletedPayments as $p) {
+            $dayKey = $p->created_at ? $p->created_at->copy()->timezone($tz)->toDateString() : ($p->payment_date?->toDateString() ?? '');
+            if ($dayKey === '') {
+                continue;
+            }
+            if (!isset($dailyBuckets[$dayKey])) {
+                $dailyBuckets[$dayKey] = ['gross' => 0.0, 'refunds' => 0.0];
+            }
+            $dailyBuckets[$dayKey]['gross'] += (float) $p->amount;
         }
-        if ($status && $status !== 'all') {
-            $invoiceQuery->where('payment_status', $status);
+        foreach ($refunds as $r) {
+            $dayKey = $r->created_at ? $r->created_at->copy()->timezone($tz)->toDateString() : ($r->refund_date?->toDateString() ?? '');
+            if ($dayKey === '') {
+                continue;
+            }
+            if (!isset($dailyBuckets[$dayKey])) {
+                $dailyBuckets[$dayKey] = ['gross' => 0.0, 'refunds' => 0.0];
+            }
+            $dailyBuckets[$dayKey]['refunds'] += (float) $r->amount;
         }
-        if ($search) {
-            $invoiceQuery->where(function ($q) use ($search) {
+        ksort($dailyBuckets);
+
+        $trendLabels = [];
+        $trendGross = [];
+        $trendRefunds = [];
+        $trendNet = [];
+        foreach ($dailyBuckets as $dayKey => $vals) {
+            $trendLabels[] = Carbon::parse($dayKey, $tz)->format('d M');
+            $g = round($vals['gross'], 2);
+            $rf = round($vals['refunds'], 2);
+            $trendGross[] = $g;
+            $trendRefunds[] = $rf;
+            $trendNet[] = max(0.0, round($g - $rf, 2));
+        }
+
+        // Apply transaction_status filter to table query
+        if ($txStatus !== 'all') {
+            $paymentQuery->where('status', $txStatus);
+        }
+
+        // Sorting
+        $sortBy = $filters['sort_by'] ?? 'created_at';
+        if (!in_array($sortBy, ['created_at', 'amount', 'payment_method', 'status'], true)) {
+            $sortBy = 'created_at';
+        }
+        $sortDir = strtolower((string) ($filters['sort_dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+        $paymentQuery->orderBy('payments.' . $sortBy, $sortDir);
+
+        $perPage = isset($filters['per_page']) ? (int) $filters['per_page'] : null;
+        if ($perPage !== null) {
+            if (!in_array($perPage, [15, 25, 50, 100], true)) {
+                $perPage = 15;
+            }
+            $payments = $paymentQuery->paginate($perPage)->withQueryString();
+        } else {
+            $payments = $paymentQuery->get();
+        }
+
+        // Pending Balance of Invoices (kept strictly separate from payment collections)
+        $invoiceQuery = Invoice::query()
+            ->filterDateRange($resolvedDate['preset'], $dateFromInput, $dateToInput, 'invoices.created_at');
+        if ($invoiceStatus !== 'all') {
+            $invoiceQuery->where('payment_status', $invoiceStatus);
+        }
+        if ($search !== '') {
+            $invoiceQuery->where(function (Builder $q) use ($search) {
                 $q->where('invoice_number', 'like', "%{$search}%")
-                  ->orWhereHas('patient', function ($patQ) use ($search) {
-                      $patQ->where('name', 'like', "%{$search}%")
-                           ->orWhere('patient_id', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('labOrder', function ($ordQ) use ($search) {
-                      $ordQ->where('order_number', 'like', "%{$search}%");
-                  });
+                    ->orWhereHas('patient', fn(Builder $patQ) => $patQ->where('name', 'like', "%{$search}%")->orWhere('patient_id', 'like', "%{$search}%"))
+                    ->orWhereHas('labOrder', fn(Builder $ordQ) => $ordQ->where('order_number', 'like', "%{$search}%"));
             });
         }
-        $pendingBalance = (float) $invoiceQuery->sum('amount_due');
+        $pendingBalance = round((float) $invoiceQuery->sum('amount_due'), 2);
 
         return [
             'payments' => $payments,
-            'totalCollection' => $totalCollection,
+            'totalCollection' => $netCollection,
+            'netCollection' => $netCollection,
+            'grossCollection' => $grossCollection,
             'cashCollection' => $cashCollection,
             'onlineCollection' => $onlineCollection,
+            'totalRefunds' => $totalRefunds,
             'pendingBalance' => $pendingBalance,
-            'dateRange' => $dateRange,
-            'dateFromStr' => $startDateStr ?: '',
-            'dateToStr' => $endDateStr ?: '',
+            'charts' => [
+                'trend' => [
+                    'labels' => $trendLabels,
+                    'gross' => $trendGross,
+                    'refunds' => $trendRefunds,
+                    'net' => $trendNet,
+                ],
+                'breakdown' => [
+                    'cash' => $cashCollection,
+                    'online' => $onlineCollection,
+                ],
+            ],
+            'dateRange' => $resolvedDate['preset'],
+            'dateFromStr' => $resolvedDate['date_from'],
+            'dateToStr' => $resolvedDate['date_to'],
+            'resolvedDate' => $resolvedDate,
             'method' => $method,
-            'status' => $status,
-            'search' => $search ?: '',
+            'status' => $invoiceStatus,
+            'transactionStatus' => $txStatus,
+            'collectedBy' => $collectedBy,
+            'search' => $search,
+            'sortBy' => $sortBy,
+            'sortDir' => $sortDir,
         ];
     }
 }

@@ -79,6 +79,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoices/{id}/labcopy', [\App\Http\Controllers\BillingController::class, 'printLabCopy'])->name('invoices.labcopy');
     Route::get('/invoices/{id}/patientcopy', [\App\Http\Controllers\BillingController::class, 'printPatientInvoice'])->name('invoices.patientcopy');
     Route::get('/payments', [\App\Http\Controllers\BillingController::class, 'paymentsIndex'])->name('payments.index');
+    Route::get('/payments/export/pdf', [\App\Http\Controllers\BillingController::class, 'exportPaymentsPdf'])->name('payments.export.pdf');
+    Route::get('/payments/export/excel', [\App\Http\Controllers\BillingController::class, 'exportPaymentsExcel'])->name('payments.export.excel');
     Route::get('/refunds', [\App\Http\Controllers\BillingController::class, 'refundsIndex'])->name('refunds.index');
 
     // Referral Partners

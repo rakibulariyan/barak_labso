@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\CollectionsExport;
 use App\Exports\InvoicesExport;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\PaymentService;
 use App\Support\DateRangeFilter;
 use Carbon\Carbon;
@@ -188,22 +190,140 @@ class BillingController extends Controller
         );
     }
 
-    public function paymentsIndex(Request $request)
+    protected function buildCollectionFilters(Request $request, ?int $perPage = null): array
     {
-        $this->authorize('billing.view');
-
-        $filters = [
-            'date_range' => $request->input('date_range', 'today'),
+        return [
+            'date_range' => $request->input('date_range', DateRangeFilter::DEFAULT_PRESET),
             'date_from' => $request->input('date_from'),
             'date_to' => $request->input('date_to'),
             'payment_method' => $request->input('payment_method', 'all'),
             'payment_status' => $request->input('payment_status', 'all'),
+            'transaction_status' => $request->input('transaction_status', 'all'),
+            'collected_by' => $request->input('collected_by', 'all'),
             'search' => $request->input('search'),
+            'sort_by' => $request->input('sort_by', 'created_at'),
+            'sort_dir' => $request->input('sort_dir', 'desc'),
+            'per_page' => $perPage,
         ];
+    }
 
-        $data = \App\Services\PaymentService::getCollectionData($filters);
+    protected function buildCollectionFilterSummary(array $data): ?string
+    {
+        $parts = [];
+        if (!empty($data['resolvedDate'])) {
+            $parts[] = DateRangeFilter::summaryLabel($data['resolvedDate']);
+        }
+        if (($data['method'] ?? 'all') !== 'all') {
+            $parts[] = 'Method: ' . ucfirst($data['method']);
+        }
+        if (($data['transactionStatus'] ?? 'all') !== 'all') {
+            $parts[] = 'Tx Status: ' . ucfirst($data['transactionStatus']);
+        }
+        if (($data['collectedBy'] ?? 'all') !== 'all') {
+            $parts[] = 'Collected By ID: ' . $data['collectedBy'];
+        }
+        if (!empty($data['search'])) {
+            $parts[] = 'Search: "' . $data['search'] . '"';
+        }
+
+        return empty($parts) ? null : implode(' | ', $parts);
+    }
+
+    public function paymentsIndex(Request $request)
+    {
+        $this->authorize('billing.view');
+
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 15;
+        }
+
+        $filters = $this->buildCollectionFilters($request, $perPage);
+        $data = PaymentService::getCollectionData($filters);
+
+        if ($request->ajax() || $request->input('ajax') == 1) {
+            $html = view('billing.partials.payments_table', [
+                'payments' => $data['payments'],
+                'sortBy' => $data['sortBy'],
+                'sortDir' => $data['sortDir'],
+            ])->render();
+
+            return response()->json([
+                'html' => $html,
+                'kpis' => [
+                    'netCollection' => $data['netCollection'],
+                    'netCollectionFormatted' => number_format($data['netCollection'], 2),
+                    'cashCollection' => $data['cashCollection'],
+                    'cashCollectionFormatted' => number_format($data['cashCollection'], 2),
+                    'onlineCollection' => $data['onlineCollection'],
+                    'onlineCollectionFormatted' => number_format($data['onlineCollection'], 2),
+                    'totalRefunds' => $data['totalRefunds'],
+                    'totalRefundsFormatted' => number_format($data['totalRefunds'], 2),
+                ],
+                'charts' => $data['charts'],
+                'totalCount' => $data['payments']->total(),
+            ]);
+        }
+
+        $data['perPage'] = $perPage;
+        $data['staffUsers'] = User::where('status', 'active')->orderBy('name')->get(['id', 'name']);
 
         return view('billing.payments_list', $data);
+    }
+
+    public function exportPaymentsPdf(Request $request)
+    {
+        $this->authorize('billing.view');
+
+        $filters = $this->buildCollectionFilters($request, null);
+        $data = PaymentService::getCollectionData($filters);
+
+        $kpis = [
+            'netCollection' => $data['netCollection'],
+            'cashCollection' => $data['cashCollection'],
+            'onlineCollection' => $data['onlineCollection'],
+            'totalRefunds' => $data['totalRefunds'],
+        ];
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildCollectionFilterSummary($data);
+
+        $pdf = Pdf::loadView('billing.exports.collections_pdf', [
+            'payments' => $data['payments'],
+            'kpis' => $kpis,
+            'labName' => $labName,
+            'exportDate' => $exportDate,
+            'filterSummary' => $filterSummary,
+        ])->setPaper('a4', 'landscape');
+
+        $filename = 'Collections_Report_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.pdf';
+        return $pdf->download($filename);
+    }
+
+    public function exportPaymentsExcel(Request $request)
+    {
+        $this->authorize('billing.view');
+
+        $filters = $this->buildCollectionFilters($request, null);
+        $data = PaymentService::getCollectionData($filters);
+
+        $kpis = [
+            'netCollection' => $data['netCollection'],
+            'cashCollection' => $data['cashCollection'],
+            'onlineCollection' => $data['onlineCollection'],
+            'totalRefunds' => $data['totalRefunds'],
+        ];
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildCollectionFilterSummary($data);
+
+        $filename = 'Collections_Report_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.xlsx';
+        return Excel::download(
+            new CollectionsExport($data['payments'], $kpis, $labName, $exportDate, '₹', $filterSummary),
+            $filename
+        );
     }
 
     public function refundsIndex()
