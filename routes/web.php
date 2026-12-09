@@ -88,6 +88,9 @@ Route::middleware('auth')->group(function () {
 
     // Referral Partners
     Route::get('/partners', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerIndex'])->name('partners.index');
+    Route::get('/partners/export/pdf', [\App\Http\Controllers\ReferralPartnerController::class, 'exportPdf'])->name('partners.export.pdf');
+    Route::get('/partners/export/excel', [\App\Http\Controllers\ReferralPartnerController::class, 'exportExcel'])->name('partners.export.excel');
+    Route::post('/partners/{id}/toggle-status', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerToggleStatus'])->name('partners.toggle-status');
     Route::get('/partners/create', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerCreate'])->name('partners.create');
     Route::post('/partners', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerStore'])->name('partners.store');
     Route::get('/partners/{id}/history', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerHistory'])->name('partners.history');
