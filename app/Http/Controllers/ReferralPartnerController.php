@@ -777,50 +777,69 @@ class ReferralPartnerController extends Controller
     public function partnerCreate()
     {
         $this->authorize('referrals.manage');
-        $types = ReferralPartnerType::where('is_active', true)->get();
-        return view('referrals.partner_create', compact('types'));
+        return redirect()->route('partners.index', ['register' => 1]);
     }
 
     public function partnerStore(Request $request)
     {
         $this->authorize('referrals.manage');
 
-        $request->validate([
+        $validated = $request->validate([
             'partner_type_id' => 'required|exists:referral_partner_types,id',
             'name' => 'required|string|max:255',
             'contact_person' => 'nullable|string|max:255',
             'mobile' => 'required|string|max:15',
             'email' => 'nullable|email|max:255',
             'address' => 'nullable|string',
-            'commission_enabled' => 'nullable|boolean',
-            'incentive_type' => 'nullable|in:percentage,flat',
-            'incentive_value' => 'nullable|numeric|min:0.01',
-            'valid_from' => 'nullable|date',
         ]);
+
+        $normalizedName = mb_strtolower(trim($validated['name']));
+        $trimmedMobile = trim($validated['mobile']);
+
+        // Smart duplicate check: warn only when name matches along with type or mobile;
+        // do not block distinct partners sharing a clinic/hospital phone or email.
+        if (!$request->boolean('confirm_duplicate')) {
+            $existing = ReferralPartner::whereRaw('LOWER(TRIM(name)) = ?', [$normalizedName])
+                ->where(function ($q) use ($validated, $trimmedMobile) {
+                    $q->where('partner_type_id', $validated['partner_type_id'])
+                      ->orWhere('mobile', $trimmedMobile);
+                })
+                ->first();
+
+            if ($existing && ($request->expectsJson() || $request->ajax())) {
+                return response()->json([
+                    'duplicate_warning' => true,
+                    'message' => "{$existing->name} ({$existing->partner_id}) is already registered.",
+                    'existing_partner' => [
+                        'id' => $existing->id,
+                        'partner_id' => $existing->partner_id,
+                        'name' => $existing->name,
+                    ],
+                ], 409);
+            }
+        }
 
         $partnerId = ReferralPartnerSequence::generateNext();
 
         $partner = ReferralPartner::create([
             'partner_id' => $partnerId,
-            'partner_type_id' => $request->partner_type_id,
-            'name' => $request->name,
-            'contact_person' => $request->contact_person,
-            'mobile' => $request->mobile,
-            'email' => $request->email,
-            'address' => $request->address,
+            'partner_type_id' => $validated['partner_type_id'],
+            'name' => trim($validated['name']),
+            'contact_person' => $validated['contact_person'] ?? null,
+            'mobile' => $trimmedMobile,
+            'email' => $validated['email'] ?? null,
+            'address' => $validated['address'] ?? null,
             'is_active' => true,
         ]);
 
-        // Optional initial commission configuration
-        if ($request->filled('commission_enabled') && $request->boolean('commission_enabled') && $request->filled('incentive_value')) {
-            \App\Models\IncentiveRule::create([
-                'partner_id' => $partner->id,
-                'test_id' => null,
-                'incentive_type' => $request->input('incentive_type', 'percentage'),
-                'incentive_value' => $request->input('incentive_value'),
-                'valid_from' => $request->input('valid_from', date('Y-m-d')),
-                'is_active' => true,
-            ]);
+        $partner->load('type');
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Referral Partner registered successfully with ID: ' . $partnerId,
+                'partner' => $partner,
+            ], 201);
         }
 
         return redirect()->route('partners.index')->with('success', 'Referral Partner registered successfully with ID: ' . $partnerId);
@@ -1028,18 +1047,26 @@ class ReferralPartnerController extends Controller
     {
         $this->authorize('referrals.manage');
 
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
             'partner_type_id' => 'required|exists:referral_partner_types,id',
+            'contact_person' => 'nullable|string|max:255',
+            'mobile' => 'nullable|string|max:15',
+            'email' => 'nullable|email|max:255',
+            'address' => 'nullable|string',
         ]);
 
         $partnerId = ReferralPartnerSequence::generateNext();
 
         $partner = ReferralPartner::firstOrCreate(
-            ['name' => $request->name],
+            ['name' => trim($validated['name'])],
             [
                 'partner_id' => $partnerId,
-                'partner_type_id' => $request->partner_type_id,
+                'partner_type_id' => $validated['partner_type_id'],
+                'contact_person' => $validated['contact_person'] ?? null,
+                'mobile' => $validated['mobile'] ?? null,
+                'email' => $validated['email'] ?? null,
+                'address' => $validated['address'] ?? null,
                 'is_active' => true,
             ]
         );
@@ -1048,6 +1075,7 @@ class ReferralPartnerController extends Controller
 
         return response()->json([
             'success' => true,
+            'message' => 'Referral Partner added successfully.',
             'partner' => $partner,
         ]);
     }

@@ -45,9 +45,13 @@
             @endcan
 
             @can('referrals.manage')
-                <a href="{{ route('partners.create') }}" class="btn btn-primary btn-sm font-weight-semibold shadow-sm">
+                <button type="button"
+                        id="openRegisterPartnerModalBtn"
+                        class="btn btn-primary btn-sm font-weight-semibold shadow-sm"
+                        data-toggle="modal"
+                        data-target="#registerPartnerModal">
                     <i class="fas fa-plus mr-1" aria-hidden="true"></i> Register Partner
-                </a>
+                </button>
             @endcan
         </div>
     </div>
@@ -249,6 +253,8 @@
         </form>
     </div>
 </div>
+
+<x-register_partner_modal :types="$types" />
 @endcan
 @endsection
 
@@ -465,6 +471,17 @@ $(document).ready(function() {
         $('#delete_partner_code').text($(this).data('code'));
         $('#deletePartnerModal').modal('show');
     });
+
+    // Refresh directory and KPIs after AJAX partner registration
+    document.addEventListener('partnerRegistered', function(e) {
+        if (e.detail && e.detail.modalId === 'registerPartnerModal') {
+            window.performSearch(currentPage, currentPerPage);
+        }
+    });
+
+    @if(request()->boolean('register') && auth()->user()->can('referrals.manage'))
+        $('#registerPartnerModal').modal('show');
+    @endif
 });
 </script>
 @endpush

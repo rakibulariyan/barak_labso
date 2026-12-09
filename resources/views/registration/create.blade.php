@@ -464,41 +464,13 @@
     </form>
 </div>
 
-<!-- Modal: Quick Add Referral Partner -->
-<div class="modal fade" id="quickAddPartnerModal" tabindex="-1" role="dialog" aria-labelledby="quickAddPartnerModalLabel" aria-hidden="true">
-    <div class="modal-dialog font-weight-normal text-left" role="document">
-        <div class="modal-content text-dark" style="border-radius: 12px; overflow: hidden;">
-            <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title font-weight-bold" id="quickAddPartnerModalLabel"><i class="fas fa-handshake mr-2"></i>Quick Add Referral Partner</h5>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
-            </div>
-            <form id="quickAddPartnerForm">
-                @csrf
-                <div class="modal-body">
-                    <div class="form-group">
-                        <label for="quick_partner_type_id" class="font-weight-bold text-muted small text-uppercase mb-1">Partner Type <span class="text-danger">*</span></label>
-                        <select id="quick_partner_type_id" class="form-control font-weight-bold" required>
-                            <option value="">Select Partner Type</option>
-                            @foreach($partnerTypes as $type)
-                                <option value="{{ $type->id }}">{{ $type->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="form-group mb-0">
-                        <label for="quick_partner_name" class="font-weight-bold text-muted small text-uppercase mb-1">Partner Name <span class="text-danger">*</span></label>
-                        <input type="text" id="quick_partner_name" class="form-control font-weight-bold" placeholder="Partner Name" required>
-                    </div>
-                </div>
-                <div class="modal-footer bg-light py-2">
-                    <button type="button" class="btn btn-secondary font-weight-bold" data-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary font-weight-bold">Save</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+<!-- Modal: Quick Add Referral Partner (Reused Shared Component) -->
+<x-register_partner_modal
+    modal-id="quickAddPartnerModal"
+    form-id="quickAddPartnerForm"
+    :submit-url="route('partners.quick-add')"
+    :types="$partnerTypes"
+    mode="quick_add" />
 
 <!-- Modal: Quick Add Collection Centre -->
 <div class="modal fade" id="quickAddCentreModal" tabindex="-1" role="dialog" aria-labelledby="quickAddCentreModalLabel" aria-hidden="true">
@@ -569,66 +541,34 @@ $(document).ready(function() {
         var button = $(event.relatedTarget);
         quickAddPartnerFlow = button.data('flow');
         var modal = $(this);
-        
+
         if (quickAddPartnerFlow === 'doctor') {
-            modal.find('.modal-title').html('<i class="fas fa-user-md mr-2"></i>Quick Add Referred By (Doctor)');
+            modal.find('#quickAddPartnerModalTitle').text('Quick Add Referred By (Doctor)');
             var doctorTypeId = "{{ \App\Models\ReferralPartnerType::where('name', 'Doctor')->first()->id ?? '' }}";
-            modal.find('#quick_partner_type_id').val(doctorTypeId).closest('.form-group').hide();
+            modal.find('#quickAddPartnerModal_partner_type_id').val(doctorTypeId);
+            modal.find('.js-partner-type-group').hide();
         } else {
-            modal.find('.modal-title').html('<i class="fas fa-handshake mr-2"></i>Quick Add Referral Partner');
-            modal.find('#quick_partner_type_id').closest('.form-group').show();
-            modal.find('#quick_partner_type_id').val('');
+            modal.find('#quickAddPartnerModalTitle').text('Quick Add Referral Partner');
+            modal.find('.js-partner-type-group').show();
+            modal.find('#quickAddPartnerModal_partner_type_id').val('');
         }
-        modal.find('#quick_partner_name').val('');
     });
 
-    // AJAX for quick adding Referral Partner
-    $('#quickAddPartnerForm').submit(function(e) {
-        e.preventDefault();
-        let nameVal = $('#quick_partner_name').val().trim();
-        let typeVal = $('#quick_partner_type_id').val();
-        if (!nameVal || !typeVal) return;
+    // Update Select2 dropdown when shared modal registers a partner
+    document.addEventListener('partnerRegistered', function(e) {
+        if (!e.detail || e.detail.modalId !== 'quickAddPartnerModal' || !e.detail.partner) return;
+        var partner = e.detail.partner;
+        var typeName = (partner.type && partner.type.name) ? partner.type.name : 'Partner';
+        var optionText = partner.name + ' (' + typeName + ')';
+        var optionValue = partner.id;
 
-        $.ajax({
-            url: "{{ route('partners.quick-add') }}",
-            method: "POST",
-            data: {
-                _token: "{{ csrf_token() }}",
-                name: nameVal,
-                partner_type_id: typeVal
-            },
-            success: function(response) {
-                if (response.success) {
-                    let optionText = response.partner.name + ' (' + response.partner.type.name + ')';
-                    let optionValue = response.partner.id;
-                    
-                    if (quickAddPartnerFlow === 'doctor') {
-                        let docOption = new Option(response.partner.name, optionValue, true, true);
-                        $('#referral_partner_id').append(docOption).trigger('change');
-                    } else {
-                        let newOption = new Option(optionText, optionValue, true, true);
-                        $('#secondary_referral_partner_id').append(newOption).trigger('change');
-                    }
-                    
-                    $('#quickAddPartnerModal').modal('hide');
-                    
-                    Swal.fire({
-                        title: 'Success!',
-                        text: 'Referral Partner added successfully.',
-                        icon: 'success',
-                        timer: 1500,
-                        showConfirmButton: false
-                    });
-                }
-            },
-            error: function(xhr) {
-                let errorMsg = 'Could not save referral partner. Please try again.';
-                if (xhr.responseJSON && xhr.responseJSON.message) {
-                    errorMsg = xhr.responseJSON.message;
-                }
-                Swal.fire('Error', errorMsg, 'error');
-            }
-        });
+        if (quickAddPartnerFlow === 'doctor') {
+            var docOption = new Option(partner.name, optionValue, true, true);
+            $('#referral_partner_id').append(docOption).trigger('change');
+        } else {
+            var newOption = new Option(optionText, optionValue, true, true);
+            $('#secondary_referral_partner_id').append(newOption).trigger('change');
+        }
     });
 
     // AJAX for quick adding Collection Centre
