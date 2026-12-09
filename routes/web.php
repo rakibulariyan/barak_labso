@@ -94,6 +94,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/partners/create', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerCreate'])->name('partners.create');
     Route::post('/partners', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerStore'])->name('partners.store');
     Route::get('/partners/{id}/history', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerHistory'])->name('partners.history');
+    Route::get('/partners/{id}/history/export/pdf', [\App\Http\Controllers\ReferralPartnerController::class, 'exportHistoryPdf'])->name('partners.history.export.pdf');
+    Route::get('/partners/{id}/history/export/excel', [\App\Http\Controllers\ReferralPartnerController::class, 'exportHistoryExcel'])->name('partners.history.export.excel');
+    Route::get('/partners/{id}/history/settlements', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerHistorySettlements'])->name('partners.history.settlements');
+    Route::get('/partners/{id}/history/commissions', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerHistoryCommissions'])->name('partners.history.commissions');
     Route::get('/partners/{id}/statement', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerStatementPdf'])->name('partners.statement');
     Route::get('/partners/{id}/edit', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerEdit'])->name('partners.edit');
     Route::put('/partners/{id}', [\App\Http\Controllers\ReferralPartnerController::class, 'partnerUpdate'])->name('partners.update');
@@ -106,6 +110,9 @@ Route::middleware('auth')->group(function () {
 
     // Inventory
     Route::get('/inventory/items', [\App\Http\Controllers\InventoryController::class, 'itemIndex'])->name('inventory.items.index');
+    Route::get('/inventory/items/export/pdf', [\App\Http\Controllers\InventoryController::class, 'itemExportPdf'])->name('inventory.items.export.pdf');
+    Route::get('/inventory/items/export/excel', [\App\Http\Controllers\InventoryController::class, 'itemExportExcel'])->name('inventory.items.export.excel');
+    Route::get('/inventory/items/{id}/details', [\App\Http\Controllers\InventoryController::class, 'itemDetails'])->name('inventory.items.details');
     Route::post('/inventory/items', [\App\Http\Controllers\InventoryController::class, 'itemStore'])->name('inventory.items.store');
     Route::put('/inventory/items/{id}', [\App\Http\Controllers\InventoryController::class, 'itemUpdate'])->name('inventory.items.update');
     Route::post('/inventory/items/{id}/toggle', [\App\Http\Controllers\InventoryController::class, 'itemToggle'])->name('inventory.items.toggle');

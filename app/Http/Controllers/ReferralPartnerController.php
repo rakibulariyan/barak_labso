@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\PartnerHistoryExport;
 use App\Exports\ReferralPartnersExport;
 use App\Models\DocumentSequence;
 use App\Models\LabOrder;
@@ -412,19 +413,23 @@ class ReferralPartnerController extends Controller
         return redirect()->back()->with('success', $msg);
     }
 
-    public function partnerHistory(Request $request, $id)
+    protected function buildPartnerHistoryQuery(Request $request, ReferralPartner $partner): array
     {
-        $this->authorize('referrals.view');
+        $search = trim((string) $request->input('search', ''));
+        $status = $request->input('status', 'all');
 
-        $partner = ReferralPartner::with(['type', 'activeIncentiveRule'])->findOrFail($id);
+        $dateRangeInput = $request->input('date_range', DateRangeFilter::DEFAULT_PRESET);
+        $dateFromInput = $request->input('date_from');
+        $dateToInput = $request->input('date_to');
 
-        $orderQuery = \App\Models\LabOrder::with([
+        $query = LabOrder::with([
             'patient',
             'orderTests.test',
             'referrals' => function ($q) use ($partner) {
-                $q->where('partner_id', $partner->id);
+                $q->where('partner_id', $partner->id)
+                  ->with(['activeSettlementItems.settlement']);
             },
-            'invoice'
+            'invoice',
         ])
         ->where(function ($q) use ($partner) {
             $q->where('referral_partner_id', $partner->id)
@@ -432,41 +437,238 @@ class ReferralPartnerController extends Controller
         })
         ->where('status', '!=', 'cancelled');
 
-        // Filter: Date Range
-        $dateFrom = $request->input('date_from');
-        $dateTo = $request->input('date_to');
-        if ($dateFrom) {
-            $orderQuery->whereDate('created_at', '>=', $dateFrom);
-        }
-        if ($dateTo) {
-            $orderQuery->whereDate('created_at', '<=', $dateTo);
-        }
+        $resolvedDate = DateRangeFilter::apply($query, 'created_at', $dateRangeInput, $dateFromInput, $dateToInput);
 
-        // Filter: Search Patient or Order Number
-        $search = $request->input('search');
-        if ($search) {
-            $orderQuery->where(function ($q) use ($search) {
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
                 $q->where('order_number', 'like', "%{$search}%")
                   ->orWhereHas('patient', function ($pq) use ($search) {
                       $pq->where('name', 'like', "%{$search}%")
                          ->orWhere('patient_id', 'like', "%{$search}%")
-                         ->orWhere('phone', 'like', "%{$search}%");
+                         ->orWhere('mobile', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('invoice', function ($iq) use ($search) {
+                      $iq->where('invoice_number', 'like', "%{$search}%");
                   });
             });
         }
 
-        // Filter: Settlement status
-        $status = $request->input('status', 'all');
         if ($status && $status !== 'all') {
-            $orderQuery->whereHas('referrals', function ($rq) use ($partner, $status) {
-                $rq->where('partner_id', $partner->id)->where('settlement_status', $status);
-            });
+            if ($status === 'no_commission') {
+                $query->whereDoesntHave('referrals', function ($rq) use ($partner) {
+                    $rq->where('partner_id', $partner->id)->where('commission_amount', '>', 0);
+                });
+            } else {
+                $query->whereHas('referrals', function ($rq) use ($partner, $status) {
+                    $rq->where('partner_id', $partner->id)->where('settlement_status', $status);
+                });
+            }
         }
 
-        $perPage = (int)$request->input('per_page', 20);
-        $orders = $orderQuery->latest()->paginate($perPage)->withQueryString();
+        $allowedSorts = ['created_at', 'net_amount'];
+        $sortBy = in_array($request->input('sort_by'), $allowedSorts, true) ? $request->input('sort_by') : 'created_at';
+        $sortDir = $request->input('sort_dir') === 'asc' ? 'asc' : 'desc';
 
-        return view('referrals.partner_history', compact('partner', 'orders', 'dateFrom', 'dateTo', 'search', 'status'));
+        $filters = [
+            'search' => $search,
+            'status' => $status,
+            'date_range' => $resolvedDate['preset'],
+            'date_from' => $resolvedDate['date_from'],
+            'date_to' => $resolvedDate['date_to'],
+            'resolved_date' => $resolvedDate,
+        ];
+
+        return [$query, $filters, $sortBy, $sortDir];
+    }
+
+    protected function computePartnerHistoryKpis(Builder $filteredQuery, ReferralPartner $partner, array $resolvedDate): array
+    {
+        $patientsReferred = (clone $filteredQuery)->distinct('patient_id')->count('patient_id');
+        $totalTestAmount = round((float) (clone $filteredQuery)->sum('net_amount'), 2);
+
+        $orderIdsSubquery = (clone $filteredQuery)->select('id');
+        $periodAccrued = round((float) Referral::where('partner_id', $partner->id)
+            ->where('settlement_status', '!=', 'cancelled')
+            ->whereIn('lab_order_id', $orderIdsSubquery)
+            ->sum('commission_amount'), 2);
+
+        $utcStart = $resolvedDate['utc_start'] ?? null;
+        $utcEnd = $resolvedDate['utc_end'] ?? null;
+
+        $periodSetQuery = ReferralSettlement::where('partner_id', $partner->id)
+            ->where('status', 'posted');
+        if ($utcStart && $utcEnd) {
+            $periodSetQuery->whereBetween('created_at', [$utcStart, $utcEnd]);
+        } elseif ($utcStart) {
+            $periodSetQuery->where('created_at', '>=', $utcStart);
+        } elseif ($utcEnd) {
+            $periodSetQuery->where('created_at', '<=', $utcEnd);
+        }
+        $periodSettled = round((float) $periodSetQuery->sum('amount'), 2);
+
+        $cumRefQuery = Referral::where('partner_id', $partner->id)
+            ->where('settlement_status', '!=', 'cancelled');
+        if ($utcEnd) {
+            $cumRefQuery->where('created_at', '<=', $utcEnd);
+        }
+        $cumAccrued = round((float) $cumRefQuery->sum('commission_amount'), 2);
+
+        $cumSetQuery = ReferralSettlement::where('partner_id', $partner->id)
+            ->where('status', 'posted');
+        if ($utcEnd) {
+            $cumSetQuery->where('created_at', '<=', $utcEnd);
+        }
+        $cumSettled = round((float) $cumSetQuery->sum('amount'), 2);
+
+        $outstandingDue = max(0.0, round($cumAccrued - $cumSettled, 2));
+        $showFinancial = $partner->has_commission_configured
+            || $periodAccrued > 0
+            || $periodSettled > 0
+            || $cumAccrued > 0
+            || $cumSettled > 0;
+
+        return [
+            'patientsReferred' => (int) $patientsReferred,
+            'totalTestAmount' => $totalTestAmount,
+            'commissionAccrued' => $periodAccrued,
+            'settledPayouts' => $periodSettled,
+            'outstandingDue' => $outstandingDue,
+            'showFinancial' => $showFinancial,
+        ];
+    }
+
+    protected function buildPartnerHistoryFilterSummary(array $filters): string
+    {
+        $parts = [DateRangeFilter::summaryLabel($filters['resolved_date'])];
+
+        if (($filters['status'] ?? 'all') !== 'all') {
+            $parts[] = 'Settlement: ' . ucwords(str_replace('_', ' ', $filters['status']));
+        }
+        if (!empty($filters['search'])) {
+            $parts[] = 'Search: "' . $filters['search'] . '"';
+        }
+
+        return implode(' | ', $parts);
+    }
+
+    public function partnerHistory(Request $request, $id)
+    {
+        $this->authorize('referrals.view');
+
+        $partner = ReferralPartner::with(['type', 'activeIncentiveRule'])->findOrFail($id);
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildPartnerHistoryQuery($request, $partner);
+        $kpis = $this->computePartnerHistoryKpis($query, $partner, $filters['resolved_date']);
+
+        $perPage = (int) $request->input('per_page', 20);
+        if (!in_array($perPage, [10, 20, 50, 100], true)) {
+            $perPage = 20;
+        }
+
+        $orders = $query->orderBy($sortBy, $sortDir)
+            ->orderBy('id', $sortDir)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        if ($request->ajax()) {
+            $html = view('referrals.partials.partner_history_table', compact('partner', 'orders', 'sortBy', 'sortDir'))->render();
+            return response()->json([
+                'html' => $html,
+                'kpis' => $kpis,
+                'totalCount' => $orders->total(),
+            ]);
+        }
+
+        return view('referrals.partner_history', compact(
+            'partner',
+            'orders',
+            'filters',
+            'kpis',
+            'sortBy',
+            'sortDir'
+        ));
+    }
+
+    public function partnerHistorySettlements(Request $request, $id)
+    {
+        $this->authorize('referrals.view');
+
+        $partner = ReferralPartner::findOrFail($id);
+        $settlements = ReferralSettlement::with([
+            'items.referral.labOrder.patient',
+            'creator',
+            'voider',
+        ])
+        ->where('partner_id', $partner->id)
+        ->latest()
+        ->get();
+
+        return view('referrals.partials.partner_history_settlements', compact('partner', 'settlements'));
+    }
+
+    public function partnerHistoryCommissions(Request $request, $id)
+    {
+        $this->authorize('referrals.view');
+
+        $partner = ReferralPartner::findOrFail($id);
+        $rules = $partner->incentiveRules()
+            ->with('test')
+            ->orderByDesc('is_active')
+            ->orderByDesc('valid_from')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('referrals.partials.partner_history_commissions', compact('partner', 'rules'));
+    }
+
+    public function exportHistoryPdf(Request $request, $id)
+    {
+        $this->authorize('referrals.view');
+
+        $partner = ReferralPartner::with(['type', 'activeIncentiveRule'])->findOrFail($id);
+        [$query, $filters, $sortBy, $sortDir] = $this->buildPartnerHistoryQuery($request, $partner);
+        $kpis = $this->computePartnerHistoryKpis($query, $partner, $filters['resolved_date']);
+        $orders = $query->orderBy($sortBy, $sortDir)->orderBy('id', $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildPartnerHistoryFilterSummary($filters);
+
+        $pdf = Pdf::loadView('referrals.exports.partner_history_pdf', compact(
+            'partner',
+            'orders',
+            'kpis',
+            'labName',
+            'exportDate',
+            'filterSummary'
+        ))->setPaper('a4', 'landscape');
+
+        $sanitized = Str::slug($partner->name) ?: 'Partner';
+        $filename = "Referral_History_{$sanitized}_" . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.pdf';
+
+        return $pdf->download($filename);
+    }
+
+    public function exportHistoryExcel(Request $request, $id)
+    {
+        $this->authorize('referrals.view');
+
+        $partner = ReferralPartner::with(['type', 'activeIncentiveRule'])->findOrFail($id);
+        [$query, $filters, $sortBy, $sortDir] = $this->buildPartnerHistoryQuery($request, $partner);
+        $kpis = $this->computePartnerHistoryKpis($query, $partner, $filters['resolved_date']);
+        $orders = $query->orderBy($sortBy, $sortDir)->orderBy('id', $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildPartnerHistoryFilterSummary($filters);
+
+        $sanitized = Str::slug($partner->name) ?: 'Partner';
+        $filename = "Referral_History_{$sanitized}_" . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.xlsx';
+
+        return Excel::download(
+            new PartnerHistoryExport($partner, $orders, $kpis, $labName, $exportDate, '₹', $filterSummary),
+            $filename
+        );
     }
 
     public function partnerStatementPdf(Request $request, $id)
@@ -475,59 +677,80 @@ class ReferralPartnerController extends Controller
 
         $partner = ReferralPartner::with(['type', 'activeIncentiveRule'])->findOrFail($id);
 
-        $dateFrom = $request->input('date_from');
-        $dateTo = $request->input('date_to');
+        $dateRangeInput = $request->input('date_range');
+        $dateFromInput = $request->input('date_from');
+        $dateToInput = $request->input('date_to');
 
-        // If not specified, default to start of current month to today
-        if (!$dateFrom) {
-            $dateFrom = now()->startOfMonth()->toDateString();
-        }
-        if (!$dateTo) {
-            $dateTo = now()->toDateString();
-        }
-
-        $orderQuery = \App\Models\LabOrder::with([
+        $orderQuery = LabOrder::with([
             'patient',
             'orderTests.test',
             'referrals' => function ($q) use ($partner) {
                 $q->where('partner_id', $partner->id);
             },
-            'invoice'
+            'invoice',
         ])
         ->where(function ($q) use ($partner) {
             $q->where('referral_partner_id', $partner->id)
               ->orWhere('secondary_referral_partner_id', $partner->id);
         })
         ->where('status', '!=', 'cancelled')
-        ->whereDate('created_at', '>=', $dateFrom)
-        ->whereDate('created_at', '<=', $dateTo)
         ->orderBy('created_at', 'asc');
+
+        if ($dateRangeInput) {
+            $resolvedDate = DateRangeFilter::apply($orderQuery, 'created_at', $dateRangeInput, $dateFromInput, $dateToInput);
+        } elseif ($dateFromInput || $dateToInput) {
+            $resolvedDate = DateRangeFilter::apply($orderQuery, 'created_at', 'custom', $dateFromInput, $dateToInput);
+        } else {
+            $resolvedDate = DateRangeFilter::apply($orderQuery, 'created_at', DateRangeFilter::DEFAULT_PRESET, null, null);
+        }
+
+        $dateFrom = $resolvedDate['date_from'] ?: now(PaymentService::getTimezone())->startOfMonth()->toDateString();
+        $dateTo = $resolvedDate['date_to'] ?: now(PaymentService::getTimezone())->toDateString();
 
         $orders = $orderQuery->get();
 
         $uniquePatientsCount = $orders->pluck('patient_id')->unique()->count();
         $totalTestAmount = (float) $orders->sum('net_amount');
-        $hasCommission = $partner->has_commission_configured;
 
-        $totalIncentiveEarned = 0.0;
-        $previouslySettled = 0.0;
-        $outstandingIncentive = 0.0;
+        $totalIncentiveEarned = (float) $orders->sum(function ($o) use ($partner) {
+            $ref = $o->referrals->firstWhere('partner_id', $partner->id);
+            return $ref ? (float) $ref->commission_amount : 0.0;
+        });
 
-        if ($hasCommission) {
-            $totalIncentiveEarned = (float) $orders->sum(function ($o) use ($partner) {
-                $ref = $o->referrals->firstWhere('partner_id', $partner->id);
-                return $ref ? (float) $ref->commission_amount : 0.0;
-            });
+        $utcStart = $resolvedDate['utc_start'] ?? null;
+        $utcEnd = $resolvedDate['utc_end'] ?? null;
 
-            $referralIds = $orders->pluck('referrals')->flatten()->where('partner_id', $partner->id)->pluck('id');
-            $previouslySettled = (float) \App\Models\ReferralSettlementItem::whereIn('referral_id', $referralIds)
-                ->whereHas('settlement', fn($q) => $q->where('status', 'posted'))
-                ->sum('allocated_amount');
-
-            $outstandingIncentive = max(0, $totalIncentiveEarned - $previouslySettled);
+        $periodSetQuery = ReferralSettlement::where('partner_id', $partner->id)
+            ->where('status', 'posted');
+        if ($utcStart && $utcEnd) {
+            $periodSetQuery->whereBetween('created_at', [$utcStart, $utcEnd]);
+        } elseif ($utcStart) {
+            $periodSetQuery->where('created_at', '>=', $utcStart);
+        } elseif ($utcEnd) {
+            $periodSetQuery->where('created_at', '<=', $utcEnd);
         }
+        $previouslySettled = (float) $periodSetQuery->sum('amount');
 
-        $formattedPeriod = date('d-M-Y', strtotime($dateFrom)) . ' to ' . date('d-M-Y', strtotime($dateTo));
+        $cumRefQuery = Referral::where('partner_id', $partner->id)
+            ->where('settlement_status', '!=', 'cancelled');
+        if ($utcEnd) {
+            $cumRefQuery->where('created_at', '<=', $utcEnd);
+        }
+        $cumAccrued = (float) $cumRefQuery->sum('commission_amount');
+
+        $cumSetQuery = ReferralSettlement::where('partner_id', $partner->id)
+            ->where('status', 'posted');
+        if ($utcEnd) {
+            $cumSetQuery->where('created_at', '<=', $utcEnd);
+        }
+        $cumSettled = (float) $cumSetQuery->sum('amount');
+
+        $hasCommission = $partner->has_commission_configured || $totalIncentiveEarned > 0 || $cumAccrued > 0 || $cumSettled > 0;
+        $outstandingIncentive = $hasCommission ? max(0.0, round($cumAccrued - $cumSettled, 2)) : 0.0;
+
+        $formattedPeriod = ($resolvedDate['preset'] ?? '') === 'all'
+            ? 'All Time (up to ' . Carbon::parse($dateTo)->format('d-M-Y') . ')'
+            : date('d-M-Y', strtotime($dateFrom)) . ' to ' . date('d-M-Y', strtotime($dateTo));
 
         $pdf = Pdf::loadView('pdf.referral_statement', compact(
             'partner',
