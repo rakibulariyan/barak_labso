@@ -380,9 +380,6 @@
             font-size: 10.5px;
             color: #000000;
         }
-        .results-table td .inline-range-table td {
-            border: none;
-        }
         .section-header-row td {
             background-color: #f7f7f7;
             font-weight: bold;

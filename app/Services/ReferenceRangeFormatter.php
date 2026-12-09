@@ -41,32 +41,35 @@ class ReferenceRangeFormatter
 
     public static function formatAgeOrCategory($range): string
     {
-        if (method_exists($range, 'getDisplayAgeOrCategoryAttribute') || isset($range->display_age_or_category)) {
-            return (string) $range->display_age_or_category;
-        }
-
         if (!empty($range->age_group_label)) {
-            return (string) $range->age_group_label;
+            $label = trim((string) $range->age_group_label);
+            if (strcasecmp($label, 'All Ages') === 0) {
+                return '';
+            }
+            $label = preg_replace('/\b(years?|yrs?)\b/i', 'Y', $label);
+            $label = preg_replace('/\b(months?|mos?)\b/i', 'M', $label);
+            $label = preg_replace('/\b(days?)\b/i', 'D', $label);
+            return trim((string) $label);
         }
 
         $min = $range->age_min ?? null;
         $max = $range->age_max ?? null;
 
         if ($min !== null && $max !== null) {
-            return "{$min}–{$max} years";
+            return "{$min}–{$max} Y";
         }
         if ($min !== null) {
-            return "≥ {$min} years";
+            return "≥ {$min} Y";
         }
         if ($max !== null) {
-            return "≤ {$max} years";
+            return "≤ {$max} Y";
         }
 
-        return 'All Ages';
+        return '';
     }
 
     /**
-     * Prepare structured inline reference range data for a result row.
+     * Prepare compact inline reference range lines for a result row.
      */
     public static function prepare($res, ?string $fallbackRange = null): array
     {
@@ -77,8 +80,9 @@ class ReferenceRangeFormatter
             return [
                 'mode' => 'plain',
                 'text' => $text,
+                'lines' => [$text],
                 'groups' => [],
-                'line_count' => max(1, (int) ceil(mb_strlen($text) / 34)),
+                'line_count' => max(1, (int) ceil(mb_strlen($text) / 36)),
             ];
         }
 
@@ -106,83 +110,83 @@ class ReferenceRangeFormatter
             return ($a->id ?? 0) <=> ($b->id ?? 0);
         })->values();
 
-        // Single reference range: display normally without unnecessary grouping
+        // Single reference range
         if ($sorted->count() === 1) {
             $only = $sorted->first();
             $g = strtolower(trim((string) ($only->gender ?? 'all')));
-            $hasSpecificMeta = $g !== 'all'
-                || !empty($only->age_group_label)
-                || ($only->age_min ?? null) !== null
-                || ($only->age_max ?? null) !== null;
+            $catLabel = self::formatAgeOrCategory($only);
+            $val = self::formatRangeValue($only);
 
-            $formatted = self::formatRangeValue($only);
-
-            if (!$hasSpecificMeta) {
-                return [
-                    'mode' => 'plain',
-                    'text' => $formatted,
-                    'groups' => [],
-                    'line_count' => max(1, (int) ceil(mb_strlen($formatted) / 34)),
-                ];
+            if ($g === 'all' && $catLabel === '') {
+                $line = $val;
+            } elseif ($g !== 'all' && $catLabel === '') {
+                $line = ucfirst($g) . ': ' . $val;
+            } elseif ($g === 'all' && $catLabel !== '') {
+                $line = "{$catLabel}: {$val}";
+            } else {
+                $line = ucfirst($g) . ": {$catLabel}: {$val}";
             }
 
-            $heading = self::formatGender($only);
-            $label = self::formatAgeOrCategory($only);
-            $displayLabel = ($g !== 'all' && $label !== 'All Ages')
-                ? "{$heading} ({$label})"
-                : ($g !== 'all' ? $heading : $label);
-
             return [
-                'mode' => 'inline_groups',
-                'text' => $formatted,
-                'groups' => [
-                    [
-                        'heading' => $displayLabel,
-                        'single_line' => true,
-                        'entries' => [
-                            ['label' => $displayLabel, 'range' => $formatted],
-                        ],
-                    ],
-                ],
-                'line_count' => 1,
+                'mode' => 'plain',
+                'text' => $line,
+                'lines' => [$line],
+                'groups' => [],
+                'line_count' => max(1, (int) ceil(mb_strlen($line) / 36)),
             ];
         }
 
-        // Multiple reference ranges: group by gender/category
-        $groupedByGender = [];
+        // Multiple reference ranges: group by gender ('male', 'female', 'all')
+        $grouped = [];
         foreach ($sorted as $range) {
-            $gHeading = self::formatGender($range);
-            $groupedByGender[$gHeading][] = [
+            $gKey = strtolower(trim((string) ($range->gender ?? 'all')));
+            if (!in_array($gKey, ['male', 'female'], true)) {
+                $gKey = 'all';
+            }
+            $grouped[$gKey][] = [
                 'label' => self::formatAgeOrCategory($range),
                 'range' => self::formatRangeValue($range),
             ];
         }
 
-        $groups = [];
-        $lineCount = 0;
+        $hasSpecificGenderGroups = isset($grouped['male']) || isset($grouped['female']);
+        $lines = [];
 
-        foreach ($groupedByGender as $heading => $entries) {
-            if (count($entries) === 1 && $entries[0]['label'] === 'All Ages') {
-                $groups[] = [
-                    'heading' => $heading,
-                    'single_line' => true,
-                    'entries' => $entries,
-                ];
-                $lineCount += 1;
+        foreach ($grouped as $gKey => $entries) {
+            $parts = [];
+            $hasMultipleInGroup = count($entries) > 1;
+
+            foreach ($entries as $entry) {
+                if ($entry['label'] !== '') {
+                    $parts[] = $entry['label'] . ': ' . $entry['range'];
+                } elseif ($hasMultipleInGroup) {
+                    $parts[] = 'General: ' . $entry['range'];
+                } else {
+                    $parts[] = $entry['range'];
+                }
+            }
+
+            $joined = implode(', ', $parts);
+
+            if ($gKey === 'male') {
+                $lines[] = 'Male: ' . $joined;
+            } elseif ($gKey === 'female') {
+                $lines[] = 'Female: ' . $joined;
             } else {
-                $groups[] = [
-                    'heading' => $heading,
-                    'single_line' => false,
-                    'entries' => $entries,
-                ];
-                $lineCount += 1 + count($entries);
+                $lines[] = $hasSpecificGenderGroups ? ('General: ' . $joined) : $joined;
             }
         }
 
+        $lineCount = 0;
+        foreach ($lines as $ln) {
+            $lineCount += max(1, (int) ceil(mb_strlen($ln) / 36));
+        }
+
         return [
-            'mode' => 'inline_groups',
-            'text' => '',
-            'groups' => $groups,
+            'mode' => 'inline_lines',
+            'text' => implode("\n", $lines),
+            'lines' => $lines,
+            'groups' => [],
             'line_count' => max(1, $lineCount),
         ];
     }
