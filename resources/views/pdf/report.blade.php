@@ -211,6 +211,33 @@
             return $boldAbnormalSetting && (!empty($res->is_abnormal) || in_array($res->flag ?? 'normal', ['low', 'high', 'critical_low', 'critical_high']));
         };
 
+        $showInterpretation = \App\Models\Setting::get('report_show_interpretation', '1') == '1';
+        $resolveInterpretation = function($res) use ($showInterpretation, $gender, $age) {
+            if (!$showInterpretation) {
+                return null;
+            }
+            if ($res instanceof \App\Models\Result) {
+                if (!empty($res->interpretation_conflict)) {
+                    return null;
+                }
+                if (!empty($res->interpretation)) {
+                    // Check if auto interpretation is still enabled
+                    $enabled = true;
+                    if ($res->test_parameter_id && $res->parameter) {
+                        $enabled = $res->parameter->parameter_test_id && $res->parameter->parameterTest
+                            ? (bool) ($res->parameter->parameterTest->auto_interpretation_enabled ?? true)
+                            : (bool) ($res->parameter->auto_interpretation_enabled ?? true);
+                    } elseif ($res->orderTest && $res->orderTest->test) {
+                        $enabled = (bool) ($res->orderTest->test->auto_interpretation_enabled ?? true);
+                    }
+                    return $enabled ? $res->interpretation : null;
+                }
+                $eval = \App\Services\InterpretationService::evaluateForResult($res, $res->value, $gender, $age);
+                return $eval['matched'] ? $eval['label'] : null;
+            }
+            return !empty($res->interpretation) ? $res->interpretation : null;
+        };
+
         $configuredTopOffset = (float)\App\Models\Setting::get('print_top_offset', 45);
         $configuredBottomOffset = (float)\App\Models\Setting::get('print_bottom_offset', 30);
         $leftOffsetMm = (float)\App\Models\Setting::get('print_left_offset', 11);
@@ -862,7 +889,7 @@
             $footerHeightPt += 30 + (max(1, (int)ceil(mb_strlen((string)$comment) / 85)) * 13);
         }
 
-        $estimateBlockHeight = function(array $otList, bool $isSingleGroup, bool $compact = false): float {
+        $estimateBlockHeight = function(array $otList, bool $isSingleGroup, bool $compact = false) use ($resolveInterpretation): float {
             $headerPt = $compact ? 20.0 : 28.0;
             $theadPt = $compact ? 16.0 : 21.0;
             $cellPadPt = $compact ? 6.0 : 8.5;
@@ -891,6 +918,10 @@
 
                             $nameText = (string)($res->display_name ?: ($ot->test->test_name ?? ''));
                             $nameLines = max(1, (int)ceil(mb_strlen($nameText) / 30));
+                            $interpText = $resolveInterpretation($res);
+                            if ($interpText !== null && $interpText !== '') {
+                                $nameLines += max(1, (int)ceil((mb_strlen($interpText) + 16) / 30));
+                            }
 
                             $prepared = \App\Services\ReferenceRangeFormatter::prepare($res, $res->normal_range ?? null);
                             $rangeLines = $prepared['line_count'];
@@ -1014,9 +1045,15 @@
                             @foreach($ot->results as $res)
                                 @php
                                     $isBold = $checkIsBold($res);
+                                    $matchedInterp = $resolveInterpretation($res);
                                 @endphp
                                 <tr>
-                                    <td style="color: #000000; font-weight: normal; vertical-align: top;">{{ $res->display_name ?: $ot->test->test_name }}</td>
+                                    <td style="color: #000000; font-weight: normal; vertical-align: top;">
+                                        {{ $res->display_name ?: $ot->test->test_name }}
+                                        @if($matchedInterp)
+                                            <div style="font-size: 8.5px; color: #334155; font-weight: normal; margin-top: 2px;">Interpretation: {{ $matchedInterp }}</div>
+                                        @endif
+                                    </td>
                                     <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px; vertical-align: top;">{{ $res->value }}</td>
                                     <td style="color: #000000; vertical-align: top;">{{ $res->display_unit ?: ($ot->test->unit ?: '-') }}</td>
                                     <td style="color: #000000; vertical-align: top;">
@@ -1149,9 +1186,15 @@
                                     @foreach($results as $res)
                                         @php
                                             $isBold = $checkIsBold($res);
+                                            $matchedInterp = $resolveInterpretation($res);
                                         @endphp
                                         <tr>
-                                            <td style="color: #000000; font-weight: normal;">{{ $res->display_name }}</td>
+                                            <td style="color: #000000; font-weight: normal;">
+                                                {{ $res->display_name }}
+                                                @if($matchedInterp)
+                                                    <div style="font-size: 8.5px; color: #334155; font-weight: normal; margin-top: 2px;">Interpretation: {{ $matchedInterp }}</div>
+                                                @endif
+                                            </td>
                                             <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px;">{{ $res->value }}</td>
                                         </tr>
                                     @endforeach
@@ -1174,9 +1217,15 @@
                                     @foreach($results as $res)
                                         @php
                                             $isBold = $checkIsBold($res);
+                                            $matchedInterp = $resolveInterpretation($res);
                                         @endphp
                                         <tr>
-                                            <td style="color: #000000; font-weight: normal; vertical-align: top;">{{ $res->display_name }}</td>
+                                            <td style="color: #000000; font-weight: normal; vertical-align: top;">
+                                                {{ $res->display_name }}
+                                                @if($matchedInterp)
+                                                    <div style="font-size: 8.5px; color: #334155; font-weight: normal; margin-top: 2px;">Interpretation: {{ $matchedInterp }}</div>
+                                                @endif
+                                            </td>
                                             <td style="color: #000000; font-weight: {{ $isBold ? 'bold' : 'normal' }}; font-size: 10.5px; vertical-align: top;">{{ $res->value }}</td>
                                             <td style="color: #000000; vertical-align: top;">{{ $res->display_unit ?: '-' }}</td>
                                             <td style="color: #000000; vertical-align: top;">

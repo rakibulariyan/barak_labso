@@ -16,10 +16,15 @@ class ReferenceRange extends Model
         'age_max',
         'reference_type',
         'normal_min',
+        'min_operator',
         'normal_max',
+        'max_operator',
         'critical_low',
         'critical_high',
         'text_reference',
+        'interpretation_label',
+        'interpretation_flag',
+        'sort_order',
     ];
 
     protected function casts(): array
@@ -36,7 +41,9 @@ class ReferenceRange extends Model
     {
         $type = $this->reference_type ?: 'between';
 
-        if ($type === 'less_than') {
+        if ($type === 'interpretation') {
+            return \App\Services\InterpretationService::formatInterval($this);
+        } elseif ($type === 'less_than') {
             return '< ' . floatval($this->normal_max);
         } elseif ($type === 'less_than_equal') {
             return '≤ ' . floatval($this->normal_max);

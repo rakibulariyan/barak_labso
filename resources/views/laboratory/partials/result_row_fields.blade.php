@@ -3,6 +3,24 @@
     $age = $order->patient ? $order->patient->getAgeDetailOn($order->created_at)['years'] : 0;
     $range = $res->matchingRange($gender, $age);
     $guide = $range ? $range->formatted_range : '—';
+    $autoInterpEnabled = true;
+    if ($res->test_parameter_id && $res->parameter) {
+        $autoInterpEnabled = $res->parameter->parameter_test_id && $res->parameter->parameterTest
+            ? (bool) ($res->parameter->parameterTest->auto_interpretation_enabled ?? true)
+            : (bool) ($res->parameter->auto_interpretation_enabled ?? true);
+    } elseif ($ot->test) {
+        $autoInterpEnabled = (bool) ($ot->test->auto_interpretation_enabled ?? true);
+    }
+    $applicableInterpRanges = \App\Services\InterpretationService::filterApplicableRanges($res->configured_ranges, $gender, $age)
+        ->map(fn ($r) => [
+            'min' => $r->normal_min !== null ? (float) $r->normal_min : null,
+            'min_op' => $r->min_operator ?: '>=',
+            'max' => $r->normal_max !== null ? (float) $r->normal_max : null,
+            'max_op' => $r->max_operator ?: '<=',
+            'label' => $r->interpretation_label,
+            'flag' => $r->interpretation_flag,
+        ])->values();
+    $initialInterpEval = \App\Services\InterpretationService::evaluateForResult($res, $res->value, $gender, $age);
     $calc = $ot->test->calculators->firstWhere('target_parameter_id', $res->test_parameter_id);
     $isCalc = ($calc && $calc->is_active);
     $globalBoldSetting = \App\Models\Setting::get('report_bold_abnormal', '1') == '1';
@@ -107,6 +125,8 @@
                    data-crit-low="{{ $range && $range->critical_low !== null ? $range->critical_low : '' }}"
                    data-crit-high="{{ $range && $range->critical_high !== null ? $range->critical_high : '' }}"
                    data-text-ref="{{ $range && $range->reference_type === 'text' ? $range->text_reference : '' }}"
+                   data-auto-interp="{{ $autoInterpEnabled ? '1' : '0' }}"
+                   data-interp-ranges='@json($applicableInterpRanges)'
                    data-global-bold-setting="{{ $globalBoldSetting ? '1' : '0' }}"
                    @if($isCalc) readonly tabindex="-1" @endif
                    placeholder="{{ $isCalc ? 'Auto-calculated' : 'Enter value' }}"
@@ -126,6 +146,14 @@
 
         <input type="hidden" name="results[{{ $res->id }}][flag_override]" id="flag_override_input_{{ $res->id }}" value="">
         <input type="hidden" name="results[{{ $res->id }}][flag_override_reason]" id="flag_override_reason_{{ $res->id }}" value="">
+
+        <div id="interp_display_{{ $res->id }}" class="mt-1 small" style="{{ ($initialInterpEval['matched'] || $initialInterpEval['status'] === 'conflict') ? '' : 'display:none;' }}">
+            @if($initialInterpEval['status'] === 'conflict')
+                <span class="badge badge-warning text-dark"><i class="fas fa-exclamation-triangle mr-1"></i> Conflicting interpretations</span>
+            @elseif($initialInterpEval['matched'])
+                <span class="badge badge-light border text-dark font-weight-normal"><i class="fas fa-tag text-primary mr-1"></i> {{ $initialInterpEval['label'] }}</span>
+            @endif
+        </div>
     </td>
 
     <td class="align-middle text-nowrap">

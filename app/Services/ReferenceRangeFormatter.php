@@ -86,6 +86,24 @@ class ReferenceRangeFormatter
             ];
         }
 
+        $interpRanges = $ranges->filter(fn ($r) => ($r->reference_type ?? null) === 'interpretation')->values();
+        $standardRanges = $ranges->filter(fn ($r) => ($r->reference_type ?? null) !== 'interpretation')->values();
+
+        if ($standardRanges->isEmpty() && $interpRanges->isNotEmpty()) {
+            $lines = self::formatInterpretationLines($interpRanges);
+            $lineCount = 0;
+            foreach ($lines as $ln) {
+                $lineCount += max(1, (int) ceil(mb_strlen($ln) / 36));
+            }
+            return [
+                'mode' => count($lines) === 1 ? 'plain' : 'inline_lines',
+                'text' => implode("\n", $lines),
+                'lines' => $lines,
+                'groups' => [],
+                'line_count' => max(1, $lineCount),
+            ];
+        }
+
         $genderWeight = function ($g) {
             return match (strtolower(trim((string) $g))) {
                 'male' => 1,
@@ -94,7 +112,7 @@ class ReferenceRangeFormatter
             };
         };
 
-        $sorted = $ranges->sort(function ($a, $b) use ($genderWeight) {
+        $sorted = $standardRanges->sort(function ($a, $b) use ($genderWeight) {
             $gwA = $genderWeight($a->gender ?? 'all');
             $gwB = $genderWeight($b->gender ?? 'all');
             if ($gwA !== $gwB) {
@@ -111,7 +129,7 @@ class ReferenceRangeFormatter
         })->values();
 
         // Single reference range
-        if ($sorted->count() === 1) {
+        if ($sorted->count() === 1 && $interpRanges->isEmpty()) {
             $only = $sorted->first();
             $g = strtolower(trim((string) ($only->gender ?? 'all')));
             $catLabel = self::formatAgeOrCategory($only);
@@ -177,6 +195,10 @@ class ReferenceRangeFormatter
             }
         }
 
+        if ($interpRanges->isNotEmpty()) {
+            $lines = array_merge($lines, self::formatInterpretationLines($interpRanges));
+        }
+
         $lineCount = 0;
         foreach ($lines as $ln) {
             $lineCount += max(1, (int) ceil(mb_strlen($ln) / 36));
@@ -189,5 +211,80 @@ class ReferenceRangeFormatter
             'groups' => [],
             'line_count' => max(1, $lineCount),
         ];
+    }
+
+    /**
+     * Format interpretation range rows with each interval on its own line.
+     */
+    public static function formatInterpretationLines(Collection $interpRanges): array
+    {
+        $genderWeight = function ($g) {
+            return match (strtolower(trim((string) $g))) {
+                'male' => 1,
+                'female' => 2,
+                default => 3,
+            };
+        };
+
+        $sorted = $interpRanges->sort(function ($a, $b) use ($genderWeight) {
+            $gwA = $genderWeight($a->gender ?? 'all');
+            $gwB = $genderWeight($b->gender ?? 'all');
+            if ($gwA !== $gwB) {
+                return $gwA <=> $gwB;
+            }
+            $minA = $a->age_min ?? -1;
+            $minB = $b->age_min ?? -1;
+            if ($minA !== $minB) {
+                return $minA <=> $minB;
+            }
+            $soA = $a->sort_order ?? 0;
+            $soB = $b->sort_order ?? 0;
+            if ($soA !== $soB) {
+                return $soA <=> $soB;
+            }
+            return ($a->normal_min ?? -INF) <=> ($b->normal_min ?? -INF);
+        })->values();
+
+        // Group by (gender, ageOrCategory)
+        $groups = [];
+        foreach ($sorted as $range) {
+            $gKey = strtolower(trim((string) ($range->gender ?? 'all')));
+            if (!in_array($gKey, ['male', 'female'], true)) {
+                $gKey = 'all';
+            }
+            $cat = self::formatAgeOrCategory($range);
+            $groupKey = $gKey . '|' . $cat;
+            if (!isset($groups[$groupKey])) {
+                $groups[$groupKey] = [
+                    'gender' => $gKey,
+                    'cat' => $cat,
+                    'rows' => [],
+                ];
+            }
+            $groups[$groupKey]['rows'][] = InterpretationService::formatInterval($range);
+        }
+
+        $lines = [];
+        $multipleGroups = count($groups) > 1;
+        foreach ($groups as $grp) {
+            $headerParts = [];
+            if ($grp['gender'] !== 'all') {
+                $headerParts[] = ucfirst($grp['gender']);
+            }
+            if ($grp['cat'] !== '') {
+                $headerParts[] = $grp['cat'];
+            }
+            if (!empty($headerParts)) {
+                $lines[] = implode(' ', $headerParts) . ':';
+            } elseif ($multipleGroups) {
+                $lines[] = 'General:';
+            }
+
+            foreach ($grp['rows'] as $intervalLine) {
+                $lines[] = $intervalLine;
+            }
+        }
+
+        return $lines;
     }
 }

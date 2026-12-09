@@ -16,6 +16,8 @@ class Result extends Model
         'unit',
         'flag',
         'normal_range',
+        'interpretation',
+        'interpretation_conflict',
         'result_format_mode',
         'is_calculated',
         'calculation_status',
@@ -30,6 +32,7 @@ class Result extends Model
         return [
             'entered_at' => 'datetime',
             'is_calculated' => 'boolean',
+            'interpretation_conflict' => 'boolean',
             'result_format_mode' => 'string',
         ];
     }
@@ -305,7 +308,13 @@ class Result extends Model
         }
 
         $refType = $range->reference_type ?: 'between';
-        if ($refType === 'less_than') {
+        if ($refType === 'interpretation') {
+            $eval = \App\Services\InterpretationService::evaluateForResult($this, $this->value, $gender, $age);
+            if ($eval['matched'] && !empty($eval['flag'])) {
+                return in_array($eval['flag'], ['low', 'high', 'critical_low', 'critical_high', 'abnormal'], true);
+            }
+            return false;
+        } elseif ($refType === 'less_than') {
             return $range->normal_max !== null && $val >= floatval($range->normal_max);
         } elseif ($refType === 'less_than_equal') {
             return $range->normal_max !== null && $val > floatval($range->normal_max);

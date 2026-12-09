@@ -7,6 +7,7 @@ use App\Models\OrderTest;
 use App\Models\Result;
 use App\Models\ResultVersion;
 use App\Models\ReferenceRange;
+use App\Services\InterpretationService;
 use App\Models\MatrixColumn;
 use App\Models\CalculationProvenance;
 use App\Models\LabCalculator;
@@ -515,6 +516,8 @@ class ResultController extends Controller
                     'value' => $newValue,
                     'flag' => $flagData['flag'],
                     'normal_range' => $flagData['normal_range'],
+                    'interpretation' => $flagData['interpretation'],
+                    'interpretation_conflict' => $flagData['interpretation_conflict'],
                     'entered_by' => Auth::id(),
                 ];
 
@@ -800,6 +803,8 @@ class ResultController extends Controller
                     'value' => $newValue,
                     'flag' => $effectiveFlag,
                     'normal_range' => $flagData['normal_range'],
+                    'interpretation' => $flagData['interpretation'],
+                    'interpretation_conflict' => $flagData['interpretation_conflict'],
                     'entered_by' => Auth::id(),
                     'entered_at' => now(),
                 ];
@@ -912,6 +917,7 @@ class ResultController extends Controller
     {
         $flag = 'normal';
         $normalRange = $result->normal_range;
+        $interpEval = InterpretationService::evaluateForResult($result, $value, $gender, $age);
 
         if (is_numeric($value)) {
             $val = floatval($value);
@@ -924,7 +930,11 @@ class ResultController extends Controller
                     $flag = 'critical_high';
                 } else {
                     $refType = $range->reference_type ?: 'between';
-                    if ($refType === 'less_than') {
+                    if ($refType === 'interpretation') {
+                        if ($interpEval['matched'] && !empty($interpEval['flag'])) {
+                            $flag = $interpEval['flag'];
+                        }
+                    } elseif ($refType === 'less_than') {
                         if ($val >= floatval($range->normal_max)) {
                             $flag = 'high';
                         }
@@ -963,6 +973,8 @@ class ResultController extends Controller
         return [
             'flag' => $flag,
             'normal_range' => $normalRange,
+            'interpretation' => $interpEval['label'] ?? null,
+            'interpretation_conflict' => ($interpEval['status'] ?? '') === 'conflict',
         ];
     }
 }
