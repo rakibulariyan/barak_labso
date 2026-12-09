@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\ConsumptionsExport;
 use App\Exports\InventoryItemsExport;
 use App\Exports\PurchasesExport;
 use App\Models\Department;
@@ -657,56 +658,329 @@ class InventoryController extends Controller
         return redirect()->route('inventory.purchases.index')->with('success', 'Purchase order and stock received successfully.');
     }
 
+    protected function buildFilteredConsumptionQuery(Request $request): array
+    {
+        $search = trim((string) $request->input('search', ''));
+        $departmentId = $request->input('department_id', 'all');
+        $categoryId = $request->input('category_id', 'all');
+        $itemId = $request->input('item', 'all');
+        $batchId = $request->integer('batch');
+        $consumedBy = $request->input('consumed_by', 'all');
+
+        $dateRangeInput = $request->input('date_range', DateRangeFilter::DEFAULT_PRESET);
+        $dateFromInput = $request->input('date_from');
+        $dateToInput = $request->input('date_to');
+        $resolvedDate = DateRangeFilter::resolve($dateRangeInput, $dateFromInput, $dateToInput);
+
+        $query = StockConsumption::with(['inventoryItem.category', 'batch', 'department', 'consumer']);
+
+        if (! empty($resolvedDate['date_from'])) {
+            $query->whereDate('consumption_date', '>=', $resolvedDate['date_from']);
+        }
+        if (! empty($resolvedDate['date_to'])) {
+            $query->whereDate('consumption_date', '<=', $resolvedDate['date_to']);
+        }
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('reason', 'like', "%{$search}%")
+                    ->orWhereHas('inventoryItem', fn ($iq) => $iq->where('name', 'like', "%{$search}%")->orWhere('item_code', 'like', "%{$search}%"))
+                    ->orWhereHas('batch', fn ($bq) => $bq->where('batch_number', 'like', "%{$search}%"));
+            });
+        }
+
+        if ($departmentId && $departmentId !== 'all') {
+            $query->where('department_id', (int) $departmentId);
+        }
+
+        if ($categoryId && $categoryId !== 'all') {
+            $query->whereHas('inventoryItem', fn ($iq) => $iq->where('inventory_category_id', (int) $categoryId));
+        }
+
+        if ($itemId && $itemId !== 'all') {
+            $query->where('inventory_item_id', (int) $itemId);
+        }
+
+        if ($batchId) {
+            $query->where('inventory_batch_id', $batchId);
+        }
+
+        if ($consumedBy && $consumedBy !== 'all') {
+            $query->where('consumed_by', (int) $consumedBy);
+        }
+
+        $allowedSorts = ['consumption_date', 'quantity', 'created_at'];
+        $sortBy = in_array($request->input('sort_by'), $allowedSorts, true) ? $request->input('sort_by') : 'consumption_date';
+        $sortDir = $request->input('sort_dir') === 'asc' ? 'asc' : 'desc';
+
+        $filters = [
+            'search' => $search,
+            'department_id' => $departmentId,
+            'category_id' => $categoryId,
+            'item' => $itemId,
+            'batch' => $batchId,
+            'consumed_by' => $consumedBy,
+            'date_range' => $resolvedDate['preset'],
+            'date_from' => $resolvedDate['date_from'],
+            'date_to' => $resolvedDate['date_to'],
+            'resolved_date' => $resolvedDate,
+        ];
+
+        return [$query, $filters, $sortBy, $sortDir];
+    }
+
+    protected function computeConsumptionKpis($filteredQuery): array
+    {
+        $consumptionRecords = (int) (clone $filteredQuery)->count();
+        $distinctItemsConsumed = (int) (clone $filteredQuery)->distinct('inventory_item_id')->count('inventory_item_id');
+        $departmentsWithConsumption = (int) (clone $filteredQuery)->whereNotNull('department_id')->distinct('department_id')->count('department_id');
+
+        $idsSub = (clone $filteredQuery)->select('id');
+        $totalConsumptionCost = round((float) StockConsumption::whereIn('stock_consumptions.id', $idsSub)
+            ->leftJoin('inventory_batches', 'stock_consumptions.inventory_batch_id', '=', 'inventory_batches.id')
+            ->selectRaw('COALESCE(SUM(stock_consumptions.quantity * COALESCE(inventory_batches.cost, 0)), 0) as total')
+            ->value('total'), 2);
+
+        return [
+            'consumptionRecords' => $consumptionRecords,
+            'distinctItemsConsumed' => $distinctItemsConsumed,
+            'totalConsumptionCost' => $totalConsumptionCost,
+            'departmentsWithConsumption' => $departmentsWithConsumption,
+        ];
+    }
+
+    protected function buildConsumptionFilterSummary(array $filters): string
+    {
+        $parts = [DateRangeFilter::summaryLabel($filters['resolved_date'])];
+        if (($filters['department_id'] ?? 'all') !== 'all') {
+            $dept = Department::find((int) $filters['department_id']);
+            $parts[] = 'Dept: ' . ($dept?->name ?? $filters['department_id']);
+        }
+        if (($filters['category_id'] ?? 'all') !== 'all') {
+            $cat = InventoryCategory::find((int) $filters['category_id']);
+            $parts[] = 'Category: ' . ($cat?->name ?? $filters['category_id']);
+        }
+        if (! empty($filters['search'])) {
+            $parts[] = 'Search: "' . $filters['search'] . '"';
+        }
+
+        return implode(' | ', $parts);
+    }
+
     public function consumptionIndex(Request $request)
     {
         $this->authorize('inventory.consume');
-        $consumptions = StockConsumption::with(['inventoryItem', 'batch', 'department', 'consumer'])
-            ->when($request->integer('batch'), fn ($query, $batchId) => $query->where('inventory_batch_id', $batchId))
-            ->when($request->integer('item'), fn ($query, $itemId) => $query->where('inventory_item_id', $itemId))
-            ->latest()->get();
-        $batches = InventoryBatch::with('inventoryItem')->usable()->get();
-        $departments = Department::where('is_active', true)->get();
 
-        return view('inventory.consumptions_list', compact('consumptions', 'batches', 'departments'));
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredConsumptionQuery($request);
+        $kpis = $this->computeConsumptionKpis($query);
+        $perPage = $this->perPage($request);
+
+        $consumptions = $query->orderBy($sortBy, $sortDir)
+            ->orderBy('id', $sortDir)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $batches = InventoryBatch::with('inventoryItem')
+            ->usable()
+            ->orderByRaw('CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END ASC, expiry_date ASC, id ASC')
+            ->get();
+
+        if ($request->ajax() || $request->input('ajax') == 1) {
+            return response()->json([
+                'html' => view('inventory.partials.consumptions_table', compact('consumptions', 'sortBy', 'sortDir'))->render(),
+                'kpis' => $kpis,
+                'totalCount' => $consumptions->total(),
+                'usableBatches' => $batches->map(fn ($b) => [
+                    'id' => $b->id,
+                    'quantity' => (int) $b->quantity,
+                    'unit' => $b->inventoryItem?->unit ?? '',
+                    'expiry' => $b->expiry_date?->format('d M Y') ?? 'No expiry',
+                    'cost' => $b->cost !== null ? round((float) $b->cost, 2) : null,
+                    'label' => ($b->inventoryItem?->name ?? 'Item') . ' · ' . $b->batch_number . ' · ' . $b->quantity . ' ' . ($b->inventoryItem?->unit ?? ''),
+                ]),
+            ]);
+        }
+
+        $departments = Department::where('is_active', true)->orderBy('name')->get();
+        $categories = InventoryCategory::where('is_active', true)->orderBy('name')->get();
+        $items = InventoryItem::where('is_active', true)->orderBy('name')->get(['id', 'name', 'item_code']);
+        $users = User::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+
+        return view('inventory.consumptions_list', compact(
+            'consumptions',
+            'batches',
+            'departments',
+            'categories',
+            'items',
+            'users',
+            'kpis',
+            'filters',
+            'perPage',
+            'sortBy',
+            'sortDir'
+        ));
+    }
+
+    public function consumptionBatchSearch(Request $request)
+    {
+        $this->authorize('inventory.consume');
+
+        $term = trim((string) $request->input('q', ''));
+        $query = InventoryBatch::with('inventoryItem')
+            ->usable()
+            ->orderByRaw('CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END ASC, expiry_date ASC, id ASC');
+
+        if ($term !== '') {
+            $query->where(function ($q) use ($term) {
+                $q->where('batch_number', 'like', "%{$term}%")
+                    ->orWhereHas('inventoryItem', fn ($iq) => $iq->where('name', 'like', "%{$term}%")->orWhere('item_code', 'like', "%{$term}%"));
+            });
+        }
+
+        $batches = $query->limit(40)->get();
+        $seenItems = [];
+
+        $results = $batches->map(function (InventoryBatch $b) use (&$seenItems) {
+            $isFefo = ! isset($seenItems[$b->inventory_item_id]);
+            $seenItems[$b->inventory_item_id] = true;
+            $unit = $b->inventoryItem?->unit ?? '';
+            $expLabel = $b->expiry_date ? $b->expiry_date->format('d M Y') : 'No expiry';
+
+            return [
+                'id' => $b->id,
+                'item_id' => $b->inventory_item_id,
+                'item_name' => $b->inventoryItem?->name ?? '—',
+                'batch_number' => $b->batch_number,
+                'quantity' => (int) $b->quantity,
+                'unit' => $unit,
+                'expiry_date' => $expLabel,
+                'cost' => $b->cost !== null ? round((float) $b->cost, 2) : null,
+                'is_fefo' => $isFefo,
+                'text' => ($b->inventoryItem?->name ?? 'Item')
+                    . " (Batch: {$b->batch_number} | Exp: {$expLabel} | Avail: {$b->quantity} {$unit})"
+                    . ($isFefo ? ' [FEFO]' : ''),
+            ];
+        })->values();
+
+        return response()->json(['results' => $results]);
+    }
+
+    public function consumptionDetails($id)
+    {
+        $this->authorize('inventory.consume');
+
+        $con = StockConsumption::with(['inventoryItem.category', 'batch.supplier', 'department', 'consumer'])->findOrFail($id);
+        $tz = PaymentService::getTimezone();
+        $batchCost = $con->batch?->cost;
+        $totalCost = $batchCost !== null ? round((int) $con->quantity * (float) $batchCost, 2) : null;
+
+        return response()->json([
+            'id' => $con->id,
+            'consumption_date' => $con->consumption_date?->format('d M Y') ?? '—',
+            'logged_at' => $con->created_at?->copy()->timezone($tz)->format('d M Y, h:i A') ?? '—',
+            'item_name' => $con->inventoryItem?->name ?? '—',
+            'item_code' => $con->inventoryItem?->item_code ?? '—',
+            'category' => $con->inventoryItem?->category?->name ?? '—',
+            'unit' => $con->inventoryItem?->unit ?? '',
+            'batch_number' => $con->batch?->batch_number ?? '—',
+            'expiry_date' => $con->batch?->expiry_date?->format('d M Y') ?? 'No expiry',
+            'remaining_batch_qty' => $con->batch ? (int) $con->batch->quantity : null,
+            'quantity' => (int) $con->quantity,
+            'unit_cost' => $batchCost !== null ? round((float) $batchCost, 2) : null,
+            'total_cost' => $totalCost,
+            'department' => $con->department?->name ?? '—',
+            'reason' => $con->reason ?: '—',
+            'recorded_by' => $con->consumer?->name ?? 'System',
+        ]);
+    }
+
+    public function consumptionExportPdf(Request $request)
+    {
+        $this->authorize('inventory.consume');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredConsumptionQuery($request);
+        $kpis = $this->computeConsumptionKpis($query);
+        $consumptions = $query->orderBy($sortBy, $sortDir)->orderBy('id', $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildConsumptionFilterSummary($filters);
+
+        $pdf = Pdf::loadView('inventory.exports.consumptions_pdf', compact(
+            'consumptions',
+            'kpis',
+            'labName',
+            'exportDate',
+            'filterSummary'
+        ))->setPaper('a4', 'landscape');
+
+        return $pdf->download('Stock_Consumptions_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.pdf');
+    }
+
+    public function consumptionExportExcel(Request $request)
+    {
+        $this->authorize('inventory.consume');
+
+        [$query, $filters, $sortBy, $sortDir] = $this->buildFilteredConsumptionQuery($request);
+        $kpis = $this->computeConsumptionKpis($query);
+        $consumptions = $query->orderBy($sortBy, $sortDir)->orderBy('id', $sortDir)->get();
+
+        $labName = Setting::get('lab_name', 'Barak Lab');
+        $exportDate = Carbon::now(PaymentService::getTimezone())->format('d M Y, h:i A');
+        $filterSummary = $this->buildConsumptionFilterSummary($filters);
+
+        return Excel::download(
+            new ConsumptionsExport($consumptions, $kpis, $labName, $exportDate, '₹', $filterSummary),
+            'Stock_Consumptions_' . Carbon::now(PaymentService::getTimezone())->format('Ymd_His') . '.xlsx'
+        );
     }
 
     public function consumptionStore(Request $request)
     {
         $this->authorize('inventory.consume');
 
-        $request->validate([
+        $validated = $request->validate([
             'inventory_batch_id' => 'required|exists:inventory_batches,id',
             'quantity' => 'required|integer|min:1',
             'department_id' => 'required|exists:departments,id',
             'reason' => 'nullable|string|max:255',
+            'idempotency_key' => 'nullable|string|max:100',
         ]);
 
-        DB::transaction(function () use ($request) {
-            $batch = InventoryBatch::lockForUpdate()->findOrFail($request->inventory_batch_id);
+        $idemKey = trim((string) ($validated['idempotency_key'] ?? ''));
+        if ($idemKey !== '' && ! Cache::add('consumption_idem:' . Auth::id() . ':' . $idemKey, 1, 60)) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['message' => 'Duplicate consumption submission detected.'], 409);
+            }
+            return redirect()->route('inventory.consumptions.index')->with('error', 'Duplicate consumption submission detected.');
+        }
+
+        $consumption = DB::transaction(function () use ($validated) {
+            $batch = InventoryBatch::lockForUpdate()->findOrFail($validated['inventory_batch_id']);
             if ($batch->expiry_date && $batch->expiry_date->lt(today())) {
                 throw ValidationException::withMessages(['inventory_batch_id' => 'Expired stock cannot be consumed.']);
             }
-            if ($request->integer('quantity') > $batch->quantity) {
-                throw ValidationException::withMessages(['quantity' => 'Insufficient usable batch stock. Available: '.$batch->quantity]);
+            if ((int) $validated['quantity'] > $batch->quantity) {
+                throw ValidationException::withMessages(['quantity' => 'Insufficient usable batch stock. Available: ' . $batch->quantity]);
             }
-            // Decrement batch quantity
-            $batch->quantity -= $request->quantity;
+
+            $batch->quantity -= (int) $validated['quantity'];
             $batch->save();
 
-            StockConsumption::create([
+            $consumption = StockConsumption::create([
                 'inventory_item_id' => $batch->inventory_item_id,
                 'inventory_batch_id' => $batch->id,
-                'quantity' => $request->quantity,
-                'department_id' => $request->department_id,
-                'consumption_date' => date('Y-m-d'),
-                'reason' => $request->reason,
+                'quantity' => (int) $validated['quantity'],
+                'department_id' => $validated['department_id'],
+                'consumption_date' => Carbon::now(PaymentService::getTimezone())->toDateString(),
+                'reason' => $validated['reason'] ?? null,
                 'consumed_by' => Auth::id(),
             ]);
+
             if (function_exists('activity')) {
-                activity('inventory')->performedOn($batch)->causedBy(Auth::user())->withProperties(['quantity' => $request->integer('quantity')])->log('Recorded stock consumption');
+                activity('inventory')->performedOn($batch)->causedBy(Auth::user())->withProperties(['quantity' => (int) $validated['quantity']])->log('Recorded stock consumption');
             }
 
-            // Low stock trigger notification
             $item = $batch->inventoryItem;
             if ($item->stock <= $item->minimum_stock) {
                 $admins = User::whereHas('roles', function ($q) {
@@ -717,15 +991,21 @@ class InventoryController extends Controller
                     InAppNotification::create([
                         'user_id' => $admin->id,
                         'title' => 'Low Stock Alert',
-                        'message' => 'Material '.$item->name.' has fallen below min stock level.',
+                        'message' => 'Material ' . $item->name . ' has fallen below min stock level.',
                         'action_url' => route('inventory.stock.index'),
                     ]);
                 }
             }
+
+            return $consumption;
         });
 
-        if ($request->expectsJson()) {
-            return response()->json(['message' => 'Stock consumption logged successfully.']);
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Stock consumption logged successfully.',
+                'consumption' => $consumption,
+            ]);
         }
 
         return redirect()->route('inventory.consumptions.index')->with('success', 'Stock consumption logged successfully.');

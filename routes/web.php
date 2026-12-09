@@ -151,6 +151,10 @@ Route::middleware('auth')->group(function () {
     Route::delete('/inventory/suppliers/{id}', [\App\Http\Controllers\SupplierController::class, 'destroy'])->name('inventory.suppliers.destroy');
     Route::post('/inventory/suppliers/quick-add', [\App\Http\Controllers\InventoryController::class, 'quickAddSupplier'])->name('inventory.suppliers.quick-add');
     Route::get('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionIndex'])->name('inventory.consumptions.index');
+    Route::get('/inventory/consumptions/batches/search', [\App\Http\Controllers\InventoryController::class, 'consumptionBatchSearch'])->name('inventory.consumptions.batches.search');
+    Route::get('/inventory/consumptions/export/pdf', [\App\Http\Controllers\InventoryController::class, 'consumptionExportPdf'])->name('inventory.consumptions.export.pdf');
+    Route::get('/inventory/consumptions/export/excel', [\App\Http\Controllers\InventoryController::class, 'consumptionExportExcel'])->name('inventory.consumptions.export.excel');
+    Route::get('/inventory/consumptions/{id}/details', [\App\Http\Controllers\InventoryController::class, 'consumptionDetails'])->name('inventory.consumptions.details');
     Route::post('/inventory/consumptions', [\App\Http\Controllers\InventoryController::class, 'consumptionStore'])->name('inventory.consumptions.store');
 
     // Expenses
