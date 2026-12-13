@@ -532,6 +532,7 @@
         </form>
     </div>
 </div>
+@endif
 @if($order->invoice)
 <!-- Modal: Apply / Modify Discount -->
 <div class="modal fade" id="orderDiscountModal" tabindex="-1" role="dialog" aria-labelledby="orderDiscountModalLabel" aria-hidden="true">
